@@ -1,0 +1,72 @@
+name = "minimal"
+
+[nose]
+shape = "ogive"
+length_m = 0.30
+wall_thickness_m = 0.002
+density_kgm3 = 1250.0
+
+[body]
+diameter_m = 0.098
+length_m = 1.50
+wall_thickness_m = 0.002
+density_kgm3 = 1850.0
+roughness_m = 2.0e-6
+
+[tail]
+count = 4
+root_chord_m = 0.15
+tip_chord_m = 0.06
+span_m = 0.10
+sweep_m = 0.08
+thickness_m = 0.003
+x_root_le_m = 1.65
+density_kgm3 = 1850.0
+leading_edge = "rounded"
+
+[canards]
+count = 4
+root_chord_m = 0.06
+tip_chord_m = 0.04
+span_m = 0.05
+sweep_m = 0.02
+thickness_m = 0.003
+x_root_le_m = 0.40
+density_kgm3 = 1850.0
+leading_edge = "rounded"
+max_deflection_deg = 15.0
+stall_deg = 15.0
+
+[motor]
+file = "../../motors/Cesaroni_1281K360.eng"
+x_aft_m = 1.80
+
+[[mass]]
+name = "avionics"
+mass_kg = 0.35
+x_m = 0.55
+shape = "box"
+length_m = 0.15
+width_m = 0.06
+height_m = 0.04
+
+[[mass]]
+name = "servos"
+mass_kg = 0.20
+x_m = 0.45
+shape = "cylinder"
+radius_m = 0.04
+length_m = 0.05
+
+[[mass]]
+name = "recovery"
+mass_kg = 0.60
+x_m = 0.90
+shape = "point"
+
+[launch]
+rail_length_m = 6.0
+site_altitude_m = 100.0
+
+[mission]
+qbar_floor_pa = 150.0

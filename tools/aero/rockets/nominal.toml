@@ -1,0 +1,117 @@
+# Virtual reference airframe until the real ACS5 airframe is measured.
+# Nose, body and fins: filament-wound fiberglass and G10 (1850 kg/m^3).
+name = "nominal"
+
+[nose]
+shape = "ogive"
+length_m = 0.40
+wall_thickness_m = 0.002
+density_kgm3 = 1850.0
+
+[body]
+diameter_m = 0.102
+length_m = 1.30
+wall_thickness_m = 0.0015
+density_kgm3 = 1850.0
+roughness_m = 2.0e-6
+
+[tail]
+count = 4
+root_chord_m = 0.22
+tip_chord_m = 0.08
+span_m = 0.15
+sweep_m = 0.14
+thickness_m = 0.003
+x_root_le_m = 1.48
+density_kgm3 = 1850.0
+leading_edge = "rounded"
+
+[canards]
+count = 4
+root_chord_m = 0.07
+tip_chord_m = 0.04
+span_m = 0.05
+sweep_m = 0.03
+thickness_m = 0.003
+x_root_le_m = 0.48
+density_kgm3 = 1850.0
+leading_edge = "rounded"
+max_deflection_deg = 15.0
+stall_deg = 15.0
+
+[motor]
+file = "../motors/Cesaroni_1281K360.eng"
+x_aft_m = 1.70
+
+[[mass]]
+name = "nose_ballast"
+mass_kg = 0.37
+x_m = 0.30
+shape = "point"
+
+[[mass]]
+name = "canard_servos"  # 4x SRT T75 HV
+mass_kg = 0.08  # estimate
+x_m = 0.53
+shape = "box"
+length_m = 0.04
+width_m = 0.06
+height_m = 0.06
+
+[[mass]]
+name = "meteor_board"
+mass_kg = 0.04  # estimate
+x_m = 0.65
+shape = "box"
+length_m = 0.015
+width_m = 0.069
+height_m = 0.069
+
+[[mass]]
+name = "battery"  # 2S LiPo
+mass_kg = 0.10  # estimate
+x_m = 0.72
+shape = "box"
+length_m = 0.07
+width_m = 0.035
+height_m = 0.02
+
+[[mass]]
+name = "bulkheads"  # avionics bay and recovery bulkheads with eyebolts
+mass_kg = 0.15  # estimate
+x_m = 0.80
+shape = "point"
+
+[[mass]]
+name = "parachute_shock_cord"
+mass_kg = 0.30  # estimate
+x_m = 0.95
+shape = "cylinder"
+radius_m = 0.04
+length_m = 0.20
+
+[[mass]]
+name = "motor_mount"  # 54 mm tube, centering rings, fin fillets
+mass_kg = 0.45  # estimate
+x_m = 1.56
+shape = "point"
+
+[[mass]]
+name = "motor_retainer"
+mass_kg = 0.10  # estimate
+x_m = 1.69
+shape = "point"
+
+# Aft ballast cuts the CG travel during burn so both launch and burnout margins fit their bands.
+[[mass]]
+name = "aft_ballast"
+mass_kg = 0.28
+x_m = 1.58
+shape = "point"
+
+[launch]
+rail_length_m = 3.0
+site_altitude_m = 0.0
+
+[mission]
+qbar_floor_pa = 150.0

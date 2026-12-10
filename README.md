@@ -11,6 +11,7 @@ flight log and GNSS.
 | `arm-none-eabi-gcc` 13.2 with newlib | firmware |
 | CMake ≥ 3.22, Ninja | all builds |
 | host `gcc`, Python 3 | host tests, log decoder |
+| `uv` | aerodynamic model (`tools/aero`) and its tests |
 | `dfu-util`, or an ST-Link with OpenOCD / STM32CubeProgrammer | flashing |
 | STM32CubeMX 6.17 | only to change `ACS5.ioc` |
 
@@ -115,6 +116,21 @@ neutral and the lock closed.
 The GPS sheet nets `TX4/RX4` (module TXD/RXD) reach PD14/PD15, UART9 AF11.
 `TX6/RX6` on PE7/PE8 go to the external `UART6` port and are not configured.
 
+### Mechanics
+
+| Item | Value |
+|---|---|
+| Outline | 69 × 69 mm (measured), rounded corners, radius about 3 mm (estimated) |
+| Mounting holes | 4, one per corner |
+| Parts past the outline (estimated) | J4 header pins about 6 mm (CH1–CH6 edge); two power connectors about 2 mm (USB-C edge); microSD about 1 mm |
+| Body axes | +Z out of the component side, toward the nose; +X toward the USB-C edge; +Y = Z × X |
+| Mounting | across the airframe axis (component side forward) |
+| Minimum airframe inner diameter | about 95 mm across the rounded corners, 97.6 mm with square corners |
+
+Edge connectors: J4 servo header, USB-C, microSD, two SMA (one GNSS),
+three camera ports, UART and I2C ports, terminal block, two pyro channels
+(FIRE_1/FIRE_2), SWD header, BOOT switch, NRST button.
+
 ## Servo bench build
 
 Cycles each canard through +10 / −10 / 0 deg (J4 CH2..CH5), then opens and
@@ -127,6 +143,47 @@ cmake --build --preset Bench    # -> build/Bench/ACS5_bench.elf
 ```
 
 Procedure: `docs/bench/servo_bench.md`.
+
+## Aerodynamic model
+
+`tools/aero` (Python ≥ 3.12, [uv](https://docs.astral.sh/uv/)) computes the
+rocket's aerodynamic coefficients (Barrowman, Niskanen), drag and mass properties
+from `tools/aero/rockets/*.toml` and a RASP motor file, flies the design checks
+(static margin, coast, canard authority) and exports the model for the host
+simulator:
+
+```bash
+uv run --project tools/aero acs5-aero build tools/aero/rockets/nominal.toml -o build/aero/nominal.aero
+```
+
+`build` prints the check report with each threshold. If the design fails a check —
+including flying above Mach 0.8, the limit of the model — it exits 1. If an input
+file is invalid or the flight leaves the model's domain, it exits 2. In both cases
+it writes nothing and removes an earlier output file, so a stale model is never
+left behind. `acs5-aero report <rocket.toml>` prints the report only. File formats:
+`docs/rocket_format.md` (input) and `docs/aero_format.md` (output). Tests (also run by `test/host/run_tests.sh`):
+
+```bash
+uv run --directory tools/aero pytest
+uv run --directory tools/aero ruff check     # lint
+uv run --directory tools/aero mypy src       # strict typing
+```
+
+Cross-check against OpenRocket 24.12 (needs Java 17+; not part of the test run above):
+`acs5_aero.ork.write_ork` writes the rocket as an `.ork` file, and the `openrocket`
+tests compare launch mass and CG, CNα and CP at Mach 0.3, drag coefficients and
+the simulated burnout speed and apogee with this model. The jar is read from
+`ACS5_OPENROCKET_JAR`, by default `~/.cache/acs5/OpenRocket-24.12.jar`
+(release asset of [openrocket/openrocket](https://github.com/openrocket/openrocket/releases/tag/release-24.12)):
+
+```bash
+mkdir -p ~/.cache/acs5
+curl -L -o ~/.cache/acs5/OpenRocket-24.12.jar \
+  https://github.com/openrocket/openrocket/releases/download/release-24.12/OpenRocket-24.12.jar
+uv run --directory tools/aero --group openrocket pytest -m openrocket
+```
+
+Without the jar these tests are skipped.
 
 ## Changing the CubeMX configuration
 

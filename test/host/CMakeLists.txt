@@ -62,3 +62,8 @@ add_test(NAME decode_log
          COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/check_decode_log.py
                  ${CMAKE_CURRENT_BINARY_DIR}/sample_log.bin)
 set_tests_properties(decode_log PROPERTIES FIXTURES_REQUIRED log_sample)
+
+find_program(UV uv REQUIRED)
+add_test(NAME aero_pytest
+         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
+                 pytest ${PROJECT_SOURCE_DIR}/tools/aero/tests)
