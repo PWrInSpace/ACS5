@@ -2,3 +2,7 @@ build/
 *:Zone.Identifier
 .mxproject
 __pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/

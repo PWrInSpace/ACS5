@@ -155,6 +155,38 @@ ODR/8 is used for both gyro and accel. It adds 1.1 ms of phase lag in the roll l
 - The datasheet figure is no-load. Under hinge moment the horn moves slower, so the limiter stops binding.
 - `servo_t75_slew_step` rounds into `uint16_t` on every call. At a 2 ms tick the 8.34 us step truncates to 8 us, so the achieved rate is 4.00 us/ms (360 deg/s), not 4.17.
 
+## Aerodynamic model
+
+### Canard–tail interaction
+
+`tools/aero` computes each fin set in isolation (Barrowman 1967). The effect of the canard wake on the tail fins is not modelled:
+
+- **Pitch and yaw.** The change in tail normal force caused by deflected canards has no separate term. It is covered by the Monte Carlo spread of canard effectiveness, ×0.5 to ×2.
+- **Roll.** The tail roll moment induced by the canard wake is a separate Monte Carlo parameter, from −0.5× to +1× the canard roll moment. A negative value means the tail counter-torque cancels part of the canard roll moment.
+
+### Reference airframe checks
+
+`acs5_aero.checks.run_checks` evaluates a rocket file against the mission. `tools/aero/rockets/nominal.toml` is a virtual reference airframe that passes all of them; its point masses are estimates until the real airframe is weighed.
+
+| Check | Threshold | Flight |
+|---|---|---|
+| Static margin, canards included | ≥ 1.5 calibres every 10 ms from rail exit to apogee, and at burnout and apogee | nominal: vertical rail, no wind |
+| Coast, burnout until qbar first drops below `qbar_floor_pa` (apogee if it never does) | ≥ 5 s | nominal |
+| Mach number | ≤ 0.8 anywhere; the flight stops where it would exceed it | nominal and worst case |
+| Canard authority | body axis reaches vertical before the window ends | worst case: 10° rail tilt, 10 m/s headwind |
+
+The nominal airframe is designed for a burnout margin of 1.7 to 2.3 calibres.
+
+Canard authority is checked by `turn_to_vertical`, a planar point-mass coast integrated with RK4 at 5 ms:
+
+- Initial state: air-relative speed, path angle from vertical γ and altitude at burnout of the worst-case flight. Mass and CG are the burnout values and stay constant.
+- A constant wind does not change the dynamics in the air-relative frame, so the turn is integrated without wind.
+- Equations: dV/dt = −D/m − g·cos γ, dγ/dt = (g·sin γ − L/m)/V, dh/dt = V·cos γ, with L = q·S_ref·CNα_total(M)·α and D from the motor-off drag.
+- α = min(γ, α_trim(M)), where α_trim is the full-deflection trim angle with canard stall included. While γ > α_trim the canards hold full trim; once γ ≤ α_trim the body axis γ − α is vertical and α = γ keeps it there.
+- The window ends when qbar drops below `qbar_floor_pa` or the path reaches horizontal (apogee).
+- The check fails if the body axis has not reached vertical by the end of the window.
+- The burnout path angle comes from a point-mass trajectory that aligns the body with the airflow at rail exit, so it is an upper bound on the weathercocking, not a controller design point.
+
 ## Host tests and simulator
 
 ### Roll simulator plant model

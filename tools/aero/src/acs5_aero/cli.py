@@ -1,0 +1,132 @@
+"""Command line: check a rocket design and export its .aero file."""
+
+import argparse
+import math
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from acs5_aero.barrowman import MACH_MAX
+from acs5_aero.checks import MIN_COAST_S, MIN_MARGIN_CAL, WORST_TILT_DEG, WORST_WIND_MS, CheckReport, run_checks
+from acs5_aero.errors import AeroError
+from acs5_aero.export import write_aero
+from acs5_aero.motor import Motor, load_rasp
+from acs5_aero.rocket import Rocket, load_rocket
+
+
+def _value(value: float, spec: str, unit: str = "") -> str:
+    return "n/a" if math.isnan(value) else f"{value:{spec}}{unit}"
+
+
+def _print_report(rocket: Rocket, motor: Motor, report: CheckReport) -> None:
+    vertical = _value(report.time_to_vertical_s, ".2f", " s")
+    if vertical == "n/a" and not math.isnan(report.body_angle_at_window_end_deg):
+        vertical = "not reached"
+    sections = (
+        (
+            f"rocket {rocket.name}, motor {motor.designation} (burn {motor.burn_time_s:.2f} s)",
+            (
+                ("max Mach, both flights", _value(report.max_mach, ".3f"), f"<= {MACH_MAX}"),
+            ),
+        ),
+        (
+            "nominal flight: vertical rail, no wind",
+            (
+                ("min static margin", _value(report.min_margin_cal, ".2f", " cal"), f">= {MIN_MARGIN_CAL} cal"),
+                ("burnout static margin", _value(report.burnout_margin_cal, ".2f", " cal"), ""),
+                ("burnout speed", _value(report.burnout_speed_ms, ".1f", " m/s"), ""),
+                ("apogee above site", _value(report.apogee_m, ".0f", " m"), ""),
+                ("coast above qbar floor", _value(report.coast_above_floor_s, ".2f", " s"), f">= {MIN_COAST_S} s"),
+            ),
+        ),
+        (
+            f"worst case: {WORST_TILT_DEG:g} deg rail tilt, {WORST_WIND_MS:g} m/s headwind",
+            (
+                ("burnout air angle", _value(report.burnout_air_angle_deg, ".1f", " deg"), "from vertical"),
+                ("canard trim alpha", _value(report.canard_trim_deg, ".2f", " deg"), "at nominal burnout"),
+                ("time to vertical", vertical, "within the window"),
+                ("body angle at window end", _value(report.body_angle_at_window_end_deg, ".1f", " deg"), ""),
+            ),
+        ),
+    )
+    rows = [row for _, section in sections for row in section]
+    label_width = max(len(label) for label, _, _ in rows)
+    value_width = max(len(value) for _, value, _ in rows)
+    for heading, section in sections:
+        print(heading)
+        for label, value, requirement in section:
+            print(f"  {label:<{label_width}}  {value:<{value_width}}  {requirement}".rstrip())
+    for failure in report.failures:
+        print(f"FAILED: {failure}")
+    if not report.failures:
+        print("all checks passed")
+
+
+def _check(rocket_path: Path) -> tuple[Rocket, Motor, CheckReport]:
+    rocket = load_rocket(rocket_path)
+    motor = load_rasp(rocket.motor_file)
+    report = run_checks(rocket, motor)
+    _print_report(rocket, motor, report)
+    return rocket, motor, report
+
+
+def _remove_stale(output: Path) -> None:
+    if output.is_file():
+        output.unlink()
+        print(f"removed stale {output}")
+
+
+def _build(args: argparse.Namespace) -> int:
+    if args.output.is_dir():
+        raise AeroError(f"output {args.output} is a directory")
+    try:
+        rocket, motor, report = _check(args.rocket)
+    except (AeroError, OSError):
+        _remove_stale(args.output)
+        raise
+    if report.failures:
+        print(f"{args.output} not written")
+        _remove_stale(args.output)
+        return 1
+    try:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise AeroError(f"cannot create the output directory: {e}") from e
+    write_aero(rocket, motor, args.output)
+    print(f"wrote {args.output}")
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    _, _, report = _check(args.rocket)
+    return 1 if report.failures else 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the acs5-aero command line; returns the exit code (0 ok, 1 checks failed, 2 error)."""
+    parser = argparse.ArgumentParser(
+        prog="acs5-aero",
+        description="Check a rocket design against the mission and export its .aero model.",
+        epilog="exit status: 0 all checks passed; 1 the design fails a check, e.g. it flies above "
+        f"Mach {MACH_MAX}; 2 an input is invalid or the flight leaves the model's domain. "
+        "On 1 and 2 build removes a previous output file.",
+    )
+    commands = parser.add_subparsers(required=True, metavar="command")
+    build = commands.add_parser("build", help="check a rocket and write its .aero file")
+    build.add_argument("rocket", type=Path, help="rocket TOML file")
+    build.add_argument("-o", "--output", type=Path, required=True, help=".aero file to write")
+    build.set_defaults(run=_build)
+    report = commands.add_parser("report", help="check a rocket and print the report")
+    report.add_argument("rocket", type=Path, help="rocket TOML file")
+    report.set_defaults(run=_report)
+    args = parser.parse_args(argv)
+    run: Callable[[argparse.Namespace], int] = args.run
+    try:
+        return run(args)
+    except (AeroError, OSError) as e:
+        print(f"acs5-aero: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
