@@ -9,9 +9,9 @@ wall_thickness_m = 0.002
 density_kgm3 = 1850.0
 
 [body]
-diameter_m = 0.098
+diameter_m = 0.102
 length_m = 1.30
-wall_thickness_m = 0.002
+wall_thickness_m = 0.0015
 density_kgm3 = 1850.0
 roughness_m = 2.0e-6
 
@@ -19,10 +19,10 @@ roughness_m = 2.0e-6
 count = 4
 root_chord_m = 0.22
 tip_chord_m = 0.08
-span_m = 0.147
-sweep_m = 0.12
+span_m = 0.15
+sweep_m = 0.14
 thickness_m = 0.003
-x_root_le_m = 1.47
+x_root_le_m = 1.48
 density_kgm3 = 1850.0
 leading_edge = "rounded"
 
@@ -45,7 +45,7 @@ x_aft_m = 1.70
 
 [[mass]]
 name = "nose_ballast"
-mass_kg = 0.40
+mass_kg = 0.37
 x_m = 0.30
 shape = "point"
 
@@ -63,9 +63,9 @@ name = "meteor_board"
 mass_kg = 0.04  # estimate
 x_m = 0.65
 shape = "box"
-length_m = 0.10
-width_m = 0.06
-height_m = 0.02
+length_m = 0.015
+width_m = 0.069
+height_m = 0.069
 
 [[mass]]
 name = "battery"  # 2S LiPo
@@ -105,7 +105,7 @@ shape = "point"
 # Aft ballast cuts the CG travel during burn so both launch and burnout margins fit their bands.
 [[mass]]
 name = "aft_ballast"
-mass_kg = 0.35
+mass_kg = 0.28
 x_m = 1.58
 shape = "point"
 
