@@ -8,7 +8,7 @@
 extern USBD_HandleTypeDef hUsbDeviceHS;
 
 osMutexId_t usb_print_mutex;
-volatile uint8_t print_flag = 1u;
+volatile bool print_flag = true;
 
 void usb_print_init(void) {
     /* Recursive: a printf-ing helper may run under the caller's lock. PrioInherit:
@@ -21,7 +21,7 @@ void usb_print_init(void) {
     };
 
     usb_print_mutex = osMutexNew(&attributes);
-    print_flag = 1u;
+    print_flag = true;
 }
 
 /* Indices move with interrupts off, whatever the OTG IRQ priority. A full ring

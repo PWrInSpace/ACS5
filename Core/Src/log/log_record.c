@@ -21,7 +21,7 @@ void log_record_seal(log_record_t *r, uint32_t seq)
     r->crc32   = log_crc32(r, offsetof(log_record_t, crc32));
 }
 
-int log_record_valid(const log_record_t *r)
+bool log_record_valid(const log_record_t *r)
 {
     return r->magic == LOG_RECORD_MAGIC && r->version == LOG_RECORD_VERSION &&
            r->size == sizeof *r && r->crc32 == log_crc32(r, offsetof(log_record_t, crc32));

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from acs5_aero.atmosphere import isa
-from acs5_aero.drag import DragBreakdown, drag, friction_coefficient, nose_wetted_area_m2
+from acs5_aero.drag import drag, friction_coefficient, nose_wetted_area_m2
 from acs5_aero.errors import MachOutOfRange
 from acs5_aero.motor import Motor
 from acs5_aero.rocket import Rocket
@@ -81,7 +81,7 @@ def test_nose_pressure(simple_rocket: Rocket, k360: Motor) -> None:
 
 def test_total_is_sum_of_components(simple_rocket: Rocket, k360: Motor) -> None:
     d = drag(simple_rocket, k360, 0.6, 1000.0, motor_on=True)
-    assert isinstance(d, DragBreakdown)
+    assert d.total == pytest.approx(d.friction + d.nose_pressure + d.fin_pressure + d.base, rel=1e-12)
 
 
 def test_total_rises_with_mach(simple_rocket: Rocket, k360: Motor) -> None:

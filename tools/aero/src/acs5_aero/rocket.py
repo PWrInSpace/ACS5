@@ -7,16 +7,25 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, cast, get_args
+from typing import Any, Literal, get_args
 
-from acs5_aero.errors import RocketFileError
+from acs5_aero.errors import AeroError, RocketFileError
 from acs5_aero.motor import Motor
 
 NoseShape = Literal["cone", "ogive", "vonkarman"]
 LeadingEdge = Literal["rounded", "square"]
 MassShape = Literal["point", "cylinder", "box"]
+NOSE_SHAPES: tuple[NoseShape, ...] = get_args(NoseShape)
+LEADING_EDGES: tuple[LeadingEdge, ...] = get_args(LeadingEdge)
+MASS_SHAPES: tuple[MassShape, ...] = get_args(MassShape)
 # The .aero file stores the name as one space-separated field.
 NAME_PATTERN = re.compile(r"[!-~]+")
+
+
+def check_name(name: str, error: type[AeroError]) -> None:
+    """Raise error unless name is printable ASCII without whitespace."""
+    if not NAME_PATTERN.fullmatch(name):
+        raise error(f"name {name!r} must be printable ASCII without whitespace")
 
 
 @dataclass(frozen=True)
@@ -182,11 +191,12 @@ class _Table:
             raise RocketFileError(f"{self._at(key)}: expected a string, got {value!r}")
         return value
 
-    def choice(self, key: str, allowed: tuple[str, ...]) -> str:
+    def choice[T: str](self, key: str, allowed: tuple[T, ...]) -> T:
         value = self.string(key)
-        if value not in allowed:
-            raise RocketFileError(f"{self._at(key)} = {value!r}, expected one of {allowed}")
-        return value
+        for option in allowed:
+            if value == option:
+                return option
+        raise RocketFileError(f"{self._at(key)} = {value!r}, expected one of {allowed}")
 
     def finish(self) -> None:
         unknown = sorted(set(self._data) - self._used)
@@ -202,7 +212,7 @@ def _did_you_mean(key: str, candidates: set[str], question: str) -> str:
 
 def _nose(t: _Table) -> Nose:
     return Nose(
-        shape=cast(NoseShape, t.choice("shape", get_args(NoseShape))),
+        shape=t.choice("shape", NOSE_SHAPES),
         length_m=t.number("length_m", 0.0, _MAX_LENGTH_M, lo_open=True),
         wall_thickness_m=t.number("wall_thickness_m", 0.0, _MAX_WALL_M, lo_open=True),
         density_kgm3=t.number("density_kgm3", 0.0, _MAX_DENSITY_KGM3, lo_open=True),
@@ -229,7 +239,7 @@ def _fin_set(t: _Table, min_count: int, max_count: int) -> FinSet:
         thickness_m=t.number("thickness_m", 0.0, _MAX_WALL_M, lo_open=True),
         x_root_le_m=t.number("x_root_le_m", 0.0, _MAX_LENGTH_M),
         density_kgm3=t.number("density_kgm3", 0.0, _MAX_DENSITY_KGM3, lo_open=True),
-        leading_edge=cast(LeadingEdge, t.choice("leading_edge", get_args(LeadingEdge))),
+        leading_edge=t.choice("leading_edge", LEADING_EDGES),
     )
 
 
@@ -252,7 +262,7 @@ def _point_mass(t: _Table) -> PointMass:
     name = t.string("name")
     mass_kg = t.number("mass_kg", 0.0, _MAX_POINT_MASS_KG)
     x_m = t.number("x_m", 0.0, _MAX_LENGTH_M)
-    shape = cast(MassShape, t.choice("shape", get_args(MassShape)))
+    shape = t.choice("shape", MASS_SHAPES)
     dims = {key: t.number(key, 0.0, _MAX_LENGTH_M, lo_open=True) for key in _SHAPE_DIMENSIONS[shape]}
     return PointMass(name=name, mass_kg=mass_kg, x_m=x_m, shape=shape, **dims)
 
@@ -332,7 +342,9 @@ def load_rocket(path: Path) -> Rocket:
     try:
         with path.open("rb") as f:
             data = tomllib.load(f)
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+    except OSError as e:
+        raise RocketFileError(f"{path}: {e.strerror or e}") from e
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
         raise RocketFileError(f"{path}: {e}") from e
 
     try:
@@ -351,8 +363,7 @@ def _parse(data: dict[str, Any], directory: Path) -> Rocket:
         return value
 
     name = root.string("name")
-    if not NAME_PATTERN.fullmatch(name):
-        raise RocketFileError(f"name {name!r} must be printable ASCII without whitespace")
+    check_name(name, RocketFileError)
     nose = parse("nose", _nose)
     body = parse("body", _body)
     tail = parse("tail", lambda t: _fin_set(t, *_TAIL_COUNT_RANGE))

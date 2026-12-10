@@ -10,6 +10,7 @@ typedef struct
 {
     iim42653_sample_t  imu_sample;
     ms5611_sample_t    baro_sample;
+    float              baro_alt_m;    /* above the pad datum, from baro_sample */
     mmc5983ma_sample_t mag_sample;
 } flight_data_t;
 

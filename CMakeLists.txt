@@ -86,6 +86,7 @@ set(ACS5_SOURCES
     Core/Src/utils/timestamp.c
     Core/Src/utils/fault_record.c
     Core/Src/buzzer/buzzer.c
+    Core/Src/buzzer/buzzer_code.c
 )
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${ACS5_SOURCES})
 set_source_files_properties(${ACS5_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Werror")

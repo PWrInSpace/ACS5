@@ -17,7 +17,7 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 - `AIRFRAME_CANARD_LOCK_TRAVEL_S`: time the mechanical canard lock needs to clear after burnout before the servos may push against it.
 - `AIRFRAME_ARM_MIN_ALTITUDE_M`: see [Altitude floor](#altitude-floor).
 - `AIRFRAME_MAX_COAST_S`: forces FREE_FLIGHT to FALLING if the barometer never reports apogee. 20 s is a placeholder, not derived from a measured burnout-to-apogee time; it must exceed the real coast with margin.
-- `AIRFRAME_LAUNCH_CONFIRM_*`: after this long in ACCELERATION, a launch is undone if the barometer climbed less than the baro threshold and the IMU-integrated climb is below the IMU threshold.
+- `AIRFRAME_LAUNCH_CONFIRM_*`: after this long in ACCELERATION, a launch is undone if the barometer climbed less than the baro threshold and the IMU-integrated climb is below the IMU threshold. Burnout is not counted before this point, so every motor flown must burn longer than `AIRFRAME_LAUNCH_CONFIRM_S`.
 - `AIRFRAME_ROLL_PROFILE_MAX_RATE_RADS`, `AIRFRAME_ROLL_PROFILE_MAX_ACCEL_RADS2`: the trapezoid the 90 deg rotation follows; bounded by canard authority at the dynamic pressures of the early coast. The rate-loop clamp `rate_limit_rads` (120 deg/s) must stay above the profile rate.
 - `AIRFRAME_ROLL_KP_ANGLE`, `AIRFRAME_ROLL_KP_RATE`, `AIRFRAME_ROLL_KI_RATE`: see [Roll gain tuning](#roll-gain-tuning). The integral time `kp_rate / ki_rate` is 1 s: slow next to the rate loop, fast next to the coast. Retuning `kp_rate` must carry `ki_rate` with it.
 - `AIRFRAME_ROLL_RATE_INT_LIMIT_RAD`: must exceed the deflection that cancels the worst credible trim. On Joust 1, half a degree of aft-fin misalignment needs about 4 deg of canard to cancel.
@@ -95,7 +95,7 @@ A data-fault ABORT is not final: the coast is several times longer than the mane
 
 Recovery is much slower than abort. With one shared threshold an estimator dropping out every few ticks walks the sequencer across ABORT and back indefinitely: each recovery restarts the profile from standstill, each abort brakes to zero, the maneuver makes no progress and the servos pay for all of it.
 
-An over-limit roll rate is different in kind: past that threshold the airframe or the sign of the servo channels is wrong, neither of which heals, and a retry would re-enter the same divergence with a running start. It latches for the rest of the armed window. The overspeed flag is sticky across the whole fault run, because the excursion that trips it drives the gyro into full scale, so the run can end on an invalid sample rather than an over-limit one.
+An over-limit roll rate is different in kind: past that threshold the airframe or the sign of the servo channels is wrong, neither of which heals, and a retry would re-enter the same divergence with a running start. It latches for the rest of the armed window. The overspeed flag is sticky across the whole fault run, because the excursion that trips it drives the gyro into full scale, so the run can end on an invalid sample rather than an over-limit one. An overspeed inside an ABORT already entered on a data fault latches it the same way.
 
 ### Angle unwrap across faults
 
@@ -119,19 +119,9 @@ Gravity seeding reads the accelerometer as gravity, so it is gated with the corr
 
 On the pad the flight task periodically resets the attitude estimator to discard accumulated drift. The reset runs after the log and telemetry blocks of the same tick. `STANDBY_RESET_INTERVAL` is a whole multiple of both cadences, so resetting first would make every reset-tick log row show zeroed velocity/position and an identity attitude, losing the one sample per period that records how much drift was discarded. The reset is safe at that point because `flight_sm` reads only `az_mps2` in STANDBY and the reset leaves `acc_original` untouched.
 
-## SD logging
+## Memory and DMA
 
-### SD logging LED codes
-
-| LED | Meaning |
-|---|---|
-| LD2 on solid | task started, waiting on `f_mount` |
-| LD2 off | `f_mount` returned |
-| LD1 blinks N times, repeating | `f_mount` failed, N = FRESULT code |
-| LD1 blinks 20 times, repeating | `f_open` failed |
-| LD3 on solid | mounted, log file open |
-| LD3 toggles | log synced to the card |
-| LD2 on again | a write or sync failed (counted in `log_errors`) |
+The D-cache is off, so DMA buffers (`.dma_buf`: GNSS RX ring, FatFs windows, SD write buffer) need no cache maintenance. Enabling the D-cache requires a non-cacheable MPU region over `.dma_buf`.
 
 ## IMU (IIM-42653)
 
@@ -198,5 +188,6 @@ Canard authority is checked by `turn_to_vertical`, a planar point-mass coast int
 - **Trim.** A standing roll moment from fin misalignment, expressed as the canard deflection that cancels it; 0.25 deg of aft-fin misalignment is about 2 deg of canard on this airframe. It is applied as a moment on the airframe, independent of canard state.
 - **Servo.** The electronics slew-limit an internal setpoint and the horn follows it with first-order lag. Slew is 375 deg/s at the horn (T75 at 6 V), assuming a 1:1 linkage.
 - **Hold window.** The hold error is measured from 4.0 s to 5.5 s: after the maneuver completes and before dynamic pressure falls below the controller's floor (about 6 s). Below the floor the airframe coasts at whatever angle it reached.
+- **Acceptance.** Every scenario and every Monte Carlo run must complete within 3 s of ROTATE entry without aborting, with overshoot under 2.0 deg and hold error under 1.2 deg.
 - **Not modelled.** Linkage backlash, structural compliance and measurement delay. The simulator therefore shows no upper stability bound on the gains.
 - **Baro.** `roll_ctrl` has no baro input; a baro failure acts through the arming gate, covered in `test/host/test_arming.c` and `test/host/test_flight_sm.c`.

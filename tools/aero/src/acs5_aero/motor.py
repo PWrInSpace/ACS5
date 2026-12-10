@@ -80,7 +80,9 @@ def load_rasp(path: Path) -> Motor:
     path = Path(path)
     try:
         text = path.read_text()
-    except (OSError, UnicodeDecodeError) as e:
+    except OSError as e:
+        raise AeroError(f"{path}: {e.strerror or e}") from e
+    except UnicodeDecodeError as e:
         raise AeroError(f"{path}: {e}") from e
 
     lines = [

@@ -17,13 +17,13 @@ int main(void)
     uint64_t after = counter64_extend(&c, 0x100u);
     CHECK(after == 0xFFFFF000ull + 0x1100ull);
 
-    /* Repeated wraps stay monotonic. */
+    /* Repeated wraps keep adding the half-range step. */
     uint64_t prev = after;
     uint32_t raw  = 0x100u;
     for (int i = 0; i < 10; i++) {
         raw += 0x80000000u;
         after = counter64_extend(&c, raw);
-        CHECK(after > prev);
+        CHECK(after == prev + 0x80000000ull);
         prev = after;
     }
 

@@ -165,8 +165,8 @@ static sim_params_t scenario(const char *name)
 static int criteria_pass(const sim_result_t *r)
 {
     return r->completed && !r->aborted &&
-           r->overshoot_deg < 5.0f &&
-           r->hold_err_deg  < 2.0f &&
+           r->overshoot_deg < 2.0f &&
+           r->hold_err_deg  < 1.2f &&
            r->t_complete_s > 0.0f && r->t_complete_s < 3.0f;
 }
 

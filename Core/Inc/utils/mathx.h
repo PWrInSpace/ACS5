@@ -1,5 +1,7 @@
 #pragma once
 
+#include <math.h>
+
 /* Pure-C math helpers shared by the control modules and sensor drivers.
  * No HAL/RTOS dependencies, so host tests compile against this directly. */
 
@@ -13,4 +15,10 @@ static inline float clampf(float v, float lo, float hi)
     if (v < lo) return lo;
     if (v > hi) return hi;
     return v;
+}
+
+/* Euclidean length of a 3-vector. */
+static inline float vec3_norm(const float v[3])
+{
+    return sqrtf(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
 }

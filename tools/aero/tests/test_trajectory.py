@@ -2,9 +2,10 @@ import math
 
 import numpy as np
 import pytest
-from conftest import G
+from helpers import G
 
 from acs5_aero import trajectory
+from acs5_aero.atmosphere import isa
 from acs5_aero.drag import DragBreakdown
 from acs5_aero.errors import AeroError
 from acs5_aero.mass import mass_props
@@ -83,7 +84,7 @@ def test_qbar_consistent_with_mach(k360_flight: tuple[Rocket, Motor, Trajectory]
     i = tr.burnout_index
     assert tr.qbar_pa[0] == 0.0
     assert tr.qbar_pa[i] > 0.0
-    assert tr.speed_ms[i] == pytest.approx(tr.mach[i] * 340.0, rel=0.02)
+    assert tr.speed_ms[i] == pytest.approx(tr.mach[i] * isa(tr.altitude_m[i]).speed_of_sound_ms, rel=1e-12)
 
 
 def test_excessive_thrust_stops_at_mach_limit(simple_rocket: Rocket) -> None:

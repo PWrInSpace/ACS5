@@ -51,3 +51,14 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
 
     return a->state == CTRL_ARM_ARMED;
 }
+
+const char *ctrl_arm_state_name(ctrl_arm_state_t s)
+{
+    switch (s)
+    {
+        case CTRL_ARM_PREARM: return "PREARM";
+        case CTRL_ARM_ARMED:  return "ARMED";
+        case CTRL_ARM_SPENT:  return "SPENT";
+        default:              return "UNKNOWN";
+    }
+}

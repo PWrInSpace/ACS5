@@ -2,7 +2,7 @@
 #include "config/airframe.h"
 #include "control/axes.h"
 #include "utils/control_rate.h"
-#include "utils/mathx.h"   /* clampf */
+#include "utils/mathx.h"
 #include <math.h>
 
 void roll_profile_init(roll_profile_t *p, float target_rad,
@@ -45,6 +45,19 @@ void roll_profile_step(roll_profile_t *p, float dt_s)
     }
 }
 
+const char *roll_ctrl_phase_name(roll_ctrl_phase_t p)
+{
+    switch (p)
+    {
+        case ROLL_CTRL_IDLE:   return "IDLE";
+        case ROLL_CTRL_DAMP:   return "DAMP";
+        case ROLL_CTRL_ROTATE: return "ROTATE";
+        case ROLL_CTRL_HOLD:   return "HOLD";
+        case ROLL_CTRL_ABORT:  return "ABORT";
+        default:               return "UNKNOWN";
+    }
+}
+
 static const float k_roll_axis[3] = { [BODY_AXIS_ROLL] = 1.0f };
 
 roll_ctrl_config_t roll_ctrl_config_default(void)
@@ -52,16 +65,16 @@ roll_ctrl_config_t roll_ctrl_config_default(void)
     /* Provisional gains, tuned in simulation only: docs/design.md#roll-gain-tuning */
     return (roll_ctrl_config_t){
         .dt_s                    = CONTROL_DT_S,
-        .target_angle_rad        = 1.5707963f,   /* +90 deg */
-        .settle_rate_rads        = 0.1745f,      /* 10 deg/s */
+        .target_angle_rad        = PI_F / 2.0f,
+        .settle_rate_rads        = 10.0f * DEG2RAD,
         .settle_time_s           = 0.5f,
         .profile_max_rate_rads   = AIRFRAME_ROLL_PROFILE_MAX_RATE_RADS,
         .profile_max_accel_rads2 = AIRFRAME_ROLL_PROFILE_MAX_ACCEL_RADS2,
-        .abort_rate_rads         = 12.566f,      /* 720 deg/s */
+        .abort_rate_rads         = 720.0f * DEG2RAD,
         .abort_debounce_ticks    = (int)SEC_TO_TICKS(0.016f),
         .recover_debounce_ticks  = (int)SEC_TO_TICKS(0.25f),
         .kp_angle                = AIRFRAME_ROLL_KP_ANGLE,
-        .rate_limit_rads         = 2.0944f,      /* 120 deg/s */
+        .rate_limit_rads         = 120.0f * DEG2RAD,
         .kp_rate                 = AIRFRAME_ROLL_KP_RATE,
         .ki_rate                 = AIRFRAME_ROLL_KI_RATE,
         .rate_int_limit_rad      = AIRFRAME_ROLL_RATE_INT_LIMIT_RAD,
@@ -71,8 +84,8 @@ roll_ctrl_config_t roll_ctrl_config_default(void)
         .qbar_floor_pa           = AIRFRAME_QBAR_FLOOR_PA,
         .target_lpf_alpha        = 0.30f,
         .max_deflection_rad      = AIRFRAME_MAX_DEFLECTION_RAD,
-        /* 400 deg/s = 4.44 us/ms of horn; servo_t75 limits to 4.00 us/ms, so this binds only in host tests. */
-        .deflection_slew_rads    = 6.9813f,
+        /* 4.44 us/ms of horn; servo_t75 limits to 4.00 us/ms, so this binds only in host tests. */
+        .deflection_slew_rads    = 400.0f * DEG2RAD,
     };
 }
 
@@ -91,6 +104,14 @@ void roll_ctrl_init(roll_ctrl_t *rc, const roll_ctrl_config_t *cfg)
     if (rc->cfg.abort_debounce_ticks == 0)
         rc->cfg.abort_debounce_ticks = 1;
     roll_ctrl_reset_state(rc);
+}
+
+/* Moves current_delta toward target by at most one slew step; returns the new deflection. */
+static float slew_deflection(roll_ctrl_t *rc, float target)
+{
+    float max_step = rc->cfg.deflection_slew_rads * rc->cfg.dt_s;
+    rc->current_delta += clampf(target - rc->current_delta, -max_step, max_step);
+    return rc->current_delta;
 }
 
 /* Inner rate loop: PI on the roll rate, output low-passed then slew-limited,
@@ -121,9 +142,7 @@ static float inner_rate_loop(roll_ctrl_t *rc, float rate_sp, float p_meas)
 
     float target = clampf(rc->filtered_target + rc->rate_integrator,
                           -c->max_deflection_rad, c->max_deflection_rad);
-    float max_step = c->deflection_slew_rads * c->dt_s;
-    rc->current_delta += clampf(target - rc->current_delta, -max_step, max_step);
-    return rc->current_delta;
+    return slew_deflection(rc, target);
 }
 
 /* Accumulate the maneuver angle across wraps so the outer loop sees a continuous error.
@@ -176,8 +195,10 @@ float roll_ctrl_step(roll_ctrl_t *rc, const roll_ctrl_input_t *in)
                                     rc->phase == ROLL_CTRL_HOLD)
                                  ? ROLL_CTRL_ROTATE : ROLL_CTRL_DAMP;
             rc->phase = ROLL_CTRL_ABORT;
-            if (rc->overspeed_seen) rc->abort_latched = true;
         }
+        /* Outside the counting branch: an ABORT entered on a data fault has a saturated count. */
+        if (rc->abort_count >= c->abort_debounce_ticks && rc->overspeed_seen)
+            rc->abort_latched = true;
     } else {
         rc->abort_count    = 0;
         rc->overspeed_seen = false;
@@ -208,9 +229,7 @@ float roll_ctrl_step(roll_ctrl_t *rc, const roll_ctrl_input_t *in)
     if (rc->phase == ROLL_CTRL_ABORT && !gyro_ok) {
         rc->theta_sp = 0.0f;
         rc->rate_sp  = 0.0f;
-        float max_step = c->deflection_slew_rads * c->dt_s;
-        rc->current_delta += clampf(0.0f - rc->current_delta, -max_step, max_step);
-        return rc->current_delta;
+        return slew_deflection(rc, 0.0f);
     }
 
     switch (rc->phase)
@@ -276,9 +295,7 @@ float roll_ctrl_step(roll_ctrl_t *rc, const roll_ctrl_input_t *in)
         rc->p_prev = p;
         float target = clampf(rc->rate_integrator,
                               -c->max_deflection_rad, c->max_deflection_rad);
-        float max_step = c->deflection_slew_rads * c->dt_s;
-        rc->current_delta += clampf(target - rc->current_delta, -max_step, max_step);
-        return rc->current_delta;
+        return slew_deflection(rc, target);
     }
 
     return inner_rate_loop(rc, rc->rate_sp, p);

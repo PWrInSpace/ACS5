@@ -1,4 +1,4 @@
-/* MAX-M10S driver interface used by the GNSS task: configure, drain, monitor. */
+/* MAX-M10S driver interface used by the GNSS task: configure, drain, recover from UART errors. */
 #pragma once
 
 #include <stdbool.h>
@@ -31,11 +31,6 @@ typedef struct
     /* Ring read pointer, updated by max_m10s_drain(). */
     uint16_t      read_pos;
 
-    /* Receive errors that aborted the DMA (overruns; noise/framing/parity),
-     * counted in the UART error callback. */
-    volatile uint32_t uart_overruns;
-    volatile uint32_t uart_rx_errors;
-
     /* Set by the UART error callback; max_m10s_drain() then restarts reception. */
     volatile bool rx_restart_pending;
 
@@ -50,14 +45,6 @@ typedef struct
     const uint8_t *payload;   /* valid only until the next max_m10s_drain() call */
 } max_m10s_frame_t;
 
-/* Receive health counters. */
-typedef struct
-{
-    ubx_stats_t parser;      /* frames received, checksum errors, resyncs, ... */
-    uint32_t    uart_overruns;
-    uint32_t    uart_rx_errors;
-} max_m10s_stats_t;
-
 /* Reset driver state and start circular RX DMA on an initialised UART at its
  * current baud; MAX_M10S_ERR_HAL if the DMA cannot start. */
 WARN_UNUSED max_m10s_status_t max_m10s_init(max_m10s_driver_t *drv,
@@ -70,8 +57,5 @@ WARN_UNUSED max_m10s_status_t max_m10s_configure(max_m10s_driver_t *drv);
 /* Feed received DMA bytes to the UBX parser; true with *frame at each complete frame. */
 bool max_m10s_drain(max_m10s_driver_t *drv, max_m10s_frame_t *frame);
 
-/* Call from HAL_UART_ErrorCallback() for the GNSS UART. */
+/* Call from HAL_UART_ErrorCallback() for the GNSS UART; drain() then restarts reception. */
 void max_m10s_on_uart_error(max_m10s_driver_t *drv);
-
-/* Copy the receive health counters into *out. */
-void max_m10s_get_stats(const max_m10s_driver_t *drv, max_m10s_stats_t *out);

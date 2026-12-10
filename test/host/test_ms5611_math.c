@@ -49,30 +49,16 @@ static void test_pad_datum_differs_from_datum_delta(void) {
     }
 }
 
-static void test_interval_first_sample(void) {
-    // No previous sample yet -> interval unknown.
-    CHECK(ms5611_interval_s(1000000u, 0u) == 0.0f);
-}
-
-static void test_interval_normal(void) {
-    // 60 ms interval.
-    CHECK_NEAR(ms5611_interval_s(1060000u, 1000000u), 0.06f, 1e-6f);
-}
-
-static void test_interval_too_short(void) {
-    // 4 ms, below the 5 ms floor.
-    CHECK(ms5611_interval_s(1004000u, 1000000u) == 0.0f);
-}
-
-static void test_interval_too_long(void) {
-    // 600 ms, above the 500 ms ceiling.
-    CHECK(ms5611_interval_s(1600000u, 1000000u) == 0.0f);
-}
-
-static void test_interval_dwt_wrap(void) {
-    // now has wrapped past prev; the unsigned subtraction yields thousands of
-    // seconds, which the upper bound rejects.
-    CHECK(ms5611_interval_s(100000u, 14200000u) == 0.0f);
+static void test_interval_bounds(void) {
+    static const struct { uint32_t now_us, prev_us; float expected_s; } cases[] = {
+        { 1000000u,        0u, 0.0f  },   // no previous sample: interval unknown
+        { 1060000u,  1000000u, 0.06f },   // 60 ms
+        { 1004000u,  1000000u, 0.0f  },   // 4 ms, below the 5 ms floor
+        { 1600000u,  1000000u, 0.0f  },   // 600 ms, above the 500 ms ceiling
+        {  100000u, 14200000u, 0.0f  },   // DWT wrap: thousands of seconds, above the ceiling
+    };
+    for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++)
+        CHECK_NEAR(ms5611_interval_s(cases[k].now_us, cases[k].prev_us), cases[k].expected_s, 1e-6f);
 }
 
 /* A dead or absent part reads all-zero (MISO low) or all-one PROM; the zero PROM even passes CRC-4. */
@@ -94,11 +80,7 @@ int main(void) {
     test_altitude_self_consistency();
     test_altitude_rises_as_pressure_falls();
     test_pad_datum_differs_from_datum_delta();
-    test_interval_first_sample();
-    test_interval_normal();
-    test_interval_too_short();
-    test_interval_too_long();
-    test_interval_dwt_wrap();
+    test_interval_bounds();
     test_dead_part_prom_is_rejected();
     return test_report("ms5611_math");
 }

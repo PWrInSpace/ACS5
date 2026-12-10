@@ -30,6 +30,9 @@ typedef enum
     ROLL_CTRL_ABORT  = 4,  /* rate damping; data faults resume, overspeed latches */
 } roll_ctrl_phase_t;
 
+/* Short printable name of a phase; "UNKNOWN" for out-of-range values. */
+const char *roll_ctrl_phase_name(roll_ctrl_phase_t p);
+
 typedef struct
 {
     float dt_s;                     /* tick period; must be finite and > 0, unchecked */

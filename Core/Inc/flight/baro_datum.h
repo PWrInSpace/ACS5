@@ -1,18 +1,17 @@
-/* Pad pressure datum: the barometer reads metres above the launch site. */
+/* Pad pressure datum: barometric altitude in metres above the launch site. */
 #pragma once
 
 #include <stdbool.h>
 
 typedef struct
 {
-    bool set;   /* a pad datum has been applied at least once */
+    float pad_pa;   /* reference pressure; standard atmosphere until set */
+    bool  set;      /* a pad sample has been taken as the datum */
 } baro_datum_t;
 
-typedef struct
-{
-    bool retarget_qnh;  /* apply this sample's pressure as the new QNH */
-    bool publish;       /* sample's altitude is relative to the current datum */
-} baro_datum_action_t;
+/* Datum at the standard atmosphere, not yet set. */
+baro_datum_t baro_datum_init(void);
 
-/* Decide what to do with a fresh barometer sample; on_pad = STANDBY. */
-baro_datum_action_t baro_datum_on_sample(baro_datum_t *d, bool on_pad);
+/* Altitude of pressure_pa above the datum into *alt_m, then on the pad (STANDBY)
+ * take pressure_pa as the new datum; false when *alt_m is not above a pad datum. */
+bool baro_datum_update(baro_datum_t *d, float pressure_pa, bool on_pad, float *alt_m);

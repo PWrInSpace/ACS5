@@ -3,7 +3,6 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-#include <math.h>
 
 /* Command Definitions */
 enum
@@ -30,11 +29,6 @@ typedef enum
 /* Datasheet SCLK maximum for the SPI protocol. */
 #define MS5611_MAX_SCK_HZ 20000000U
 
-static void report_error(ms5611_t *self)
-{
-    self->error_count++;
-}
-
 static uint32_t conversion_time_us(ms5611_osr_t osr)
 {
     /* Datasheet maximum conversion time per OSR (table "Conversion time tc"),
@@ -50,18 +44,9 @@ static uint32_t conversion_time_us(ms5611_osr_t osr)
     }
 }
 
-/* =======================================================
- * SPI Helpers
- * ======================================================= */
-
 static bool send_command(ms5611_t *self, uint8_t cmd)
 {
-    if (!spi_dev_cmd_read(&self->dev, cmd, NULL, 0))
-    {
-        report_error(self);
-        return false;
-    }
-    return true;
+    return spi_dev_cmd_read(&self->dev, cmd, NULL, 0);
 }
 
 static bool read_adc(ms5611_t *self, uint32_t *result)
@@ -69,18 +54,12 @@ static bool read_adc(ms5611_t *self, uint32_t *result)
     uint8_t rx[3] = {0};
 
     if (!spi_dev_cmd_read(&self->dev, CMD_ADC_READ, rx, sizeof rx))
-    {
-        report_error(self);
         return false;
-    }
 
     /* The part answers 0 to a read before the conversion finished or a repeated read. */
     const uint32_t v = ((uint32_t)rx[0] << 16) | ((uint32_t)rx[1] << 8) | rx[2];
     if (v == 0U)
-    {
-        report_error(self);
         return false;
-    }
     *result = v;
     return true;
 }
@@ -92,19 +71,12 @@ static bool read_prom(ms5611_t *self, uint16_t prom[8])
         uint8_t rx[2] = {0};
 
         if (!spi_dev_cmd_read(&self->dev, CMD_PROM_READ + (i * 2), rx, sizeof rx))
-        {
-            report_error(self);
             return false;
-        }
 
         prom[i] = (rx[0] << 8) | rx[1];
     }
     return true;
 }
-
-/* =======================================================
- * Initialization
- * ======================================================= */
 
 bool ms5611_init(ms5611_t *self, SPI_HandleTypeDef *spi,
                  GPIO_TypeDef *cs_port, uint16_t cs_pin,
@@ -112,20 +84,17 @@ bool ms5611_init(ms5611_t *self, SPI_HandleTypeDef *spi,
 {
     spi_dev_init(&self->dev, spi, cs_port, cs_pin, MS5611_MAX_SCK_HZ);
     self->osr          = cfg->osr;
-    self->qnh_pa       = cfg->qnh_pa;
     self->conv_time_us = conversion_time_us(self->osr);
 
-    // 1. Reset
     if (!send_command(self, CMD_RESET)) return false;
 
     // Reset takes ~3 ms.
     vTaskDelay(pdMS_TO_TICKS(5));
 
-    // 2. Read PROM
     uint16_t prom[8] = {0};
     if (!read_prom(self, prom)) return false;
 
-    // 3. Verify CRC-4, and reject the all-0/all-1 PROM of a dead bus
+    // Reject a CRC failure and the all-0/all-1 PROM a dead bus returns.
     if (!ms5611_verify_crc4(prom) || !ms5611_prom_plausible(prom))
     {
         return false;
@@ -146,10 +115,6 @@ bool ms5611_init(ms5611_t *self, SPI_HandleTypeDef *spi,
     return true;
 }
 
-/* =======================================================
- * Non-Blocking State Machine
- * ======================================================= */
-
 static void compute_and_publish(ms5611_t *self)
 {
     float pressure_pa = 0;
@@ -157,29 +122,21 @@ static void compute_and_publish(ms5611_t *self)
 
     ms5611_compensate(self->raw_d1, self->raw_d2, self->cal, &pressure_pa, &temperature_c);
 
-    float altitude_m = ms5611_pressure_to_altitude(pressure_pa, self->qnh_pa);
-
-    /* A premature ADC read compensates to a NaN altitude; consumers hold the last
-     * published sample, so a poisoned one would never wash out. */
-    if (!isfinite(pressure_pa) || !isfinite(altitude_m))
-    {
-        report_error(self);
+    /* A premature ADC read compensates to a non-positive pressure, whose altitude is
+     * NaN; consumers hold the last sample, so a poisoned one would never wash out. */
+    if (!(pressure_pa > 0.0f))
         return;
-    }
 
     /* The pressure is from the D1 conversion; on a temperature cycle the publish
      * comes one poll later, so the publish time would skew dt_s. */
     const uint32_t now_us = self->d1_read_us;
 
-    taskENTER_CRITICAL();
     self->last_sample.pressure_pa   = pressure_pa;
     self->last_sample.temperature_c = temperature_c;
-    self->last_sample.altitude_m    = altitude_m;
     self->last_sample.dt_s          = ms5611_interval_s(now_us, self->prev_publish_us);
     self->last_sample.timestamp_us  = now_us;
     self->prev_publish_us           = now_us;
     self->new_data = true;
-    taskEXIT_CRITICAL();
 }
 
 /* Kick off the next pressure conversion; on SPI failure the entry state retries
@@ -255,29 +212,18 @@ void ms5611_update(ms5611_t *self)
     }
 }
 
-bool ms5611_has_new_data(const ms5611_t *self)
+bool ms5611_take(ms5611_t *self, ms5611_sample_t *out)
 {
-    return self->new_data;
-}
-
-ms5611_sample_t ms5611_sample(ms5611_t *self)
-{
-    taskENTER_CRITICAL();
-    ms5611_sample_t s = self->last_sample;
+    if (!self->new_data)
+        return false;
+    *out = self->last_sample;
     self->new_data = false;
-    taskEXIT_CRITICAL();
-    return s;
-}
-
-void ms5611_set_qnh(ms5611_t *self, float qnh_pa)
-{
-    self->qnh_pa = qnh_pa;
+    return true;
 }
 
 ms5611_config_t ms5611_config_rocket_default(void)
 {
     return (ms5611_config_t){
-        .osr    = MS5611_OSR_4096,
-        .qnh_pa = 101325.0f,
+        .osr = MS5611_OSR_4096,
     };
 }

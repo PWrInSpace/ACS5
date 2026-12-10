@@ -2,12 +2,11 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from conftest import K360, MINIMAL, write_variant
+from helpers import K360, MINIMAL, write_variant
 
 from acs5_aero.errors import RocketFileError
 from acs5_aero.motor import load_rasp
 from acs5_aero.rocket import (
-    Canards,
     FinSet,
     MassOverride,
     PointMass,
@@ -28,7 +27,6 @@ def test_minimal_values(simple_rocket: Rocket) -> None:
         count=4, root_chord_m=0.15, tip_chord_m=0.06, span_m=0.10, sweep_m=0.08,
         thickness_m=0.003, x_root_le_m=1.65, density_kgm3=1850.0, leading_edge="rounded",
     )
-    assert isinstance(r.canards, Canards)
     assert r.canards.fins.count == 4
     assert r.canards.fins.x_root_le_m == 0.40
     assert r.canards.max_deflection_deg == 15.0
@@ -45,10 +43,6 @@ def test_minimal_values(simple_rocket: Rocket) -> None:
     assert r.launch.rail_length_m == 6.0
     assert r.launch.site_altitude_m == 100.0
     assert r.mission.qbar_floor_pa == 150.0
-
-
-def test_nominal_loads(nominal_rocket: Rocket) -> None:
-    assert nominal_rocket.name == "nominal"
 
 
 def test_integer_values_become_float(tmp_path: Path) -> None:

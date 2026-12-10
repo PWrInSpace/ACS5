@@ -3,13 +3,13 @@
 #include "test_assert.h"
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "control/roll_ctrl.h"
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 
 /* The plant integrates on the same dt the controller runs at. */
-#define CTRL_HZ  ((int)CONTROL_LOOP_HZ)
 #define DT       CONTROL_DT_S
 #define K_CANARD 50.0f    /* rad/s^2 per rad of deflection */
 #define C_DAMP   2.0f     /* 1/s aero damping */
@@ -37,8 +37,8 @@ static roll_ctrl_config_t test_cfg(void)
     /* Pinned rather than inherited from the defaults: the time budgets and
      * angle windows below depend on them. */
     c.kp_angle                = 2.0f;
-    c.profile_max_rate_rads   = 1.8326f;    /* 105 deg/s */
-    c.profile_max_accel_rads2 = 3.6652f;    /* 210 deg/s^2 */
+    c.profile_max_rate_rads   = 105.0f * DEG2RAD;
+    c.profile_max_accel_rads2 = 210.0f * DEG2RAD;
     return c;
 }
 
@@ -62,15 +62,15 @@ static void test_full_sequence(void)
     roll_ctrl_t rc;
     roll_ctrl_init(&rc, &cfg);
     plant_t pl;
-    plant_init(&pl, 3.5f);        /* enters free flight spinning 200 deg/s */
+    plant_init(&pl, 200.0f * DEG2RAD);   /* enters free flight spinning */
 
     CHECK(rc.phase == ROLL_CTRL_IDLE);
-    run(&rc, &pl, CTRL_HZ * 8, true, NULL);   /* 8 s: damp + rotate + settle */
+    run(&rc, &pl, SEC_TO_TICKS(8.0f), true, NULL);   /* 8 s: damp + rotate + settle */
 
     CHECK(rc.phase == ROLL_CTRL_HOLD);
-    CHECK_NEAR(rc.theta_meas, PI_F / 2.0f, 0.09f);   /* within ~5 deg */
+    CHECK_NEAR(rc.theta_meas, PI_F / 2.0f, 5.0f * DEG2RAD);
     CHECK(fabsf(pl.angle) > 1.0f);          /* absolute angle, includes DAMP */
-    CHECK_NEAR(pl.p, 0.0f, 0.35f);          /* re-stabilized (< 20 deg/s) */
+    CHECK_NEAR(pl.p, 0.0f, 20.0f * DEG2RAD);   /* re-stabilized */
 }
 
 static void test_disable_returns_to_idle_neutral(void)
@@ -81,7 +81,7 @@ static void test_disable_returns_to_idle_neutral(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    run(&rc, &pl, CTRL_HZ, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(1.0f), true, NULL);
     CHECK(rc.phase != ROLL_CTRL_IDLE);
 
     float d = 1.0f;
@@ -100,7 +100,7 @@ static void test_rate_sp_tracks_the_outer_loop(void)
     plant_init(&pl, 3.5f);
 
     bool seen_rotating = false;
-    for (int i = 0; i < CTRL_HZ * 8; i++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(8.0f); i++) {
         roll_ctrl_input_t in = { .q = pl.q, .q_valid = true,
                                  .roll_rate_rads = pl.p, .maneuver_enabled = true };
         plant_step(&pl, roll_ctrl_step(&rc, &in));
@@ -119,23 +119,6 @@ static void test_rate_sp_tracks_the_outer_loop(void)
     CHECK(rc.rate_sp == 0.0f);   /* disarm clears it with the rest of the state */
 }
 
-static void test_abort_on_invalid_estimate(void)
-{
-    roll_ctrl_config_t cfg = test_cfg();
-    roll_ctrl_t rc;
-    roll_ctrl_init(&rc, &cfg);
-    plant_t pl;
-    plant_init(&pl, 0.0f);
-
-    run(&rc, &pl, CTRL_HZ * 2, true, NULL);   /* get past DAMP */
-    for (unsigned i = 0; i < cfg.abort_debounce_ticks; i++) {
-        roll_ctrl_input_t in = { .q = pl.q, .q_valid = false,
-                                 .roll_rate_rads = pl.p, .maneuver_enabled = true };
-        roll_ctrl_step(&rc, &in);
-    }
-    CHECK(rc.phase == ROLL_CTRL_ABORT);
-}
-
 /* Fault bursts shorter than the debounce never abort, and do not accumulate. */
 static void test_transient_fault_does_not_abort(void)
 {
@@ -147,7 +130,7 @@ static void test_transient_fault_does_not_abort(void)
 
     CHECK(cfg.abort_debounce_ticks > 1u);   /* bursts below are N-1 ticks long */
 
-    run(&rc, &pl, CTRL_HZ * 2, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(2.0f), true, NULL);
     CHECK(rc.phase != ROLL_CTRL_ABORT);
 
     for (int burst = 0; burst < 5; burst++) {
@@ -177,7 +160,7 @@ static void test_transient_bad_quaternion_keeps_output_finite(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    run(&rc, &pl, CTRL_HZ, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(1.0f), true, NULL);
     CHECK(rc.phase == ROLL_CTRL_ROTATE);
 
     const quat_t q_nan = {NAN, 0.0f, 0.0f, 0.0f};
@@ -191,7 +174,7 @@ static void test_transient_bad_quaternion_keeps_output_finite(void)
     plant_step(&pl, d);
 
     /* One good tick already cleared abort_count, so the maneuver runs on. */
-    for (int i = 0; i < CTRL_HZ; i++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(1.0f); i++) {
         roll_ctrl_input_t in = { .q = pl.q, .q_valid = true,
                                  .roll_rate_rads = pl.p, .maneuver_enabled = true };
         float dd = roll_ctrl_step(&rc, &in);
@@ -245,7 +228,7 @@ static void test_abort_keeps_the_trim_correction(void)
     plant_init(&pl, 0.0f);
     pl.bias = 0.3f;   /* needs bias/K_CANARD = 0.006 rad of standing deflection */
 
-    run(&rc, &pl, CTRL_HZ * 6, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(6.0f), true, NULL);
     CHECK(rc.phase == ROLL_CTRL_HOLD);
     CHECK(fabsf(rc.rate_integrator) > 0.003f);   /* learned the trim */
 
@@ -258,7 +241,7 @@ static void test_abort_keeps_the_trim_correction(void)
     CHECK(rc.rate_sp == 0.0f);                   /* no angle command survives */
 
     /* Estimate kept rejected so the controller stays in ABORT. */
-    for (int i = 0; i < CTRL_HZ * 2; i++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(2.0f); i++) {
         roll_ctrl_input_t in = { .q = pl.q, .q_valid = false,
                                  .roll_rate_rads = pl.p, .maneuver_enabled = true };
         plant_step(&pl, roll_ctrl_step(&rc, &in));
@@ -278,7 +261,7 @@ static void test_zero_debounce_still_aborts(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    run(&rc, &pl, CTRL_HZ, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(1.0f), true, NULL);
     CHECK(rc.phase != ROLL_CTRL_ABORT);
 
     roll_ctrl_input_t bad = { .q = pl.q, .q_valid = false,
@@ -297,7 +280,7 @@ static void test_bad_gyro_holds_last_sample(void)
     /* Constant and above settle_rate_rads: stays in DAMP. */
     const float p_steady = 3.0f;
     float d = 0.0f;
-    for (int i = 0; i < CTRL_HZ; i++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(1.0f); i++) {
         roll_ctrl_input_t in = { .q = quat_identity(), .q_valid = true,
                                  .roll_rate_rads = p_steady,
                                  .maneuver_enabled = true };
@@ -381,7 +364,7 @@ static void test_no_authority_still_reaches_hold(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    run(&rc, &pl, CTRL_HZ * 3, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(3.0f), true, NULL);
     CHECK(rc.phase == ROLL_CTRL_HOLD);
 }
 
@@ -434,7 +417,7 @@ static void test_constant_disturbance_still_reaches_rotate(void)
     plant_init(&pl, 0.0f);
     pl.bias = 3.0f;   /* proportional-only settles at 0.5 rad/s; gate is 0.175 */
 
-    run(&rc, &pl, CTRL_HZ * 3, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(3.0f), true, NULL);
 
     CHECK(rc.phase == ROLL_CTRL_ROTATE || rc.phase == ROLL_CTRL_HOLD);
 }
@@ -449,13 +432,13 @@ static void test_integrator_frozen_during_rotate(void)
     plant_init(&pl, 0.0f);
     pl.bias = 0.3f;               /* something for DAMP to actually learn */
 
-    for (int i = 0; i < CTRL_HZ * 6 && rc.phase != ROLL_CTRL_ROTATE; i++)
+    for (int i = 0; i < (int)SEC_TO_TICKS(6.0f) && rc.phase != ROLL_CTRL_ROTATE; i++)
         run(&rc, &pl, 1, true, NULL);
     CHECK(rc.phase == ROLL_CTRL_ROTATE);
     CHECK(fabsf(rc.rate_integrator) > 1e-4f);   /* DAMP learned the trim */
 
     float frozen = rc.rate_integrator;
-    for (int i = 0; i < CTRL_HZ / 2 && rc.phase == ROLL_CTRL_ROTATE; i++)
+    for (int i = 0; i < (int)SEC_TO_TICKS(0.5f) && rc.phase == ROLL_CTRL_ROTATE; i++)
         run(&rc, &pl, 1, true, NULL);
 
     CHECK(rc.rate_integrator == frozen);
@@ -471,7 +454,7 @@ static void test_rotate_hands_over_to_hold_even_when_short(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    run(&rc, &pl, CTRL_HZ * 8, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(8.0f), true, NULL);
 
     CHECK(rc.phase == ROLL_CTRL_HOLD);
 }
@@ -504,7 +487,7 @@ static void test_command_does_not_chatter_on_gyro_noise(void)
         if (i > 0) travel += fabsf(d - prev);
         prev = d;
     }
-    CHECK(travel / (float)(n - 1) < 1e-3f);
+    CHECK_LT(travel / (float)(n - 1), 1e-3f);
 }
 
 /* Command change per tick never exceeds deflection_slew_rads * dt_s. */
@@ -541,11 +524,11 @@ static void test_hold_rejects_constant_trim(void)
     plant_init(&pl, 0.0f);
     pl.bias = 0.3f;
 
-    run(&rc, &pl, CTRL_HZ * 10, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(10.0f), true, NULL);
     CHECK(rc.phase == ROLL_CTRL_HOLD);
 
-    /* Within a quarter degree of the 90 deg target, with the bias still on. */
-    CHECK_NEAR(rc.theta_meas, cfg.target_angle_rad, 0.0044f);
+    /* With the bias still on. */
+    CHECK_NEAR(rc.theta_meas, cfg.target_angle_rad, 0.25f * DEG2RAD);
     /* And holding it, not drifting through it. */
     CHECK_NEAR(pl.p, 0.0f, 0.02f);
 }
@@ -559,7 +542,7 @@ static void test_data_fault_abort_recovers_against_the_same_reference(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    for (int i = 0; i < CTRL_HZ * 6 && rc.phase != ROLL_CTRL_ROTATE; i++)
+    for (int i = 0; i < (int)SEC_TO_TICKS(6.0f) && rc.phase != ROLL_CTRL_ROTATE; i++)
         run(&rc, &pl, 1, true, NULL);
     CHECK(rc.phase == ROLL_CTRL_ROTATE);
     quat_t ref = rc.q_ref;
@@ -571,7 +554,7 @@ static void test_data_fault_abort_recovers_against_the_same_reference(void)
     }
     CHECK(rc.phase == ROLL_CTRL_ABORT);
 
-    run(&rc, &pl, CTRL_HZ * 6, true, NULL);          /* estimator comes back */
+    run(&rc, &pl, SEC_TO_TICKS(6.0f), true, NULL);          /* estimator comes back */
 
     CHECK(rc.phase == ROLL_CTRL_HOLD);
     CHECK(rc.q_ref.w == ref.w && rc.q_ref.x == ref.x &&
@@ -588,7 +571,7 @@ static void test_excess_rate_abort_stays_latched(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    run(&rc, &pl, CTRL_HZ * 2, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(2.0f), true, NULL);
 
     for (unsigned i = 0; i < cfg.abort_debounce_ticks; i++) {
         roll_ctrl_input_t fast = { .q = pl.q, .q_valid = true,
@@ -599,7 +582,7 @@ static void test_excess_rate_abort_stays_latched(void)
     CHECK(rc.phase == ROLL_CTRL_ABORT);
 
     plant_init(&pl, 0.0f);                 /* perfectly healthy from here on */
-    run(&rc, &pl, CTRL_HZ * 6, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(6.0f), true, NULL);
     CHECK(rc.phase == ROLL_CTRL_ABORT);
 }
 
@@ -646,9 +629,13 @@ static void test_gain_scale_is_clamped(void)
                              .roll_rate_rads = 0.4f,
                              .qbar_pa = cfg.qbar_floor_pa * 1.01f,
                              .maneuver_enabled = true };
+    CHECK(cfg.qbar_ref_pa / in.qbar_pa > cfg.gain_scale_max);
     roll_ctrl_step(&rc, &in);
-    CHECK(rc.gain_scale <= cfg.gain_scale_max + 1e-6f);
-    CHECK(rc.gain_scale >= cfg.gain_scale_min - 1e-6f);
+    CHECK_NEAR(rc.gain_scale, cfg.gain_scale_max, 1e-6f);
+
+    in.qbar_pa = 4.0f * cfg.qbar_ref_pa / cfg.gain_scale_min;
+    roll_ctrl_step(&rc, &in);
+    CHECK_NEAR(rc.gain_scale, cfg.gain_scale_min, 1e-6f);
 }
 
 /* Below the qbar floor the command slews to the held integrator alone. */
@@ -658,7 +645,7 @@ static void test_below_qbar_floor_holds_the_trim_correction(void)
     roll_ctrl_t rc;
     roll_ctrl_init(&rc, &cfg);
 
-    for (int i = 0; i < CTRL_HZ; i++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(1.0f); i++) {
         roll_ctrl_input_t in = { .q = quat_identity(), .q_valid = true,
                                  .roll_rate_rads = 0.4f,
                                  .qbar_pa = cfg.qbar_ref_pa,
@@ -667,7 +654,7 @@ static void test_below_qbar_floor_holds_the_trim_correction(void)
     }
 
     float prev = 1.0f, d = 0.0f;
-    for (int i = 0; i < CTRL_HZ; i++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(1.0f); i++) {
         roll_ctrl_input_t in = { .q = quat_identity(), .q_valid = true,
                                  .roll_rate_rads = 0.4f,
                                  .qbar_pa = cfg.qbar_floor_pa * 0.5f,
@@ -709,7 +696,7 @@ static void test_integrator_is_scheduled_with_the_proportional_term(void)
     for (int k = 0; k < 2; k++) {
         roll_ctrl_t rc;
         roll_ctrl_init(&rc, &cfg);
-        for (int i = 0; i < CTRL_HZ / 4; i++) {
+        for (int i = 0; i < (int)SEC_TO_TICKS(0.25f); i++) {
             roll_ctrl_input_t in = { .q = quat_identity(), .q_valid = true,
                                      .roll_rate_rads = 0.05f, .qbar_pa = qbar[k],
                                      .maneuver_enabled = true };
@@ -731,7 +718,7 @@ static void test_overspeed_latches_even_when_the_run_ends_invalid(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    run(&rc, &pl, CTRL_HZ * 2, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(2.0f), true, NULL);
 
     for (unsigned i = 0; i < cfg.abort_debounce_ticks - 1u; i++) {
         roll_ctrl_input_t fast = { .q = pl.q, .q_valid = true,
@@ -746,7 +733,32 @@ static void test_overspeed_latches_even_when_the_run_ends_invalid(void)
     CHECK(rc.phase == ROLL_CTRL_ABORT);
 
     plant_init(&pl, 0.0f);
-    run(&rc, &pl, CTRL_HZ * 6, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(6.0f), true, NULL);
+    CHECK(rc.phase == ROLL_CTRL_ABORT);
+}
+
+/* Over-rate seen during an ABORT already entered on a bad quaternion still latches it. */
+static void test_overspeed_during_data_fault_abort_latches(void)
+{
+    roll_ctrl_config_t cfg = test_cfg();
+    roll_ctrl_t rc;
+    roll_ctrl_init(&rc, &cfg);
+    plant_t pl;
+    plant_init(&pl, 0.0f);
+
+    run(&rc, &pl, SEC_TO_TICKS(2.0f), true, NULL);
+
+    roll_ctrl_input_t no_att = { .q = pl.q, .q_valid = false, .roll_rate_rads = 0.0f,
+                                 .maneuver_enabled = true };
+    for (unsigned i = 0; i < cfg.abort_debounce_ticks; i++) roll_ctrl_step(&rc, &no_att);
+    CHECK(rc.phase == ROLL_CTRL_ABORT);
+
+    no_att.roll_rate_rads = cfg.abort_rate_rads * 1.1f;
+    roll_ctrl_step(&rc, &no_att);
+    CHECK(rc.phase == ROLL_CTRL_ABORT);
+
+    plant_init(&pl, 0.0f);
+    run(&rc, &pl, (int)cfg.recover_debounce_ticks * 10, true, NULL);
     CHECK(rc.phase == ROLL_CTRL_ABORT);
 }
 
@@ -759,10 +771,10 @@ static void test_intermittent_faults_do_not_thrash_the_sequencer(void)
     plant_t pl;
     plant_init(&pl, 0.0f);
 
-    run(&rc, &pl, CTRL_HZ * 2, true, NULL);
+    run(&rc, &pl, SEC_TO_TICKS(2.0f), true, NULL);
 
     int aborts = 0;
-    for (int i = 0; i < CTRL_HZ * 7; i++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(7.0f); i++) {
         bool healthy = ((i / (int)cfg.abort_debounce_ticks) % 2) == 0;
         roll_ctrl_input_t in = { .q = pl.q, .q_valid = healthy,
                                  .roll_rate_rads = pl.p, .maneuver_enabled = true };
@@ -781,8 +793,10 @@ static void test_stale_rate_aborts_within_debounce(void)
     roll_ctrl_init(&rc, &cfg);
     plant_t pl;
     plant_init(&pl, 0.0f);
-    while (rc.phase != ROLL_CTRL_ROTATE) run(&rc, &pl, 1, true, NULL);
-    run(&rc, &pl, CTRL_HZ / 4, true, NULL);
+    for (int i = 0; i < (int)SEC_TO_TICKS(6.0f) && rc.phase != ROLL_CTRL_ROTATE; i++)
+        run(&rc, &pl, 1, true, NULL);
+    CHECK(rc.phase == ROLL_CTRL_ROTATE);
+    run(&rc, &pl, SEC_TO_TICKS(0.25f), true, NULL);
 
     const float frozen = pl.p;
     for (unsigned i = 0; i < cfg.abort_debounce_ticks; i++) {
@@ -805,23 +819,40 @@ static void test_abort_without_fresh_rate_goes_neutral(void)
 
     float d = 0.0f;
     float integ = 0.0f;
-    for (int i = 0; i < CTRL_HZ; i++) {
+    bool  captured = false;
+    for (int i = 0; i < (int)SEC_TO_TICKS(1.0f); i++) {
         roll_ctrl_input_t in = { .q = pl.q, .q_valid = true, .roll_rate_rads = 3.0f,
                                  .rate_stale = true, .maneuver_enabled = true };
         d = roll_ctrl_step(&rc, &in);
-        if (rc.phase == ROLL_CTRL_ABORT && integ == 0.0f) integ = rc.rate_integrator;
+        if (rc.phase == ROLL_CTRL_ABORT && !captured) {
+            integ    = rc.rate_integrator;
+            captured = true;
+        }
     }
+    CHECK(captured);
     CHECK(rc.phase == ROLL_CTRL_ABORT);
     CHECK_NEAR(d, 0.0f, 1e-6f);
     CHECK_NEAR(rc.rate_integrator, integ, 1e-6f);
 }
 
+static void test_phase_names(void)
+{
+    CHECK(!strcmp(roll_ctrl_phase_name(ROLL_CTRL_IDLE),   "IDLE"));
+    CHECK(!strcmp(roll_ctrl_phase_name(ROLL_CTRL_DAMP),   "DAMP"));
+    CHECK(!strcmp(roll_ctrl_phase_name(ROLL_CTRL_ROTATE), "ROTATE"));
+    CHECK(!strcmp(roll_ctrl_phase_name(ROLL_CTRL_HOLD),   "HOLD"));
+    CHECK(!strcmp(roll_ctrl_phase_name(ROLL_CTRL_ABORT),  "ABORT"));
+    CHECK(!strcmp(roll_ctrl_phase_name((roll_ctrl_phase_t)99), "UNKNOWN"));
+}
+
 int main(void)
 {
+    test_phase_names();
     test_full_sequence();
     test_command_does_not_chatter_on_gyro_noise();
     test_integrator_is_scheduled_with_the_proportional_term();
     test_overspeed_latches_even_when_the_run_ends_invalid();
+    test_overspeed_during_data_fault_abort_latches();
     test_intermittent_faults_do_not_thrash_the_sequencer();
     test_gain_scales_inversely_with_dynamic_pressure();
     test_gain_scale_is_clamped();
@@ -836,7 +867,6 @@ int main(void)
     test_rotate_hands_over_to_hold_even_when_short();
     test_disable_returns_to_idle_neutral();
     test_rate_sp_tracks_the_outer_loop();
-    test_abort_on_invalid_estimate();
     test_transient_fault_does_not_abort();
     test_transient_bad_quaternion_keeps_output_finite();
     test_abort_damps_on_gyro_when_attitude_is_lost();

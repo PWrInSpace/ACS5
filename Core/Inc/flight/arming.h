@@ -14,6 +14,9 @@ typedef enum
     CTRL_ARM_SPENT  = 2,
 } ctrl_arm_state_t;
 
+/* Short upper-case name for console output; "UNKNOWN" for an out-of-range value. */
+const char *ctrl_arm_state_name(ctrl_arm_state_t s);
+
 typedef struct
 {
     uint32_t lock_travel_ticks; /* canard lock needs this long to clear before

@@ -1,4 +1,6 @@
 // Arming gate: when the roll controller is allowed to drive the canards (one-way per flight).
+#include <string.h>
+
 #include "test_assert.h"
 #include <stdio.h>
 
@@ -6,7 +8,6 @@
 #include "utils/control_rate.h"
 
 /* One second of control ticks: longer than any gate under test. */
-#define CTRL_LOOP_TICKS ((int)CONTROL_LOOP_HZ)
 
 static ctrl_arm_config_t test_cfg(void)
 {
@@ -35,8 +36,8 @@ static void test_never_arms_before_free_flight(void)
     ctrl_arm_t a;
     ctrl_arm_init(&a, &cfg);
 
-    CHECK(!run(&a, FLIGHT_STATE_STANDBY, 5000.0f, true, CTRL_LOOP_TICKS));
-    CHECK(!run(&a, FLIGHT_STATE_ACCELERATION, 5000.0f, true, CTRL_LOOP_TICKS));
+    CHECK(!run(&a, FLIGHT_STATE_STANDBY, 5000.0f, true, SEC_TO_TICKS(1.0f)));
+    CHECK(!run(&a, FLIGHT_STATE_ACCELERATION, 5000.0f, true, SEC_TO_TICKS(1.0f)));
     CHECK(a.state == CTRL_ARM_PREARM);
 }
 
@@ -60,7 +61,7 @@ static void test_requires_a_baro_datum(void)
     ctrl_arm_t a;
     ctrl_arm_init(&a, &cfg);
 
-    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, false, CTRL_LOOP_TICKS));
+    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, false, SEC_TO_TICKS(1.0f)));
     CHECK(a.state == CTRL_ARM_PREARM);
 }
 
@@ -70,7 +71,7 @@ static void test_respects_the_altitude_floor(void)
     ctrl_arm_t a;
     ctrl_arm_init(&a, &cfg);
 
-    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 50.0f, true, CTRL_LOOP_TICKS));
+    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 50.0f, true, SEC_TO_TICKS(1.0f)));
     CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 150.0f, true, 1));
 }
 
@@ -81,7 +82,7 @@ static void test_altitude_noise_after_arming_does_not_disarm(void)
     ctrl_arm_t a;
     ctrl_arm_init(&a, &cfg);
 
-    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 150.0f, true, CTRL_LOOP_TICKS));
+    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 150.0f, true, SEC_TO_TICKS(1.0f)));
     CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 20.0f, true, 1));
     CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 150.0f, true, 1));
     CHECK(a.state == CTRL_ARM_ARMED);
@@ -94,13 +95,19 @@ static void test_disarms_at_apogee_and_never_rearms(void)
     ctrl_arm_t a;
     ctrl_arm_init(&a, &cfg);
 
-    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, true, CTRL_LOOP_TICKS));
+    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, true, SEC_TO_TICKS(1.0f)));
     CHECK(!run(&a, FLIGHT_STATE_FALLING, 200.0f, true, 1));
     CHECK(a.state == CTRL_ARM_SPENT);
 
     /* Disarm is permanent, even if FREE_FLIGHT is reported again. */
-    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, true, CTRL_LOOP_TICKS));
+    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, true, SEC_TO_TICKS(1.0f)));
     CHECK(a.state == CTRL_ARM_SPENT);
+}
+
+static void test_state_names(void)
+{
+    CHECK(strcmp(ctrl_arm_state_name(CTRL_ARM_ARMED), "ARMED") == 0);
+    CHECK(strcmp(ctrl_arm_state_name((ctrl_arm_state_t)7), "UNKNOWN") == 0);
 }
 
 int main(void)
@@ -111,5 +118,6 @@ int main(void)
     test_respects_the_altitude_floor();
     test_altitude_noise_after_arming_does_not_disarm();
     test_disarms_at_apogee_and_never_rearms();
+    test_state_names();
     return test_report("arming");
 }

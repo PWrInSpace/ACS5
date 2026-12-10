@@ -12,7 +12,7 @@ from acs5_aero.drag import drag
 from acs5_aero.errors import DesignError
 from acs5_aero.mass import mass_props
 from acs5_aero.motor import Motor
-from acs5_aero.rocket import Rocket
+from acs5_aero.rocket import Rocket, check_motor_fit
 from acs5_aero.trajectory import MAX_FLIGHT_TIME_S, Trajectory, Vector, fly, rk4_step
 
 MIN_MARGIN_CAL = 1.5
@@ -110,6 +110,7 @@ def turn_to_vertical(rocket: Rocket, motor: Motor, state: BurnoutState) -> TurnR
 
 def run_checks(rocket: Rocket, motor: Motor) -> CheckReport:
     """Fly the nominal and worst-case flights and evaluate the mission checks; raises AeroError."""
+    check_motor_fit(rocket, motor)
     failures: list[str] = []
     flight = fly(rocket, motor)
     worst_flight = fly(rocket, motor, WORST_TILT_DEG, WORST_WIND_MS)
@@ -118,9 +119,11 @@ def run_checks(rocket: Rocket, motor: Motor) -> CheckReport:
             failures.append(f"{name} flight: {f.failure}")
     bo, last = flight.burnout_index, flight.apogee_index
 
+    def x_cg(i: int) -> float:
+        return mass_props(rocket, motor, float(flight.t_s[i])).x_cg_m
+
     def margin(i: int) -> float:
-        x_cg = mass_props(rocket, motor, float(flight.t_s[i])).x_cg_m
-        return static_margin_cal(rocket, x_cg, float(flight.mach[i]))
+        return static_margin_cal(rocket, x_cg(i), float(flight.mach[i]))
 
     min_margin = burnout_margin = math.nan
     if flight.rail_exit_index >= 0:
@@ -133,8 +136,8 @@ def run_checks(rocket: Rocket, motor: Motor) -> CheckReport:
 
     coast = trim = math.nan
     if bo >= 0:
-        burnout_margin = margin(bo)
-        x_cg_bo = mass_props(rocket, motor, float(flight.t_s[bo])).x_cg_m
+        x_cg_bo = x_cg(bo)
+        burnout_margin = static_margin_cal(rocket, x_cg_bo, float(flight.mach[bo]))
         try:
             trim = canard_trim_alpha_deg(rocket, x_cg_bo, float(flight.mach[bo]))
         except DesignError as e:

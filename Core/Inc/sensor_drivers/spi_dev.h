@@ -18,6 +18,7 @@ typedef struct
     GPIO_TypeDef      *cs_port;
     uint16_t           cs_pin;
     uint32_t           baud;    /* CFG1.MBR field, derived from max_sck_hz */
+    uint32_t           errors;  /* transfers the HAL did not complete; spi_dev_init keeps it */
 } spi_dev_t;
 
 /* Bind a slave with datasheet SCK limit max_sck_hz, checked against the live SPI

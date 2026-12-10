@@ -8,11 +8,10 @@ import numpy as np
 
 from acs5_aero.atmosphere import isa
 from acs5_aero.barrowman import check_mach, fin_area_m2
-from acs5_aero.mass import nose_profile
+from acs5_aero.mass import NOSE_SLICES, nose_profile
 from acs5_aero.motor import Motor
 from acs5_aero.rocket import FinSet, Nose, Rocket
 
-_NOSE_SLICES = 200
 _RE_LAMINAR_LIMIT = 1e4
 _CF_LAMINAR = 1.48e-2
 _MIN_REYNOLDS_MACH = 0.05
@@ -53,7 +52,7 @@ def nose_wetted_area_m2(rocket: Rocket) -> float:
 # Trajectory integration calls drag() at every RK stage; the slice integral would dominate it.
 @functools.lru_cache(maxsize=64)
 def _nose_wetted_area_m2(nose: Nose, radius: float) -> float:
-    x = np.linspace(0.0, nose.length_m, _NOSE_SLICES + 1)
+    x = np.linspace(0.0, nose.length_m, NOSE_SLICES + 1)
     r = nose_profile(nose, radius, x)
     return float((math.pi * (r[:-1] + r[1:]) * np.hypot(np.diff(x), np.diff(r))).sum())
 

@@ -18,17 +18,23 @@
 #define LOG_WBUF_BYTES      1024u
 #define LOG_SYNC_MS         400u
 #define LOG_IDLE_FLUSH_MS   1000u
+#define LOG_FAIL_BLINK_MS   100u
 
-/* Single writer (flight task), single reader (this task): what a message buffer requires. */
 _Static_assert(LOG_WBUF_BYTES >= LOG_SECTOR + sizeof(log_record_t), "write buffer too small");
 
 static StaticMessageBuffer_t s_queue_ctrl;
 static uint8_t s_queue_storage[LOG_QUEUE_RECORDS * (sizeof(log_record_t) + sizeof(size_t)) + 1u];
+/* Single writer (flight task), single reader (this task): what a message buffer requires. */
 static MessageBufferHandle_t volatile s_queue;
 
 static uint32_t          s_seq;
 static volatile uint32_t s_dropped;
 static volatile uint32_t s_errors;
+
+/* Published with release order, so readers see the name and result written first. */
+static sd_log_state_t s_state;
+static char           s_filename[16];
+static FRESULT        s_fresult;
 
 /* SDMMC1 IDMA cannot reach DTCM, so FatFs windows and the write buffer live in AXI SRAM. */
 static FATFS   s_fs   ATTR_SECTION(".dma_buf") ATTR_ALIGNED(32);
@@ -52,10 +58,32 @@ void log_stats(uint32_t *dropped, uint32_t *errors)
     *errors  = s_errors;
 }
 
+sd_log_state_t sd_log_state(void)
+{
+    return __atomic_load_n(&s_state, __ATOMIC_ACQUIRE);
+}
+
+const char *sd_log_filename(void)
+{
+    return s_filename;
+}
+
+const char *sd_log_error(void)
+{
+    static const char *const names[] = {
+        "FR_OK", "FR_DISK_ERR", "FR_INT_ERR", "FR_NOT_READY", "FR_NO_FILE", "FR_NO_PATH",
+        "FR_INVALID_NAME", "FR_DENIED", "FR_EXIST", "FR_INVALID_OBJECT",
+        "FR_WRITE_PROTECTED", "FR_INVALID_DRIVE", "FR_NOT_ENABLED", "FR_NO_FILESYSTEM",
+        "FR_MKFS_ABORTED", "FR_TIMEOUT", "FR_LOCKED", "FR_NOT_ENOUGH_CORE",
+        "FR_TOO_MANY_OPEN_FILES", "FR_INVALID_PARAMETER",
+    };
+    const FRESULT r = s_fresult;
+    return (unsigned)r < sizeof names / sizeof names[0] ? names[r] : "FR_?";
+}
+
 static void write_failed(void)
 {
     s_errors++;
-    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_SET);
 }
 
 /* Write len bytes from the front of s_wbuf and keep the rest. */
@@ -68,23 +96,19 @@ static size_t write_front(size_t fill, size_t len)
     return fill - len;
 }
 
-/* Blink LD1 code times, forever: the log cannot start. */
-static void halt_with_code(unsigned code)
+/* Publish the failure and blink LD2 fast forever: the log cannot start. */
+static void halt_failed(sd_log_state_t state, FRESULT res)
 {
+    s_fresult = res;
+    __atomic_store_n(&s_state, state, __ATOMIC_RELEASE);
     for (;;)
     {
-        for (unsigned i = 0; i < code; i++)
-        {
-            HAL_GPIO_WritePin(LD1_GPIO_Port, LD1_Pin, GPIO_PIN_SET);
-            osDelay(200);
-            HAL_GPIO_WritePin(LD1_GPIO_Port, LD1_Pin, GPIO_PIN_RESET);
-            osDelay(200);
-        }
-        osDelay(2000);
+        HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+        osDelay(LOG_FAIL_BLINK_MS);
     }
 }
 
-/* SD card logging task. LED codes: docs/design.md#sd-logging-led-codes */
+/* SD card logging task. LED codes: README.md, "Pad status". */
 void StartSDTask(void *argument)
 {
     (void)argument;
@@ -94,11 +118,10 @@ void StartSDTask(void *argument)
     osDelay(2000);
 
     FRESULT res = f_mount(&s_fs, SDPath, 1);
-    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
     if (res != FR_OK)
-        halt_with_code((unsigned)res);
+        halt_failed(SD_LOG_MOUNT_FAILED, res);
 
-    char filename[20];
+    char filename[sizeof s_filename];
     uint16_t log_num = 1;
     for (; log_num <= 999; log_num++)
     {
@@ -110,12 +133,15 @@ void StartSDTask(void *argument)
     if (log_num > 999)
         snprintf(filename, sizeof filename, "LOG_999.BIN");
 
-    if (f_open(&s_file, filename, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
-        halt_with_code(20u);
+    res = f_open(&s_file, filename, FA_WRITE | FA_CREATE_ALWAYS);
+    if (res != FR_OK)
+        halt_failed(SD_LOG_OPEN_FAILED, res);
     /* Contiguous clusters up front: no FAT updates mid-flight. The decoder stops at
      * the never-written tail. Without enough contiguous space, log unallocated. */
     (void)f_expand(&s_file, LOG_PREALLOC_BYTES, 1);
-    HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_SET);
+    memcpy(s_filename, filename, sizeof s_filename);
+    __atomic_store_n(&s_state, SD_LOG_RUNNING, __ATOMIC_RELEASE);
+    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
 
     size_t   fill      = 0;
     uint32_t last_sync = osKernelGetTickCount();
@@ -150,7 +176,7 @@ void StartSDTask(void *argument)
                 write_failed();
             last_sync = now;
             dirty     = false;
-            HAL_GPIO_TogglePin(LD3_GPIO_Port, LD3_Pin);
+            HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
         }
     }
 }

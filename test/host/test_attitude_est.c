@@ -7,9 +7,6 @@
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 
-/* Tick counts below encode durations. */
-#define EST_HZ ((int)CONTROL_LOOP_HZ)
-
 static attitude_input_t level_input(void)
 {
     attitude_input_t in = {0};
@@ -62,7 +59,7 @@ static void test_inhibited_corrections_leave_the_estimate_to_the_gyro(void)
     in.accel_mps2[0]        = GRAVITY * 0.5f;
     in.accel_mps2[2]        = GRAVITY * 0.866f;
     in.corrections_inhibited = true;
-    for (int i = 0; i < EST_HZ * 2; i++) attitude_update(&est, &in);
+    for (int i = 0; i < (int)SEC_TO_TICKS(2.0f); i++) attitude_update(&est, &in);
 
     float after[3];
     attitude_euler(&est, after);
@@ -83,7 +80,7 @@ static void test_gyro_integration_90deg(void)
 
     /* Spin about body Z at 90 deg/s for exactly 1 s. */
     in.gyro_rads[2] = PI_F / 2.0f;
-    for (int i = 0; i < EST_HZ; i++) attitude_update(&est, &in);
+    for (int i = 0; i < (int)SEC_TO_TICKS(1.0f); i++) attitude_update(&est, &in);
 
     float euler[3];
     attitude_euler(&est, euler);
@@ -266,27 +263,27 @@ static float rotation_error_deg(const float w_body[3], float secs, bool mag_on,
 static void test_tilt_about_x_tracks_truth(void)
 {
     float w[3] = {30.0f / RAD2DEG, 0.0f, 0.0f};
-    CHECK(rotation_error_deg(w, 1.0f, false, 0.0f) < 2.0f);
+    CHECK_LT(rotation_error_deg(w, 1.0f, false, 0.0f), 2.0f);
 }
 
 static void test_tilt_about_y_tracks_truth(void)
 {
     float w[3] = {0.0f, 30.0f / RAD2DEG, 0.0f};
-    CHECK(rotation_error_deg(w, 1.0f, false, 0.0f) < 2.0f);
+    CHECK_LT(rotation_error_deg(w, 1.0f, false, 0.0f), 2.0f);
 }
 
 /* Simultaneous rates on all three axes track truth. */
 static void test_combined_rotation_tracks_truth(void)
 {
     float w[3] = {25.0f / RAD2DEG, -18.0f / RAD2DEG, 40.0f / RAD2DEG};
-    CHECK(rotation_error_deg(w, 1.5f, false, 0.0f) < 3.0f);
+    CHECK_LT(rotation_error_deg(w, 1.5f, false, 0.0f), 3.0f);
 }
 
 /* Real yaw rotation plus a gyro bias: the mag correction closes the error. */
 static void test_mag_does_not_fight_real_rotation(void)
 {
     float w[3] = {0.0f, 0.0f, 20.0f / RAD2DEG};
-    CHECK(rotation_error_deg(w, 6.0f, true, 0.5f / RAD2DEG) < 3.0f);
+    CHECK_LT(rotation_error_deg(w, 6.0f, true, 0.5f / RAD2DEG), 3.0f);
 }
 
 static void test_mag_bounds_heading_drift(void)
@@ -314,8 +311,8 @@ static void test_mag_bounds_heading_drift(void)
         drift[mag_on] = fabsf(quat_twist_angle(est.q, axis)) * RAD2DEG;
     }
 
-    CHECK(drift[1] < 5.0f);
-    CHECK(drift[1] < drift[0]);
+    CHECK_LT(drift[1], 5.0f);
+    CHECK_LT(drift[1], drift[0]);
 }
 
 /* Gyro-only (flight) propagation keeps roll twist accurate under coning. */
@@ -366,20 +363,20 @@ static void test_pad_gyro_bias_is_removed_before_flight(void)
     for (int i = 0; i < 3; i++) in.gyro_rads[i] = bias[i];
     in.zupt_active = true;
 
-    for (int k = 1; k <= 60 * EST_HZ; k++) {
+    for (int k = 1; k <= (int)SEC_TO_TICKS(60.0f); k++) {
         attitude_update(&est, &in);
-        if (k % (24 * EST_HZ) == 0) attitude_reset(&est);
+        if (k % SEC_TO_TICKS(24.0f) == 0) attitude_reset(&est);
     }
     CHECK(est.q_valid);
     float tilt_launch = nose_tilt_deg(&est);
 
     in.zupt_active           = false;
     in.corrections_inhibited = true;
-    for (int k = 0; k < 20 * EST_HZ; k++) attitude_update(&est, &in);
+    for (int k = 0; k < (int)SEC_TO_TICKS(20.0f); k++) attitude_update(&est, &in);
 
     float drift = fabsf(nose_tilt_deg(&est) - tilt_launch);
     printf("  pad bias 0.09 deg/s -> 20 s gyro-only tilt drift %.3f deg\n", drift);
-    CHECK(drift < 0.1f);
+    CHECK_LT(drift, 0.1f);
     for (int i = 0; i < 3; i++)
         CHECK_NEAR(est.ang_vel[i], 0.0f, 1e-4f);
 }
@@ -395,12 +392,12 @@ static void test_pad_bump_does_not_corrupt_gyro_bias(void)
     attitude_input_t in = level_input();
     in.gyro_rads[0] = -0.0015f;
     in.zupt_active  = true;
-    for (int k = 0; k < 30 * EST_HZ; k++) attitude_update(&est, &in);
+    for (int k = 0; k < (int)SEC_TO_TICKS(30.0f); k++) attitude_update(&est, &in);
 
     in.gyro_rads[0] = 0.52f;                         /* 30 deg/s for 1 s */
-    for (int k = 0; k < EST_HZ; k++) attitude_update(&est, &in);
+    for (int k = 0; k < (int)SEC_TO_TICKS(1.0f); k++) attitude_update(&est, &in);
     in.gyro_rads[0] = -0.0015f;
-    for (int k = 0; k < 10 * EST_HZ; k++) attitude_update(&est, &in);
+    for (int k = 0; k < (int)SEC_TO_TICKS(10.0f); k++) attitude_update(&est, &in);
 
     CHECK_NEAR(est.gyro_bias[0], (-0.0015f), 1e-4f);
 }
@@ -416,10 +413,10 @@ static void test_gyro_bias_recovers_from_motion_at_power_up(void)
     attitude_input_t in = level_input();
     in.zupt_active  = true;
     in.gyro_rads[0] = 0.2f;                          /* ~11 deg/s while carried */
-    for (int k = 0; k < EST_HZ / 2; k++) attitude_update(&est, &in);
+    for (int k = 0; k < (int)SEC_TO_TICKS(0.5f); k++) attitude_update(&est, &in);
 
     in.gyro_rads[0] = -0.0015f;
-    for (int k = 0; k < 30 * EST_HZ; k++) attitude_update(&est, &in);
+    for (int k = 0; k < (int)SEC_TO_TICKS(30.0f); k++) attitude_update(&est, &in);
 
     CHECK_NEAR(est.gyro_bias[0], -0.0015f, 1e-4f);
 }
@@ -437,12 +434,12 @@ static void test_slow_rail_raise_is_not_learned_as_bias(void)
     attitude_input_t in = level_input();
     in.zupt_active  = true;
     in.gyro_rads[0] = bias_x;
-    for (int k = 0; k < 10 * EST_HZ; k++) attitude_update(&est, &in);
+    for (int k = 0; k < (int)SEC_TO_TICKS(10.0f); k++) attitude_update(&est, &in);
 
     /* Rotate about body X: gravity in the body frame turns the other way. */
     float angle = 0.0f, worst = 0.0f;
     in.gyro_rads[0] = bias_x + rate;
-    for (int k = 0; k < 20 * EST_HZ; k++) {
+    for (int k = 0; k < (int)SEC_TO_TICKS(20.0f); k++) {
         angle += rate * CONTROL_DT_S;
         in.accel_mps2[1] = GRAVITY * sinf(angle);
         in.accel_mps2[2] = GRAVITY * cosf(angle);
@@ -485,8 +482,8 @@ static void test_standby_reset_keeps_still_run(void)
     attitude_input_t in = level_input();
     in.zupt_active = true;
     unsigned seed = 12345u;
-    for (int k = 0; k < 10 * EST_HZ; k++) {
-        if (k == 5 * EST_HZ) attitude_reset(&est);
+    for (int k = 0; k < (int)SEC_TO_TICKS(10.0f); k++) {
+        if (k == (int)SEC_TO_TICKS(5.0f)) attitude_reset(&est);
         /* ~1 mg of sample noise: one sample alone tilts ~0.06 deg, the 20-sample mean far less. */
         for (int i = 0; i < 3; i++) {
             seed = seed * 1103515245u + 12345u;
@@ -496,7 +493,7 @@ static void test_standby_reset_keeps_still_run(void)
         attitude_update(&est, &in);
     }
     /* Only the two ring fills (power-up and reset) are not counted. */
-    CHECK_NEAR((float)est.still_ticks, 10.0f * EST_HZ - 2.0f * cfg.n_avg, 2.0f);
+    CHECK_NEAR((float)est.still_ticks, (float)SEC_TO_TICKS(10.0f) - 2.0f * cfg.n_avg, 2.0f);
 }
 
 int main(void)

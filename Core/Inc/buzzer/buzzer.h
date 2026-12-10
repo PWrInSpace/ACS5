@@ -26,7 +26,7 @@ void Buzzer_On(void);
 /* Stop the tone (idempotent). */
 void Buzzer_Off(void);
 
-/* Play len notes, blocking via osDelay; task context only. */
+/* Play len notes, blocking via osDelay, then return to the resonant frequency; task context only. */
 void Buzzer_PlayMelody(const BuzzerNote_t *melody, uint16_t len);
 
 #endif /* BUZZER_H */

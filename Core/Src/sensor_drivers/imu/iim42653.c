@@ -5,7 +5,6 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 
 #include "utils/mathx.h"
@@ -15,46 +14,14 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-/* -------------------------------------------------------------------------
- * Static prototypes
- * ------------------------------------------------------------------------- */
-
-static void    iim42653_report_error(iim42653_t *self);
-
-static bool    select_bank(iim42653_t *self, uint8_t bank);
-static bool    modify_reg(iim42653_t *self, uint8_t reg, uint8_t clear_mask, uint8_t set_mask);
-static bool    modify_bank_reg(iim42653_t *self, uint8_t bank, uint8_t reg,
-                               uint8_t clear_mask, uint8_t set_mask);
-
-static float   gyro_sensitivity(iim42653_gyro_fsr_t fsr);
-static float   accel_sensitivity(iim42653_accel_fsr_t fsr);
-static void    compute_scale_factors(iim42653_t *self);
-
-static bool    has_invalid(const int16_t data[3]);
-static void    convert_inertial(const iim42653_t *self, const int16_t accel[3],
-                                const int16_t gyro[3], iim42653_sample_t *sample);
-
-static bool    configure_interface(iim42653_t *self);
-static bool    configure_odr_fsr(iim42653_t *self, const iim42653_config_t *cfg);
-static bool    configure_ui_filters(iim42653_t *self, const iim42653_config_t *cfg);
-static bool    configure_aaf(iim42653_t *self, const iim42653_config_t *cfg);
-static bool    enable_factory_notch(iim42653_t *self);
-static bool    configure_interrupts(iim42653_t *self);
-static bool    bypass_fifo(iim42653_t *self);
-
-static bool    iim42653_aaf_bw_is_enabled(const iim42653_aaf_bw_t *aaf);
-
-/* -------------------------------------------------------------------------
- * Write-or-fail macros: count the error and return false. IMU_TRY_BANK also
- * restores bank 0, which the rest of the driver assumes on entry.
- * ------------------------------------------------------------------------- */
+/* Write-or-fail macros: return false. IMU_TRY_BANK also restores bank 0, which
+ * the rest of the driver assumes on entry. */
 
 #define IMU_TRY(expr)                    \
     do                                   \
     {                                    \
         if (!(expr))                     \
         {                                \
-            iim42653_report_error(self); \
             return false;                \
         }                                \
     }                                    \
@@ -65,7 +32,6 @@ static bool    iim42653_aaf_bw_is_enabled(const iim42653_aaf_bw_t *aaf);
     {                                    \
         if (!(expr))                     \
         {                                \
-            iim42653_report_error(self); \
             (void)select_bank(self, 0);  \
             return false;                \
         }                                \
@@ -98,10 +64,6 @@ static int16_t parse_be16(const uint8_t *p)
     return (int16_t)((uint16_t)((uint16_t)p[0] << 8U) | p[1]);
 }
 
-/* -------------------------------------------------------------------------
- * AAF / notch presets + predicates
- * ------------------------------------------------------------------------- */
-
 /* 536 Hz: the widest AAF that still rejects rocket vibration at 1 kHz ODR. */
 static const iim42653_aaf_bw_t AAF_BW_536 = {12, 144, 8};
 
@@ -109,10 +71,6 @@ static bool iim42653_aaf_bw_is_enabled(const iim42653_aaf_bw_t *aaf)
 {
     return aaf->delt != 0;
 }
-
-/* -------------------------------------------------------------------------
- * Config factories
- * ------------------------------------------------------------------------- */
 
 iim42653_config_t iim42653_config_rocket_default(void)
 {
@@ -135,10 +93,6 @@ iim42653_config_t iim42653_config_rocket_default(void)
     };
     return cfg;
 }
-
-/* -------------------------------------------------------------------------
- * Bank switching - caches the current bank to skip redundant writes
- * ------------------------------------------------------------------------- */
 
 static bool select_bank(iim42653_t *self, uint8_t bank)
 {
@@ -180,19 +134,6 @@ static bool modify_bank_reg(iim42653_t *self, uint8_t bank, uint8_t reg,
     return ok;
 }
 
-/* -------------------------------------------------------------------------
- * Error reporting
- * ------------------------------------------------------------------------- */
-
-static void iim42653_report_error(iim42653_t *self)
-{
-    self->error_count++;
-}
-
-/* -------------------------------------------------------------------------
- * Scale factors
- * ------------------------------------------------------------------------- */
-
 static float gyro_sensitivity(iim42653_gyro_fsr_t fsr)
 {
     static const float table[] =
@@ -214,10 +155,6 @@ static void compute_scale_factors(iim42653_t *self)
     self->gyro_scale  = DEG2RAD / gyro_sensitivity(self->config.gyro_fsr);
     self->accel_scale = GRAVITY / accel_sensitivity(self->config.accel_fsr);
 }
-
-/* -------------------------------------------------------------------------
- * Conversion helpers
- * ------------------------------------------------------------------------- */
 
 static bool has_invalid(const int16_t data[3])
 {
@@ -243,65 +180,6 @@ static void convert_inertial(const iim42653_t *self, const int16_t accel[3],
     axes_remap_apply(&self->config.axes, sample->gyro_raw_rads,  sample->gyro_rads);
 }
 
-/* -------------------------------------------------------------------------
- * init()
- * ------------------------------------------------------------------------- */
-
-bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
-                   GPIO_TypeDef *cs_port, uint16_t cs_pin)
-{
-    spi_dev_init(&self->dev, spi, cs_port, cs_pin, IIM42653_MAX_SCK_HZ);
-    self->current_bank = 0U;
-    self->initialized  = false;
-    self->error_count  = 0U;
-
-    printf("IMU: Sending Soft Reset...\r\n");
-    /* An MCU-only reset can leave the IMU in another bank, where 0x11 is a
-     * factory notch trim instead of DEVICE_CONFIG. REG_BANK_SEL is in every bank. */
-    if (!spi_dev_write_reg(&self->dev, IIM42653_REG_REG_BANK_SEL, 0U) ||
-        !spi_dev_write_reg(&self->dev, IIM42653_REG_DEVICE_CONFIG, IIM42653_REG_SOFT_RESET_EN))
-    {
-        printf("IMU: SPI write FAILED during reset!\r\n");
-        return false;
-    }
-
-    printf("IMU: Waiting 2ms...\r\n");
-    vTaskDelay(pdMS_TO_TICKS(2U));
-
-    printf("IMU: Reading WHO_AM_I...\r\n");
-    uint8_t who;
-    if (!spi_dev_read_reg(&self->dev, IIM42653_REG_WHO_AM_I, &who))
-    {
-        printf("IMU: SPI read FAILED!\r\n");
-        iim42653_report_error(self);
-        return false;
-    }
-
-    printf("IMU ID Read: 0x%02X | Expected: 0x%02X\r\n", who, IIM42653_REG_WHO_AM_I_VALUE);
-    if (who != IIM42653_REG_WHO_AM_I_VALUE)
-    {
-        printf("IMU: ID Mismatch!\r\n");
-        iim42653_report_error(self);
-        return false;
-    }
-
-    printf("IMU: Configuring Interface...\r\n");
-    if (!configure_interface(self))
-    {
-        printf("IMU: configure_interface FAILED!\r\n");
-        return false;
-    }
-
-    printf("IMU: Init SUCCESS!\r\n");
-    self->initialized = true;
-    self->configured  = false;
-    return true;
-}
-
-/* -------------------------------------------------------------------------
- * configure_interface()
- * ------------------------------------------------------------------------- */
-
 static bool configure_interface(iim42653_t *self)
 {
     /* Clear INT_ASYNC_RESET (bit 4) in INT_CONFIG1. */
@@ -323,39 +201,37 @@ static bool configure_interface(iim42653_t *self)
     return true;
 }
 
-/* -------------------------------------------------------------------------
- * configure()
- * ------------------------------------------------------------------------- */
-
-bool iim42653_configure(iim42653_t *self, const iim42653_config_t *cfg)
+bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
+                   GPIO_TypeDef *cs_port, uint16_t cs_pin)
 {
-    if (!self->initialized)
+    spi_dev_init(&self->dev, spi, cs_port, cs_pin, IIM42653_MAX_SCK_HZ);
+    self->current_bank = 0U;
+    self->initialized  = false;
+
+    /* An MCU-only reset can leave the IMU in another bank, where 0x11 is a
+     * factory notch trim instead of DEVICE_CONFIG. REG_BANK_SEL is in every bank. */
+    if (!spi_dev_write_reg(&self->dev, IIM42653_REG_REG_BANK_SEL, 0U) ||
+        !spi_dev_write_reg(&self->dev, IIM42653_REG_DEVICE_CONFIG, IIM42653_REG_SOFT_RESET_EN))
     {
         return false;
     }
 
-    if (!axes_remap_is_rotation(&cfg->axes))
+    vTaskDelay(pdMS_TO_TICKS(2U));
+
+    uint8_t who;
+    if (!spi_dev_read_reg(&self->dev, IIM42653_REG_WHO_AM_I, &who) ||
+        who != IIM42653_REG_WHO_AM_I_VALUE)
     {
         return false;
     }
 
-    self->config = *cfg;
-    compute_scale_factors(self);
+    if (!configure_interface(self))
+    {
+        return false;
+    }
 
-    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_PWR_MGMT0, IIM42653_REG_PWR_OFF));
-    delay_us(300U);
-
-    if (!configure_odr_fsr(self, cfg))      return false;
-    if (!configure_ui_filters(self, cfg))   return false;
-    if (!configure_aaf(self, cfg))          return false;
-    if (!enable_factory_notch(self))        return false;
-    if (!bypass_fifo(self))                 return false;
-    if (!configure_interrupts(self))        return false;
-
-    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_PWR_MGMT0, IIM42653_REG_PWR_GYRO_ACCEL_LN));
-    vTaskDelay(pdMS_TO_TICKS(50U));
-
-    self->configured = true;
+    self->initialized = true;
+    self->configured  = false;
     return true;
 }
 
@@ -463,9 +339,37 @@ static bool bypass_fifo(iim42653_t *self)
     return true;
 }
 
-/* -------------------------------------------------------------------------
- * read()
- * ------------------------------------------------------------------------- */
+bool iim42653_configure(iim42653_t *self, const iim42653_config_t *cfg)
+{
+    if (!self->initialized)
+    {
+        return false;
+    }
+
+    if (!axes_remap_is_rotation(&cfg->axes))
+    {
+        return false;
+    }
+
+    self->config = *cfg;
+    compute_scale_factors(self);
+
+    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_PWR_MGMT0, IIM42653_REG_PWR_OFF));
+    delay_us(300U);
+
+    if (!configure_odr_fsr(self, cfg))      return false;
+    if (!configure_ui_filters(self, cfg))   return false;
+    if (!configure_aaf(self, cfg))          return false;
+    if (!enable_factory_notch(self))        return false;
+    if (!bypass_fifo(self))                 return false;
+    if (!configure_interrupts(self))        return false;
+
+    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_PWR_MGMT0, IIM42653_REG_PWR_GYRO_ACCEL_LN));
+    vTaskDelay(pdMS_TO_TICKS(50U));
+
+    self->configured = true;
+    return true;
+}
 
 bool iim42653_read(iim42653_t *self, iim42653_sample_t *sample)
 {
@@ -479,7 +383,6 @@ bool iim42653_read(iim42653_t *self, iim42653_sample_t *sample)
     uint8_t buf[IIM42653_BURST_LEN];
     if (!spi_dev_read_regs(&self->dev, IIM42653_REG_TEMP_DATA1, buf, IIM42653_BURST_LEN))
     {
-        iim42653_report_error(self);
         return false;
     }
 

@@ -42,9 +42,7 @@ void attitude_init(attitude_t *est, const attitude_config_t *cfg)
 
 static quat_t quat_from_gravity(const float body_grav[3])
 {
-    float mag = sqrtf(body_grav[0]*body_grav[0] +
-                      body_grav[1]*body_grav[1] +
-                      body_grav[2]*body_grav[2]);
+    float mag = vec3_norm(body_grav);
     if (mag < ACCEL_TRUST_MIN || mag > ACCEL_TRUST_MAX)
         return quat_identity();
 
@@ -71,9 +69,7 @@ static bool calib_push(attitude_t *est, const float a[3])
         float inv = 1.0f / (float)est->cfg.n_calib;
         for (int i = 0; i < 3; i++)
             est->calib.mean[i] = (float)est->calib.sum[i] * inv;
-        est->calib.mag_mean = sqrtf(est->calib.mean[0]*est->calib.mean[0] +
-                                    est->calib.mean[1]*est->calib.mean[1] +
-                                    est->calib.mean[2]*est->calib.mean[2]);
+        est->calib.mag_mean = vec3_norm(est->calib.mean);
         if (est->calib.mag_mean < 0.1f) est->calib.mag_mean = GRAVITY;
         est->calib.done = true;
     }
@@ -113,7 +109,7 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
         return est->still_ticks >= est->still_need_ticks;
 
     const float g_ref = est->calib.done ? est->calib.mag_mean : GRAVITY;
-    const float mag   = sqrtf(acc[0]*acc[0] + acc[1]*acc[1] + acc[2]*acc[2]);
+    const float mag   = vec3_norm(acc);
 
     bool quiet = mag > 0.0f && fabsf(mag - g_ref) <= c->still_mag_tol * g_ref;
     for (int i = 0; i < 3; i++)
@@ -247,7 +243,7 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
                   avg, gx, gy, gz, in->mag_ut, in->mag_valid,
                   est->calib.done, in->corrections_inhibited, dt);
 
-    float accel_mag = sqrtf(avg[0]*avg[0] + avg[1]*avg[1] + avg[2]*avg[2]);
+    float accel_mag = vec3_norm(avg);
     bool  accel_trustworthy = (accel_mag >= ACCEL_TRUST_MIN &&
                                accel_mag <= ACCEL_TRUST_MAX);
 

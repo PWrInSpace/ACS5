@@ -35,7 +35,7 @@ void mahony_update(mahony_t *m,
     float safe_dt = fmaxf(dt, 1e-6f);
     float ex = 0.0f, ey = 0.0f, ez = 0.0f;
 
-    float accel_mag = sqrtf(avg[0]*avg[0] + avg[1]*avg[1] + avg[2]*avg[2]);
+    float accel_mag = vec3_norm(avg);
     /* A decelerating airframe can read about 1 g of drag, so the flight phase gates the
      * corrections; the magnitude window only catches a faulty sensor. */
     bool  accel_trustworthy = !corrections_inhibited &&
@@ -62,7 +62,7 @@ void mahony_update(mahony_t *m,
             float my = mag_ut[1];
             float mz = mag_ut[2];
 
-            float mag_body_mag = sqrtf(mx*mx + my*my + mz*mz);
+            float mag_body_mag = vec3_norm(mag_ut);
             bool  mag_ok = isfinite(mx) && isfinite(my) && isfinite(mz)
                            && mag_body_mag > 1.0f;
 

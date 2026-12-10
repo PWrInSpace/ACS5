@@ -11,11 +11,12 @@ from numpy.typing import NDArray
 
 from acs5_aero.errors import AeroError
 from acs5_aero.motor import Motor
-from acs5_aero.rocket import FinSet, Nose, PointMass, Rocket, check_motor_fit
+from acs5_aero.rocket import FinSet, Nose, PointMass, Rocket
 
-_NOSE_SLICES = 200
-# Fin moment integrands are cubic in span, so three Gauss-Legendre nodes integrate them exactly.
-_SPAN_NODES, _SPAN_WEIGHTS = np.polynomial.legendre.leggauss(3)
+NOSE_SLICES = 200
+# Fin integrands over the span (mass moments, roll-damping strips) are cubic, so three Gauss-Legendre nodes are exact.
+_NODES, _WEIGHTS = np.polynomial.legendre.leggauss(3)
+SPAN_ETA, SPAN_ETA_WEIGHTS = (_NODES + 1) / 2, _WEIGHTS / 2
 
 
 @dataclass(frozen=True)
@@ -69,7 +70,7 @@ def nose_profile(nose: Nose, radius: float, x: NDArray[np.float64]) -> NDArray[n
 
 
 def _nose_part(nose: Nose, radius: float) -> _Part:
-    x = np.linspace(0.0, nose.length_m, _NOSE_SLICES + 1)
+    x = np.linspace(0.0, nose.length_m, NOSE_SLICES + 1)
     # Shell sits at mid-wall radius, matching the body tube whose mass is 2*pi*r_mid*t per length.
     r = np.maximum(nose_profile(nose, radius, x) - nose.wall_thickness_m / 2, 0.0)
     r1, r2, dx = r[:-1], r[1:], np.diff(x)
@@ -97,8 +98,8 @@ def _body_part(rocket: Rocket) -> _Part:
 
 def _fin_set_part(fins: FinSet, body_radius: float) -> _Part:
     s, cr, ct = fins.span_m, fins.root_chord_m, fins.tip_chord_m
-    y = s * (_SPAN_NODES + 1) / 2
-    w = s * _SPAN_WEIGHTS / 2
+    y = s * SPAN_ETA
+    w = s * SPAN_ETA_WEIGHTS
     chord = cr + (ct - cr) * y / s
     x_mid = fins.x_root_le_m + fins.sweep_m * y / s + chord / 2
     dm = fins.density_kgm3 * fins.thickness_m * chord * w
@@ -160,7 +161,6 @@ def dry_mass_props(rocket: Rocket) -> MassProps:
 
 def mass_props(rocket: Rocket, motor: Motor, t: float) -> MassProps:
     """Mass properties of the rocket with the motor at time t [s]."""
-    check_motor_fit(rocket, motor)
     dry = dry_mass_props(rocket)
     x_motor = rocket.motor_x_aft_m - motor.length_m / 2
     r, length = motor.diameter_m / 2, motor.length_m

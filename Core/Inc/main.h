@@ -73,9 +73,6 @@ void Error_Handler(void);
 #define SD_DETECT_GPIO_Port GPIOD
 
 /* USER CODE BEGIN Private defines */
-/* Only two status LEDs on Meteor; LD3 aliases LD1. */
-#define LD3_Pin LD1_Pin
-#define LD3_GPIO_Port LD1_GPIO_Port
 
 /* SPLIT V3 camera power, MOSFET gate HIGH = on. PC0/PC2 stay unconfigured
  * until those cameras are fitted; PC1 (CAM2) is configured in CubeMX. */

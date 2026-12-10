@@ -2,11 +2,12 @@
  * Layout is mirrored by tools/decode_log.py and described in docs/log_format.md. */
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #define LOG_RECORD_MAGIC   0x474C3541u   /* "A5LG" read as bytes */
-#define LOG_RECORD_VERSION 1u
+#define LOG_RECORD_VERSION 2u
 
 /* log_record_t.flags */
 #define LOG_FLAG_GNSS_FIX       (1u << 0)
@@ -56,12 +57,14 @@ typedef struct __attribute__((packed))
     uint32_t gyro_bias_n;       /* pad samples behind the gyro bias */
     uint32_t log_dropped;       /* records lost to a full queue so far */
     uint32_t log_errors;        /* SD write/sync failures so far */
+    uint32_t spi_errors;        /* sensor-bus transfers the HAL failed, all devices, so far */
+    uint32_t gnss_errors;       /* GNSS bring-up failures, silence re-inits, UART errors so far */
 
     uint32_t crc32;             /* CRC-32 (zlib) over every byte before this field */
 } log_record_t;
 
 /* tools/decode_log.py hard-codes this size; change both together. */
-_Static_assert(sizeof(log_record_t) == 204, "log_record_t layout changed");
+_Static_assert(sizeof(log_record_t) == 212, "log_record_t layout changed");
 
 /* CRC-32 as computed by zlib.crc32 (reflected, poly 0xEDB88320). */
 uint32_t log_crc32(const void *data, size_t len);
@@ -70,4 +73,4 @@ uint32_t log_crc32(const void *data, size_t len);
 void log_record_seal(log_record_t *r, uint32_t seq);
 
 /* True when magic, version, size and CRC all match. */
-int log_record_valid(const log_record_t *r);
+bool log_record_valid(const log_record_t *r);

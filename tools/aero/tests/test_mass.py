@@ -258,8 +258,3 @@ def test_massless_rocket_rejected(simple_rocket: Rocket) -> None:
     with pytest.raises(AeroError):
         dry_mass_props(_bare(simple_rocket))
 
-
-def test_motor_front_ahead_of_body_rejected(simple_rocket: Rocket, k360: Motor) -> None:
-    rocket = replace(simple_rocket, motor_x_aft_m=0.50)
-    with pytest.raises(AeroError, match="motor front end"):
-        mass_props(rocket, k360, 0.0)

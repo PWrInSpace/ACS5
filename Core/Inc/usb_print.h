@@ -1,13 +1,14 @@
 // usb_print.h
 #pragma once
 #include "cmsis_os2.h"
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
 extern osMutexId_t usb_print_mutex;
 
-/* 1 = USB_PRINTF emits; 0 = skip (launch / flight - cheap branch, no I/O). */
-extern volatile uint8_t print_flag;
+/* true = USB_PRINTF emits; false = skip (launch / flight - cheap branch, no I/O). */
+extern volatile bool print_flag;
 
 void usb_print_init(void);
 

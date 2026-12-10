@@ -142,8 +142,8 @@ static void test_parse_counts_each_kind_of_error(void) {
     f[n - 1] ^= 0x55;                                                 // 1 bad ck_b
     CHECK(feed(&p, f, n) == 0);
 
-    static uint8_t big[300];                                          // 1 oversized
-    n = ubx_frame_build(big, sizeof big, UBX_CLASS_NAV, 0x99, big + 6, 200);
+    static uint8_t big[300], big_pl[200];                             // 1 oversized
+    n = ubx_frame_build(big, sizeof big, UBX_CLASS_NAV, 0x99, big_pl, sizeof big_pl);
     CHECK(feed(&p, big, n) == 0);
 
     CHECK(p.stats.frames_ok == 5);

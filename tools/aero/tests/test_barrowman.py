@@ -4,7 +4,6 @@ from dataclasses import replace
 import pytest
 
 from acs5_aero.barrowman import (
-    MACH_MAX,
     canard_trim_alpha_deg,
     fin_cp_x,
     fin_set_normal,
@@ -100,7 +99,6 @@ def test_rect_fin_mach_06() -> None:
     assert m06 == pytest.approx(expected, rel=1e-12)
     ratio = (2.0 + math.sqrt(8.0)) / (2.0 + math.sqrt(6.56))
     assert m06 / fin_single_cna(fin, 0.05, 0.01, 0.0) == pytest.approx(ratio, rel=1e-12)
-    assert ratio > 1.0
 
 
 def test_body_interference_span_equals_radius() -> None:
@@ -167,7 +165,6 @@ def test_total_normal(rect_rocket: Rocket) -> None:
 
 
 def test_mach_max_allowed_above_rejected(rect_rocket: Rocket) -> None:
-    assert MACH_MAX == 0.8
     total_normal(rect_rocket, 0.8)
     with pytest.raises(MachOutOfRange, match=r"0\.81"):
         total_normal(rect_rocket, 0.81)

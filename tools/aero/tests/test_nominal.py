@@ -2,7 +2,7 @@ import math
 import re
 
 import pytest
-from conftest import AERO_DIR
+from helpers import AERO_DIR
 
 from acs5_aero.checks import CheckReport
 from acs5_aero.rocket import Rocket

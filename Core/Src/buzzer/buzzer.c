@@ -4,12 +4,10 @@
 #include "tim.h"            /* CubeMX-generated TIM15 handle (htim15) */
 #include "cmsis_os2.h"      /* osDelay */
 
-/* -- Private state ----------------------------------------------------------- */
+#include <stdbool.h>
 
 static TIM_HandleTypeDef *_htim    = NULL;
-static uint8_t            _running = 0;
-
-/* -- Private helpers --------------------------------------------------------- */
+static bool               _running = false;
 
 static void _apply_freq(uint32_t freq_hz)
 {
@@ -32,12 +30,10 @@ static void _apply_freq(uint32_t freq_hz)
     _htim->Instance->EGR = TIM_EGR_UG;
 }
 
-/* -- Public API -------------------------------------------------------------- */
-
 void Buzzer_Init(TIM_HandleTypeDef *htim)
 {
     _htim    = htim;
-    _running = 0;
+    _running = false;
     _apply_freq(BUZZER_RESONANT_FREQ_HZ);
 }
 
@@ -45,17 +41,15 @@ void Buzzer_On(void)
 {
     if (_htim == NULL || _running) return;
     HAL_TIM_PWM_Start(_htim, TIM_CHANNEL_1);
-    _running = 1;
+    _running = true;
 }
 
 void Buzzer_Off(void)
 {
     if (_htim == NULL || !_running) return;
     HAL_TIM_PWM_Stop(_htim, TIM_CHANNEL_1);
-    _running = 0;
+    _running = false;
 }
-
-/* -- Melody playback --------------------------------------------------------- */
 
 #define NOTE_GAP_MS   10u   /* separates repeated same-pitch notes */
 
@@ -86,4 +80,5 @@ void Buzzer_PlayMelody(const BuzzerNote_t *melody, uint16_t len)
             osDelay(NOTE_GAP_MS);
         }
     }
+    _apply_freq(BUZZER_RESONANT_FREQ_HZ);
 }

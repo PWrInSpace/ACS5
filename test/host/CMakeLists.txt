@@ -23,12 +23,14 @@ function(acs5_host_test name)
     add_executable(${name} ${name}.c ${ARGN})
     target_link_libraries(${name} PRIVATE host_test_flags)
     add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 60)
 endfunction()
 
 acs5_host_test(test_arming          flight/arming.c flight/flight_sm.c)
 acs5_host_test(test_attitude_est    filter/attitude.c filter/mahony.c utils/quat.c)
 acs5_host_test(test_axes_remap      utils/axes_remap.c)
-acs5_host_test(test_baro_datum      flight/baro_datum.c)
+acs5_host_test(test_buzzer_code     buzzer/buzzer_code.c)
+acs5_host_test(test_baro_datum      flight/baro_datum.c sensor_drivers/baro/ms5611_math.c)
 acs5_host_test(test_control_rate)
 acs5_host_test(test_estimator_policy flight/estimator_policy.c)
 acs5_host_test(test_flight_sm       flight/flight_sm.c)
@@ -51,19 +53,22 @@ add_executable(sim_roll sim_roll.c ${SRC}/control/roll_ctrl.c ${SRC}/utils/quat.
 target_link_libraries(sim_roll PRIVATE host_test_flags)
 foreach(scenario nominal spin weak strong noisy trim)
     add_test(NAME sim_${scenario} COMMAND sim_roll scenario ${scenario})
+    set_tests_properties(sim_${scenario} PROPERTIES TIMEOUT 60)
 endforeach()
 add_test(NAME sim_monte_carlo COMMAND sim_roll mc 200 12345)
+set_tests_properties(sim_monte_carlo PROPERTIES TIMEOUT 60)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME log_sample_write
          COMMAND test_log_record write ${CMAKE_CURRENT_BINARY_DIR}/sample_log.bin)
-set_tests_properties(log_sample_write PROPERTIES FIXTURES_SETUP log_sample)
+set_tests_properties(log_sample_write PROPERTIES FIXTURES_SETUP log_sample TIMEOUT 60)
 add_test(NAME decode_log
          COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/check_decode_log.py
                  ${CMAKE_CURRENT_BINARY_DIR}/sample_log.bin)
-set_tests_properties(decode_log PROPERTIES FIXTURES_REQUIRED log_sample)
+set_tests_properties(decode_log PROPERTIES FIXTURES_REQUIRED log_sample TIMEOUT 60)
 
 find_program(UV uv REQUIRED)
 add_test(NAME aero_pytest
          COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
                  pytest ${PROJECT_SOURCE_DIR}/tools/aero/tests)
+set_tests_properties(aero_pytest PROPERTIES TIMEOUT 120)

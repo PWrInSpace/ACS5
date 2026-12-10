@@ -11,7 +11,6 @@
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 
-#define TICKS(s)        ((int)((s) * CONTROL_LOOP_HZ + 0.5f))
 #define BARO_EVERY      5          /* 100 Hz baro publishes */
 #define BOOST_SF_G      5.0f       /* specific force during boost, g */
 #define DRAG_G          0.3f       /* specific force during coast, g (aft) */
@@ -67,10 +66,10 @@ static void test_boost_velocity_and_qbar_track_truth(void)
 
     truth_t t = {0};
     int k = 0;
-    for (; k < TICKS(2.0f); k++) tick(&p, GRAVITY, &t, k);
+    for (; k < (int)SEC_TO_TICKS(2.0f); k++) tick(&p, GRAVITY, &t, k);
     CHECK(p.sm.state == FLIGHT_STATE_STANDBY);
 
-    for (int i = 0; i < TICKS(2.0f); i++, k++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(2.0f); i++, k++) {
         t.v += (BOOST_SF_G - 1.0f) * GRAVITY * CONTROL_DT_S;
         t.h += t.v * CONTROL_DT_S;
         tick(&p, BOOST_SF_G * GRAVITY, &t, k);
@@ -80,11 +79,11 @@ static void test_boost_velocity_and_qbar_track_truth(void)
     const float v_burnout_est  = p.est.vel[2];
 
     float q_half_est = 0.0f, q_half_true = 0.0f;
-    for (int i = 0; i < TICKS(1.0f); i++, k++) {
+    for (int i = 0; i < (int)SEC_TO_TICKS(1.0f); i++, k++) {
         t.v += -(1.0f + DRAG_G) * GRAVITY * CONTROL_DT_S;
         t.h += t.v * CONTROL_DT_S;
         tick(&p, -DRAG_G * GRAVITY, &t, k);
-        if (i == TICKS(0.5f)) {
+        if (i == (int)SEC_TO_TICKS(0.5f)) {
             const float v_true[3] = {0.0f, 0.0f, t.v};
             q_half_true = qbar_from_baro(true, isa_pressure(t.h), PAD_T_C, v_true);
             q_half_est  = qbar_from_baro(true, isa_pressure(p.baro_alt), PAD_T_C, p.est.vel);

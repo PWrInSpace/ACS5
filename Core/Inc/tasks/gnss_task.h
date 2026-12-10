@@ -17,7 +17,7 @@ typedef enum
     GNSS_LINK_FAILED,         /* configuration is failing; the task keeps retrying */
 } gnss_link_t;
 
-/* Latest GNSS snapshot: last NAV-PVT, pad-relative NED, link status, driver counters.
+/* Latest GNSS snapshot: last NAV-PVT, pad-relative NED, link status, error count.
  * NED Down is POSITIVE DOWNWARD (a climbing rocket has negative vel/pos Down). */
 typedef struct
 {
@@ -28,11 +28,8 @@ typedef struct
 
     gnss_link_t link;
 
-    /* max_m10s_status_t of the last failure while link == GNSS_LINK_FAILED, else 0. */
-    uint8_t  link_error;
-
-    /* Failed configuration attempts so far (saturates at 255). */
-    uint8_t  config_failures;
+    /* Failed bring-up attempts, silence re-inits and UART receive errors so far. */
+    uint32_t errors;
 
     /* ------------------------------------------------- fix validity gate */
 
@@ -51,10 +48,6 @@ typedef struct
 
     /* Datum captured and fix_valid. */
     bool     ned_valid;
-
-    /* ----------------------------------------------- driver health counters */
-    max_m10s_stats_t stats;   /* frames, checksum errors, resyncs, UART errors */
-
 } gnss_fix_t;
 
 typedef struct __UART_HandleTypeDef UART_HandleTypeDef;

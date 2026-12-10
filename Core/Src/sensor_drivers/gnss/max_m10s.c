@@ -96,10 +96,11 @@ static uint16_t dma_write_pos(const max_m10s_driver_t *drv)
 /* Starts circular receive-to-idle DMA into the ring buffer. */
 static bool start_rx_dma(const max_m10s_driver_t *drv)
 {
-    /* An overrun pending from bytes received while idle aborts the HAL start but
-     * leaves the stream BUSY, failing every later start: abort and clear first. */
-    if (drv->huart->hdmarx->State != HAL_DMA_STATE_READY)
-        (void)HAL_DMA_Abort(drv->huart->hdmarx);
+    /* A previous session (circular DMA, or one an overrun aborted mid-start) leaves
+     * RxState or the stream BUSY, and HAL_DMA_Abort alone does not reset RxState. */
+    if (drv->huart->RxState != HAL_UART_STATE_READY ||
+        drv->huart->hdmarx->State != HAL_DMA_STATE_READY)
+        (void)HAL_UART_AbortReceive(drv->huart);
     __HAL_UART_SEND_REQ(drv->huart, UART_RXDATA_FLUSH_REQUEST);
     __HAL_UART_CLEAR_FLAG(drv->huart, UART_CLEAR_OREF | UART_CLEAR_NEF |
                                       UART_CLEAR_FEF | UART_CLEAR_PEF);
@@ -351,21 +352,9 @@ bool max_m10s_drain(max_m10s_driver_t *drv, max_m10s_frame_t *frame)
     return true;
 }
 
-/* ------------------------------------------------------------------- stats */
+/* ------------------------------------------------------------- UART errors */
 
 void max_m10s_on_uart_error(max_m10s_driver_t *drv)
 {
-    if ((HAL_UART_GetError(drv->huart) & HAL_UART_ERROR_ORE) != 0u)
-        drv->uart_overruns++;
-    else
-        drv->uart_rx_errors++;
-
     drv->rx_restart_pending = true;
-}
-
-void max_m10s_get_stats(const max_m10s_driver_t *drv, max_m10s_stats_t *out)
-{
-    out->parser         = drv->parser.stats;
-    out->uart_overruns  = drv->uart_overruns;
-    out->uart_rx_errors = drv->uart_rx_errors;
 }

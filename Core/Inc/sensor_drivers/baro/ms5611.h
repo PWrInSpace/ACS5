@@ -18,7 +18,6 @@ typedef struct
 {
     float    pressure_pa;   /* compensated pressure, Pa */
     float    temperature_c; /* compensated temperature, degC */
-    float    altitude_m;    /* barometric altitude (ISA or QNH), m */
     uint32_t timestamp_us;  /* host us (DWT) at end of conversion */
     float    dt_s;          /* interval since previous published sample, s; 0 = unknown */
 } ms5611_sample_t;
@@ -38,7 +37,6 @@ typedef enum
 typedef struct
 {
     ms5611_osr_t osr;    /* oversampling ratio for both P and T */
-    float        qnh_pa; /* QNH reference pressure for altitude, Pa */
 } ms5611_config_t;
 
 ms5611_config_t ms5611_config_rocket_default(void);
@@ -55,9 +53,6 @@ typedef struct
     uint8_t state;
     bool    initialized;
     bool    new_data;
-    /* Reference pressure for altitude_m; the flight task sets it to the pad
-     * pressure in STANDBY, so altitude_m is AGL. */
-    float   qnh_pa;
 
     ms5611_osr_t osr;
     uint32_t     conv_time_us;
@@ -69,7 +64,6 @@ typedef struct
 
     uint32_t conv_start_us;
     uint32_t d1_read_us;        /* when raw_d1 was read: the sample's time */
-    uint32_t error_count;
 
     uint32_t prev_publish_us;   /* end-of-conversion time of the previous publish, for dt_s */
 
@@ -80,6 +74,5 @@ WARN_UNUSED bool ms5611_init(ms5611_t *self, SPI_HandleTypeDef *spi,
                              GPIO_TypeDef *cs_port, uint16_t cs_pin,
                              const ms5611_config_t *cfg);
 void            ms5611_update(ms5611_t *self);
-bool            ms5611_has_new_data(const ms5611_t *self);
-ms5611_sample_t ms5611_sample(ms5611_t *self);
-void            ms5611_set_qnh(ms5611_t *self, float qnh_pa);
+/* Copy out the sample published since the last take; false if there is none. */
+bool            ms5611_take(ms5611_t *self, ms5611_sample_t *out);

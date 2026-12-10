@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decode an ACS5 binary flight log (LOG_NNN.BIN) into CSV.
 
-Record layout: Core/Inc/log/log_record.h (version 1, 204 bytes, little-endian),
+Record layout: Core/Inc/log/log_record.h (version 2, 212 bytes, little-endian),
 described in docs/log_format.md.
 """
 import argparse
@@ -10,35 +10,83 @@ import math
 import struct
 import sys
 import zlib
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
+from typing import Any, NamedTuple, TextIO
+
+Cell = int | float | str
+Convert = Callable[[Sequence[Any]], list[Cell]]
 
 MAGIC = 0x474C3541
-VERSION = 1
-RECORD = struct.Struct("<IHHII4B32fH2B6f3i3I I")
-SIZE = 204
-assert RECORD.size == SIZE
-
-
-COLUMNS = (
-    ["seq", "tick_ms", "state", "ctrl_phase", "ctrl_arm",
-     "gnss_fix", "accel_clipped", "gyro_clipped_x", "gyro_clipped_y", "gyro_clipped_z", "rate_fresh",
-     "pos_x", "pos_y", "pos_z", "vel_x", "vel_y", "vel_z", "acc_x", "acc_y", "acc_z",
-     "eul_x_deg", "eul_y_deg", "eul_z_deg", "roll_twist_deg",
-     "ang_vel_x", "ang_vel_y", "ang_vel_z",
-     "accel_raw_x", "accel_raw_y", "accel_raw_z",
-     "gyro_raw_x", "gyro_raw_y", "gyro_raw_z",
-     "mag_raw_x", "mag_raw_y", "mag_raw_z",
-     "baro_alt", "baro_press", "baro_temp",
-     "theta_sp_deg", "rate_sp_dps", "theta_meas_deg", "canard_cmd_deg", "canard_us",
-     "gnss_sv", "false_launches",
-     "gnss_n_m", "gnss_e_m", "gnss_d_m", "gnss_vn", "gnss_ve", "gnss_vd",
-     "gnss_lat_1e7", "gnss_lon_1e7", "gnss_h_msl_mm",
-     "gyro_bias_n", "log_dropped", "log_errors"]
-)
+VERSION = 2
+SIZE = 212
 
 STATES = {0: "STANDBY", 1: "ACCEL", 2: "FREE_FLT", 3: "FALLING", 4: "RECOVERY"}
 
 
-def valid(buf, off):
+class Field(NamedTuple):
+    """One record field: struct code, raw value count, CSV columns, raw-to-cells conversion."""
+
+    code: str
+    width: int
+    names: tuple[str, ...]
+    convert: Convert
+
+
+def _plain(code: str, *names: str) -> Field:
+    return Field(code, len(names), names, list)
+
+
+def _degrees(*names: str) -> Field:
+    return Field("f", len(names), names, lambda v: [math.degrees(x) for x in v])
+
+
+def _state(v: Sequence[Any]) -> list[Cell]:
+    return [STATES.get(v[0], v[0])]
+
+
+_FLAG_NAMES = ("gnss_fix", "accel_clipped", "gyro_clipped_x", "gyro_clipped_y", "gyro_clipped_z", "rate_fresh")
+
+HEADER = "IHH"
+FIELDS = (
+    _plain("I", "seq", "tick_ms"),
+    Field("B", 1, ("state",), _state),
+    _plain("B", "ctrl_phase", "ctrl_arm"),
+    Field("B", 1, _FLAG_NAMES, lambda v: [(v[0] >> b) & 1 for b in range(len(_FLAG_NAMES))]),
+    _plain("f", "pos_x", "pos_y", "pos_z", "vel_x", "vel_y", "vel_z", "acc_x", "acc_y", "acc_z"),
+    _degrees("eul_x_deg", "eul_y_deg", "eul_z_deg", "roll_twist_deg"),
+    _plain("f", "ang_vel_x", "ang_vel_y", "ang_vel_z",
+           "accel_raw_x", "accel_raw_y", "accel_raw_z",
+           "gyro_raw_x", "gyro_raw_y", "gyro_raw_z",
+           "mag_raw_x", "mag_raw_y", "mag_raw_z",
+           "baro_alt", "baro_press", "baro_temp"),
+    _degrees("theta_sp_deg", "rate_sp_dps", "theta_meas_deg", "canard_cmd_deg"),
+    _plain("H", "canard_us"),
+    _plain("B", "gnss_sv", "false_launches"),
+    _plain("f", "gnss_n_m", "gnss_e_m", "gnss_d_m", "gnss_vn", "gnss_ve", "gnss_vd"),
+    _plain("i", "gnss_lat_1e7", "gnss_lon_1e7", "gnss_h_msl_mm"),
+    _plain("I", "gyro_bias_n", "log_dropped", "log_errors", "spi_errors", "gnss_errors"),
+)
+RECORD = struct.Struct("<" + HEADER + "".join(f"{f.width}{f.code}" for f in FIELDS) + "I")
+assert RECORD.size == SIZE
+SEQ = len(HEADER)
+
+COLUMNS = [name for f in FIELDS for name in f.names]
+
+
+@dataclass
+class Stats:
+    """Counters accumulated by decode()."""
+
+    records: int = 0
+    seq_missing: int = 0
+    seq_backward: int = 0
+    corrupt_bytes: int = 0
+    tail_bytes: int = 0
+
+
+def valid(buf: bytes, off: int) -> tuple[Any, ...] | None:
+    """Unpacked record at off if its header and CRC check out, else None."""
     if off + SIZE > len(buf):
         return None
     f = RECORD.unpack_from(buf, off)
@@ -49,25 +97,17 @@ def valid(buf, off):
     return f
 
 
-def row(f):
-    seq, tick, state, phase, arm, flags = f[3], f[4], f[5], f[6], f[7], f[8]
-    fl = f[9:41]
-    deg = [math.degrees(x) for x in fl[9:13]]
-    ctrl = fl[28:32]
-    rest = f[41:]
-    canard_us, sv, false_launches = rest[0], rest[1], rest[2]
-    gnss = rest[3:9]
-    lat, lon, hmsl = rest[9:12]
-    bias_n, dropped, errors = rest[12:15]
-    return ([seq, tick, STATES.get(state, state), phase, arm]
-            + [(flags >> b) & 1 for b in range(6)]
-            + list(fl[0:9]) + deg + list(fl[13:28])
-            + [math.degrees(ctrl[0]), math.degrees(ctrl[1]), math.degrees(ctrl[2]),
-               math.degrees(ctrl[3]), canard_us, sv, false_launches]
-            + list(gnss) + [lat, lon, hmsl, bias_n, dropped, errors])
+def row(f: tuple[Any, ...]) -> list[Cell]:
+    """CSV cells of one unpacked record, in COLUMNS order."""
+    cells: list[Cell] = []
+    i = SEQ
+    for field in FIELDS:
+        cells += field.convert(f[i:i + field.width])
+        i += field.width
+    return cells
 
 
-def next_valid(buf, off):
+def next_valid(buf: bytes, off: int) -> int | None:
     """Offset of the next valid record at or after off, or None."""
     magic = struct.pack("<I", MAGIC)
     while True:
@@ -79,53 +119,67 @@ def next_valid(buf, off):
         off += 1
 
 
-def decode(buf):
-    """Yield CSV rows; the StopIteration value is (records, seq_gaps, corrupt_bytes, tail_bytes).
+def decode(buf: bytes, stats: Stats) -> Iterator[list[Cell]]:
+    """Yield CSV rows, accumulating counters into stats (tail_bytes is set once exhausted).
 
     Bytes between valid records are corrupt. Bytes after the last valid record are
     the preallocated, never-written tail: f_expand leaves whatever the card held.
     """
-    off, records, gaps, corrupt, prev_seq = 0, 0, 0, 0, None
+    off, prev_seq = 0, None
     while True:
         f = valid(buf, off)
         if f is None:
             nxt = next_valid(buf, off + 1)
             if nxt is None:
                 break
-            corrupt += nxt - off
+            stats.corrupt_bytes += nxt - off
             off = nxt
             continue
-        if prev_seq is not None and f[3] != prev_seq + 1:
-            gaps += f[3] - prev_seq - 1
-        prev_seq = f[3]
-        records += 1
+        seq = f[SEQ]
+        if prev_seq is not None:
+            if seq > prev_seq + 1:
+                stats.seq_missing += seq - prev_seq - 1
+            elif seq <= prev_seq:
+                stats.seq_backward += 1
+        prev_seq = seq
+        stats.records += 1
         yield row(f)
         off += SIZE
-    return records, gaps, corrupt, len(buf) - off
+    stats.tail_bytes = len(buf) - off
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def _write(buf: bytes, out: TextIO, stats: Stats) -> None:
+    w = csv.writer(out)
+    w.writerow(COLUMNS)
+    w.writerows(decode(buf, stats))
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("log", help="LOG_NNN.BIN from the SD card")
     ap.add_argument("-o", "--output", help="CSV path (default: stdout)")
     args = ap.parse_args(argv)
 
-    with open(args.log, "rb") as fh:
-        buf = fh.read()
-    out = open(args.output, "w", newline="") if args.output else sys.stdout
-    w = csv.writer(out)
-    w.writerow(COLUMNS)
-    gen = decode(buf)
-    while True:
-        try:
-            w.writerow(next(gen))
-        except StopIteration as done:
-            records, gaps, corrupt, tail = done.value
-            break
-    if out is not sys.stdout:
-        out.close()
-    print(f"{records} records, {gaps} missing by seq, {corrupt} corrupt bytes skipped, "
-          f"{tail} unwritten bytes after the last record", file=sys.stderr)
+    path: str = args.log
+    try:
+        with open(path, "rb") as fh:
+            buf = fh.read()
+        if next_valid(buf, 0) is None:
+            print(f"decode_log: {path}: no valid records", file=sys.stderr)
+            return 1
+        stats = Stats()
+        if args.output:
+            path = args.output
+            with open(path, "w", newline="") as out:
+                _write(buf, out, stats)
+        else:
+            _write(buf, sys.stdout, stats)
+    except OSError as e:
+        print(f"decode_log: {path}: {e.strerror or e}", file=sys.stderr)
+        return 2
+    print(f"{stats.records} records, {stats.seq_missing} missing by seq, "
+          f"{stats.seq_backward} backward seq jumps, {stats.corrupt_bytes} corrupt bytes skipped, "
+          f"{stats.tail_bytes} unwritten bytes after the last record", file=sys.stderr)
     return 0
 
 

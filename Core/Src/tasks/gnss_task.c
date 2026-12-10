@@ -19,6 +19,10 @@ static osSemaphoreId_t s_gnss_idle_sem;  // binary semaphore, given from UART id
 
 static max_m10s_driver_t s_drv;
 
+/* Split by writer so neither increment races the other. */
+static volatile uint32_t s_uart_errors;   // UART error ISR
+static uint32_t          s_link_errors;   // this task: failed bring-ups, silence re-inits
+
 /* The UART the module is on, given to gnss_init(). Written once, after the
  * semaphore exists, and then only compared by the callbacks below. */
 static UART_HandleTypeDef *volatile s_huart;
@@ -47,18 +51,17 @@ void gnss_task_on_uart_error(UART_HandleTypeDef *huart)
 {
     if (huart == s_huart)
     {
+        s_uart_errors++;
         max_m10s_on_uart_error(&s_drv);
         osSemaphoreRelease(s_gnss_idle_sem);
     }
 }
 
-/* -------------------------------------------------------------- capture datum */
 void gnss_capture_datum(void)
 {
     s_capture_pending = true;
 }
 
-/* -------------------------------------------------------------------- init */
 bool gnss_init(UART_HandleTypeDef *huart)
 {
     assert(huart != NULL);
@@ -80,7 +83,6 @@ bool gnss_init(UART_HandleTypeDef *huart)
     return true;
 }
 
-/* ----------------------------------------------------------------- get fix */
 bool gnss_get_fix(gnss_fix_t *out)
 {
     if (out == NULL || s_fix_mutex == NULL)
@@ -94,22 +96,24 @@ bool gnss_get_fix(gnss_fix_t *out)
 
 /*-------------------------------------------------------------------- task */
 
+static uint32_t error_count(void)
+{
+    return s_link_errors + s_uart_errors;
+}
+
 // Publishes the link state without touching the rest of the snapshot.
-static void publish_link(gnss_link_t link, uint8_t error, uint8_t failures)
+static void publish_link(gnss_link_t link)
 {
     osMutexAcquire(s_fix_mutex, osWaitForever);
-    s_fix.timestamp_ms    = HAL_GetTick();
-    s_fix.link            = link;
-    s_fix.link_error      = error;
-    s_fix.config_failures = failures;
+    s_fix.timestamp_ms = HAL_GetTick();
+    s_fix.link         = link;
+    s_fix.errors       = error_count();
     osMutexRelease(s_fix_mutex);
 }
 
-// Brings the module up, retrying forever and publishing each failure; returns
-// the failed attempts (saturating).
-static uint8_t bring_up_module(void)
+// Brings the module up, retrying forever and publishing each failure.
+static void bring_up_module(void)
 {
-    uint8_t failures = 0;
     bool driver_ready = false;
 
     for (;;)
@@ -125,14 +129,12 @@ static uint8_t bring_up_module(void)
         if (st == MAX_M10S_OK)
             break;
 
-        if (failures < UINT8_MAX)
-            failures++;
-        publish_link(GNSS_LINK_FAILED, (uint8_t)st, failures);
+        s_link_errors++;
+        publish_link(GNSS_LINK_FAILED);
         osDelay(GNSS_CONFIG_RETRY_DELAY_MS);
     }
 
-    publish_link(GNSS_LINK_OK, 0u, failures);
-    return failures;
+    publish_link(GNSS_LINK_OK);
 }
 
 static bool is_nav_pvt(const max_m10s_frame_t *frame)
@@ -150,15 +152,15 @@ static void latch_datum_if_requested(const ubx_nav_pvt_t *pvt)
     }
 }
 
-// Fills *snap from a decoded NAV-PVT, the NED datum and the driver's counters.
-static void build_snapshot(const ubx_nav_pvt_t *pvt, uint8_t failures, gnss_fix_t *snap)
+// Fills *snap from a decoded NAV-PVT, the NED datum and the error count.
+static void build_snapshot(const ubx_nav_pvt_t *pvt, gnss_fix_t *snap)
 {
     *snap = (gnss_fix_t){0};
 
-    snap->timestamp_ms    = HAL_GetTick();
-    snap->link            = GNSS_LINK_OK;
-    snap->config_failures = failures;
-    snap->fix_valid       = ubx_nav_pvt_has_position(pvt);
+    snap->timestamp_ms = HAL_GetTick();
+    snap->link         = GNSS_LINK_OK;
+    snap->errors       = error_count();
+    snap->fix_valid    = ubx_nav_pvt_has_position(pvt);
 
     snap->pvt = *pvt;
 
@@ -169,8 +171,6 @@ static void build_snapshot(const ubx_nav_pvt_t *pvt, uint8_t failures, gnss_fix_
                               pvt->height_mm, snap->ned_m);
         snap->ned_valid = true;
     }
-
-    max_m10s_get_stats(&s_drv, &snap->stats);
 }
 
 // Makes the snapshot the one gnss_get_fix() returns.
@@ -186,7 +186,7 @@ void gnss_task(void *arg)
     (void)arg;
     assert(s_huart != NULL && "gnss_init() must run before the task starts");
 
-    uint8_t  failures   = bring_up_module();
+    bring_up_module();
     uint32_t last_frame = HAL_GetTick();
 
     for (;;)
@@ -197,8 +197,9 @@ void gnss_task(void *arg)
 
         if ((uint32_t)(HAL_GetTick() - last_frame) > GNSS_SILENCE_REINIT_MS)
         {
-            publish_link(GNSS_LINK_FAILED, (uint8_t)MAX_M10S_ERR_TIMEOUT, failures);
-            failures   = bring_up_module();
+            s_link_errors++;
+            publish_link(GNSS_LINK_FAILED);
+            bring_up_module();
             last_frame = HAL_GetTick();
         }
 
@@ -216,7 +217,7 @@ void gnss_task(void *arg)
             latch_datum_if_requested(&pvt);
 
             gnss_fix_t snap;
-            build_snapshot(&pvt, failures, &snap);
+            build_snapshot(&pvt, &snap);
             publish(&snap);
         }
     }

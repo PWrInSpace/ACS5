@@ -28,6 +28,18 @@ static int test_failures;
         }                                                                    \
     } while (0)
 
+/* actual < bound; prints both values on failure. */
+#define CHECK_LT(actual, bound)                                              \
+    do {                                                                     \
+        const double a_ = (double)(actual), b_ = (double)(bound);            \
+        if (!(a_ < b_)) {                                                    \
+            fprintf(stderr, "%s:%d: CHECK_LT failed: %s = %.9g, "            \
+                    "bound %s = %.9g\n", __FILE__, __LINE__,                \
+                    #actual, a_, #bound, b_);                                \
+            test_failures++;                                                 \
+        }                                                                    \
+    } while (0)
+
 /* Exit status for main(): 0 when every check passed. */
 static inline int test_report(const char *name)
 {

@@ -7,16 +7,20 @@ Decode it on a PC:
 python3 tools/decode_log.py LOG_001.BIN -o LOG_001.csv
 ```
 
-The decoder prints the record count, the records missing by sequence number and
-any corrupt bytes it skipped.
+The decoder prints the record count, the records missing by sequence number, the
+backward sequence jumps, the corrupt bytes it skipped and the unwritten bytes after
+the last record. It exits 1 when the file holds no valid record and 2 when a file
+cannot be read or written.
 
 ## File
 
-- A sequence of fixed-size records, 204 bytes each, little-endian, no file header.
+- A sequence of fixed-size records, 212 bytes each, little-endian, no file header.
 - The file is preallocated (32 MB, contiguous) when opened, so its size on the card
-  is not the amount logged: the decoder stops at the first never-written region
-  (all `0x00` or all `0xFF`).
-- A corrupt record is skipped up to the next `magic`.
+  is not the amount logged. The never-written tail holds whatever the card held, so
+  the decoder does not stop at it: it scans the whole file for valid records
+  (`magic`, `version`, `size` and CRC all match) and counts the bytes after the last
+  one as unwritten.
+- A corrupt record is skipped up to the next valid record.
 
 ## Rates
 
@@ -28,15 +32,16 @@ any corrupt bytes it skipped.
 Records travel through a 64-record queue. When the card stalls longer than the
 queue covers, records are dropped: `seq` skips and `log_dropped` counts them.
 
-## Record (`log_record_t`, version 1)
+## Record (`log_record_t`, version 2)
 
-Defined in `Core/Inc/log/log_record.h`; `tools/decode_log.py` mirrors it.
+Defined in `Core/Inc/log/log_record.h`; `tools/decode_log.py` mirrors it and reads
+version 2 only.
 
 | Offset | Type | Field | Unit / meaning |
 |---|---|---|---|
 | 0 | u32 | `magic` | `0x474C3541` |
-| 4 | u16 | `version` | 1 |
-| 6 | u16 | `size` | 204 |
+| 4 | u16 | `version` | 2 |
+| 6 | u16 | `size` | 212 |
 | 8 | u32 | `seq` | consecutive per record published, dropped ones included |
 | 12 | u32 | `tick_ms` | RTOS tick |
 | 16 | u8 | `flight_state` | 0 STANDBY, 1 ACCELERATION, 2 FREE_FLIGHT, 3 FALLING, 4 RECOVERY |
@@ -70,7 +75,9 @@ Defined in `Core/Inc/log/log_record.h`; `tools/decode_log.py` mirrors it.
 | 188 | u32 | `gyro_bias_n` | pad samples behind the gyro bias |
 | 192 | u32 | `log_dropped` | records lost to a full queue so far |
 | 196 | u32 | `log_errors` | SD write/sync failures so far |
-| 200 | u32 | `crc32` | CRC-32 (zlib) over bytes 0–199 |
+| 200 | u32 | `spi_errors` | sensor-bus (IMU, baro, mag) transfers the SPI HAL failed so far |
+| 204 | u32 | `gnss_errors` | GNSS bring-up failures, silence re-inits and UART receive errors so far |
+| 208 | u32 | `crc32` | CRC-32 (zlib) over bytes 0–207 |
 
 The CSV from the decoder converts angles to degrees (`eul_*_deg`, `roll_twist_deg`,
 `theta_*_deg`, `rate_sp_dps`, `canard_cmd_deg`); other columns keep the units above.

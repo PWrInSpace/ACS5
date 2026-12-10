@@ -281,7 +281,6 @@ typedef struct
     uint8_t           current_bank; /* cached selected register bank */
     bool              initialized;
     bool              configured;   /* read() needs cfg.axes, which only configure() installs */
-    uint32_t          error_count;
 
     /* Scale factors: raw * scale = SI unit */
     float accel_scale; /* LSB -> m/s^2 */

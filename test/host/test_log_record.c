@@ -18,6 +18,8 @@ static log_record_t sample(uint32_t i)
     r.gnss_lat_1e7   = 521234567;
     r.gyro_bias_n    = 12345u;
     r.log_dropped    = 0u;
+    r.spi_errors     = 3u + i;
+    r.gnss_errors    = 70000u;
     return r;
 }
 

@@ -4,6 +4,7 @@ import functools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -57,6 +58,20 @@ class Trajectory:
     failure: str | None  # why the flight stopped before apogee
 
 
+class _Air(NamedTuple):
+    """Air-relative velocity (x, z), its magnitude, Mach number and dynamic pressure."""
+
+    wx: float
+    wz: float
+    speed_ms: float
+    mach: float
+    qbar_pa: float
+
+
+def _over_mach(t: float) -> str:
+    return f"exceeds the model limit Mach {MACH_MAX} at t = {t:.3f} s"
+
+
 class _Flight:
     def __init__(self, rocket: Rocket, motor: Motor, tilt_deg: float, wind_ms: float) -> None:
         self.rocket = rocket
@@ -72,11 +87,11 @@ class _Flight:
         """Rocket mass [kg] at time t [s]."""
         return self.burnout_mass_kg + self.motor.propellant_mass(t)
 
-    def air(self, altitude_m: float, vx: float, vz: float) -> tuple[float, float, float, float, float]:
-        """Air-relative velocity, its magnitude, Mach number and dynamic pressure."""
+    def air(self, altitude_m: float, vx: float, vz: float) -> _Air:
+        """Air-relative state at the given altitude and ground velocity."""
         wx, wz = vx - self.wind_x, vz
         speed = math.hypot(wx, wz)
-        return wx, wz, speed, *mach_qbar(speed, altitude_m)
+        return _Air(wx, wz, speed, *mach_qbar(speed, altitude_m))
 
     def accel(self, t: float, s: Vector, on_rail: bool) -> Vector:
         """Time derivative of the state (x, z, vx, vz) at time t."""
@@ -137,7 +152,7 @@ def fly(
         altitude = rocket.launch.site_altitude_m + z
         wx, wz, speed, mach, qbar = flight.air(altitude, vx, vz)
         if mach > MACH_MAX:
-            failure = f"Mach {mach:.3f} at t = {t:.3f} s exceeds the model limit {MACH_MAX}"
+            failure = f"{_over_mach(t)} (Mach {mach:.3f})"
             break
         t_s.append(t)
         alt.append(altitude)
@@ -161,7 +176,7 @@ def fly(
         try:
             state = rk4_step(functools.partial(flight.accel, on_rail=on_rail), t, state, DT_S)
         except MachOutOfRange:
-            failure = f"exceeds the model limit Mach {MACH_MAX} at t = {t:.3f} s"
+            failure = _over_mach(t)
             break
         n += 1
     if failure is None and burnout_index < 0:

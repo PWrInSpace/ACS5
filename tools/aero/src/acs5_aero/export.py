@@ -13,7 +13,7 @@ from acs5_aero.drag import drag
 from acs5_aero.errors import AeroError
 from acs5_aero.mass import mass_props
 from acs5_aero.motor import Motor
-from acs5_aero.rocket import NAME_PATTERN, Rocket
+from acs5_aero.rocket import NAME_PATTERN, Rocket, check_name
 from acs5_aero.roll import fin_mac_radius_m, roll_damping, roll_forcing_per_fin
 
 FORMAT_VERSION = 2
@@ -98,8 +98,7 @@ def _number(value: float, what: str) -> str:
 def write_aero(rocket: Rocket, motor: Motor, path: Path) -> None:
     """Compute the tables of the rocket with the motor and write them to path as a .aero file."""
     path = Path(path)
-    if not NAME_PATTERN.fullmatch(rocket.name):
-        raise AeroError(f"name {rocket.name!r} must be printable ASCII without whitespace")
+    check_name(rocket.name, AeroError)
     canards = rocket.canards
     scalars: dict[str, str | int | float] = {
         "name": rocket.name,

@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import NOMINAL, write_variant
+from helpers import MINIMAL, NOMINAL, write_variant
 
 from acs5_aero import cli
 from acs5_aero.checks import CheckReport
@@ -19,6 +19,15 @@ def test_build_nominal_writes_file(
     stdout = capsys.readouterr().out
     assert "static margin" in stdout and "cal" in stdout
     assert "FAILED" not in stdout
+
+
+def test_build_defaults_output_next_to_rocket(
+    tmp_path: Path, nominal_report: CheckReport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "run_checks", lambda rocket, motor: nominal_report)
+    rocket = write_variant(NOMINAL, tmp_path)
+    assert cli.main(["build", str(rocket)]) == 0
+    assert read_aero(tmp_path / "rocket.aero")["name"] == "nominal"
 
 
 def test_build_failing_checks_writes_nothing(
@@ -42,10 +51,10 @@ def test_build_over_mach_design_fails_and_removes_stale_output(
     out.write_text("stale")
     assert cli.main(["build", str(rocket), "-o", str(out)]) == 1
     assert not out.exists()
-    stdout = capsys.readouterr().out
-    assert "FAILED: nominal flight: exceeds the model limit Mach 0.8" in stdout
-    assert re.search(r"apogee above site +n/a", stdout)
-    assert f"removed stale {out}" in stdout
+    captured = capsys.readouterr()
+    assert "FAILED: nominal flight: exceeds the model limit Mach 0.8" in captured.out
+    assert re.search(r"apogee above site +n/a", captured.out)
+    assert f"removed stale {out}" in captured.err
 
 
 def test_build_on_invalid_input_exits_2_and_removes_stale_output(
@@ -55,7 +64,9 @@ def test_build_on_invalid_input_exits_2_and_removes_stale_output(
     out.write_text("stale")
     assert cli.main(["build", str(tmp_path / "missing.toml"), "-o", str(out)]) == 2
     assert not out.exists()
-    assert "missing.toml" in capsys.readouterr().err
+    stderr = capsys.readouterr().err
+    assert "missing.toml" in stderr
+    assert f"removed stale {out}" in stderr
 
 
 def test_build_into_directory_fails_before_checks(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -63,6 +74,12 @@ def test_build_into_directory_fails_before_checks(tmp_path: Path, capsys: pytest
     captured = capsys.readouterr()
     assert "is a directory" in captured.err
     assert captured.out == ""
+
+
+def test_report_rejects_motor_ahead_of_body_tube(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    rocket = write_variant(MINIMAL, tmp_path, ("x_aft_m = 1.80", "x_aft_m = 0.50"))
+    assert cli.main(["report", str(rocket)]) == 2
+    assert "motor front end" in capsys.readouterr().err
 
 
 def test_report_on_missing_file_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

@@ -11,10 +11,6 @@ u-blox MAX-M10S over UART, UBX binary protocol.
 | `tasks/gnss_task.{h,c}` | FreeRTOS task, `gnss_fix_t` (the published fix) | CMSIS-RTOS2, `max_m10s`, `geo_ned` | bench only |
 | `utils/geo_ned.{h,c}` | position relative to the pad (NED) | libm | `test/host/test_geo_ned.c` |
 
-Everything that can be wrong about the wire format or the maths is reachable from
-a host test; the hardware layer keeps DMA, timing and retries, and the task layer
-keeps the RTOS objects and the published data.
-
 ## How it works
 
 - **`ubx_parse`** — a pure C state machine. Feed it bytes one at a time with
@@ -36,12 +32,12 @@ keeps the RTOS objects and the published data.
     parser and returns the next complete frame (`class`, `id`, `len`, `payload`),
     call it until it returns `false`. There is no cache maintenance: the D-cache
     is off, and enabling it needs a non-cacheable MPU region over `.dma_buf`.
-  - `max_m10s_on_uart_error(drv)` — see "UART errors".
-  - `max_m10s_get_stats(drv, &stats)` — parser counters plus UART overruns and
-    other receive errors.
+  - `max_m10s_on_uart_error(drv)` — call from the UART error callback; the next
+    `drain()` restarts reception.
 
-  Nothing here calls `HAL_Delay`, `osDelay` or any other RTOS primitive.
-  `configure()` busy-polls (up to 200 ms per attempt), so call it from a task.
+  Nothing here calls `osDelay` or any other RTOS primitive. `configure()` blocks:
+  it busy-polls for each ACK (up to 200 ms per attempt) and waits in `HAL_Delay`
+  after a baud change (100 ms) and a signal change (500 ms), so call it from a task.
 
 - **`gnss_task`** — the FreeRTOS boundary (see "Using the fix").
 
@@ -91,11 +87,11 @@ if (gnss_get_fix(&fix)) {   /* false: not initialised yet, or being written righ
 
 | Field | Meaning |
 |---|---|
-| `fix.link` | `GNSS_LINK_STARTING` (not configured yet), `GNSS_LINK_OK`, or `GNSS_LINK_FAILED` (the task keeps retrying; `fix.link_error` says why: 1 HAL/DMA, 2 NAK, 3 no answer) |
+| `fix.link` | `GNSS_LINK_STARTING` (not configured yet), `GNSS_LINK_OK`, or `GNSS_LINK_FAILED` (the task keeps retrying) |
 | `fix.fix_valid` | the latest solution has a usable position. `false` together with `GNSS_LINK_OK` just means "no fix yet" |
 | `fix.pvt` | the receiver's last NAV-PVT, as decoded: time, `fix_type`/`fix_ok`, position, accuracy, NED velocity, DOP |
 | `fix.ned_valid`, `fix.ned_m` | position relative to the pad datum; only meaningful when `ned_valid` |
-| `fix.stats` | `parser.frames_ok`, `parser.checksum_errors`, `parser.resyncs`, `parser.oversized`, `uart_overruns`, `uart_rx_errors` |
+| `fix.errors` | failed bring-up attempts, silence re-inits and UART receive errors so far (logged as `gnss_errors`) |
 
 Conventions to check before integrating: `pvt.vel_ned_mps[2]` and `ned_m[2]` are
 **Down, positive downward** (a climb is negative); `pvt.lat_1e7` / `pvt.lon_1e7`
@@ -109,7 +105,7 @@ snapshot that has `fix_valid`.
 
 | Setting | Value | Source |
 |---|---|---|
-| Constellations | GPS + Galileo (+ SBAS + QZSS, which ride along with GPS) | team decision; the module ships with BeiDou on, so BeiDou and GLONASS are disabled explicitly |
+| Constellations | GPS + Galileo (+ SBAS + QZSS, which ride along with GPS) | the module ships with BeiDou on, so BeiDou and GLONASS are disabled explicitly |
 | Navigation rate | 10 Hz | datasheet Table 2: GPS+GAL at the default CPU clock; 20 Hz needs an irreversible OTP write |
 | UART baud | 115200 | 10 Hz x 100 B x 10 bit = 10 kbit/s, 9% of the line |
 | Output message | UBX-NAV-PVT only | one message carries fix, position, velocity, accuracy and time |
@@ -123,8 +119,8 @@ After the baud-rate negotiation above, the constellation keys go out as their ow
 `CFG-VALSET` (a signal change restarts the receiver; the driver waits 500 ms after
 the ACK). The five settings below then go out together as **one** `CFG-VALSET`
 message (`layers = 0x03`, RAM + BBR), so a single `ACK-ACK` covers them with one
-retry budget (3 attempts x 200 ms); a NAK fails the whole group and is not retried.
-The module therefore cannot say which of them it disliked.
+retry budget (3 attempts x 200 ms); a NAK fails the whole group without naming the
+rejected key, and is not retried.
 
 | Key ID | Type | Value | Meaning |
 |---|---|---|---|
@@ -148,8 +144,7 @@ for some seconds after** while the receiver reacquires. A NAV-PVT also describes
 an epoch already 100-200 ms old when its last byte lands, which is 30-60 m of
 position error at 300 m/s from latency alone.
 
-The driver therefore reports quality rather than hiding it, and nothing in it
-decides what is good enough to act on: `fix_valid == false` and
+Nothing in the driver decides what is good enough to act on: `fix_valid == false` and
 `ned_valid == false` are normal, recurring states that consumers must tolerate.
 
 

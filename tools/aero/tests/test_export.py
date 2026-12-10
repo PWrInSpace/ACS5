@@ -19,19 +19,9 @@ MASS_COLUMNS = ["t_s", "thrust_n", "mass_kg", "x_cg_m", "ixx_kgm2", "iyy_kgm2"]
 
 
 @pytest.fixture(scope="module")
-def rocket(nominal_rocket: Rocket) -> Rocket:
-    return nominal_rocket
-
-
-@pytest.fixture(scope="module")
-def motor(nominal_motor: Motor) -> Motor:
-    return nominal_motor
-
-
-@pytest.fixture(scope="module")
-def aero_path(rocket: Rocket, motor: Motor, tmp_path_factory: pytest.TempPathFactory) -> Path:
+def aero_path(nominal_rocket: Rocket, nominal_motor: Motor, tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("aero") / "nominal.aero"
-    write_aero(rocket, motor, path)
+    write_aero(nominal_rocket, nominal_motor, path)
     return path
 
 
@@ -48,45 +38,45 @@ def test_mach_grid() -> None:
     assert MACH_GRID.tolist() == [k / 20 for k in range(17)]
 
 
-def test_scalars_round_trip(data: dict[str, Any], rocket: Rocket) -> None:
-    c = rocket.canards
-    r = rocket.body.diameter_m / 2
+def test_scalars_round_trip(data: dict[str, Any], nominal_rocket: Rocket) -> None:
+    c = nominal_rocket.canards
+    r = nominal_rocket.body.diameter_m / 2
     assert data["name"] == "nominal"
-    assert data["ref_diameter_m"] == rocket.ref_diameter_m
-    assert data["ref_area_m2"] == rocket.ref_area_m2
-    assert data["length_m"] == rocket.nose.length_m + rocket.body.length_m
-    assert data["rail_length_m"] == rocket.launch.rail_length_m
-    assert data["site_altitude_m"] == rocket.launch.site_altitude_m
+    assert data["ref_diameter_m"] == nominal_rocket.ref_diameter_m
+    assert data["ref_area_m2"] == nominal_rocket.ref_area_m2
+    assert data["length_m"] == nominal_rocket.nose.length_m + nominal_rocket.body.length_m
+    assert data["rail_length_m"] == nominal_rocket.launch.rail_length_m
+    assert data["site_altitude_m"] == nominal_rocket.launch.site_altitude_m
     assert data["canard_max_deflection_deg"] == c.max_deflection_deg
     assert data["canard_stall_deg"] == c.stall_deg
     assert data["canard_x_cp_m"] == fin_cp_x(c.fins)
     assert data["canard_mac_radius_m"] == fin_mac_radius_m(c.fins, r)
 
 
-def test_aero_table_round_trips_bit_exact(data: dict[str, Any], rocket: Rocket, motor: Motor) -> None:
+def test_aero_table_round_trips_bit_exact(data: dict[str, Any], nominal_rocket: Rocket, nominal_motor: Motor) -> None:
     table = data["aero"]
     assert list(table) == AERO_COLUMNS
     for i, mach in enumerate(MACH_GRID):
-        assert [float(table[c][i]) for c in AERO_COLUMNS] == _aero_row(rocket, motor, float(mach))
+        assert [float(table[c][i]) for c in AERO_COLUMNS] == _aero_row(nominal_rocket, nominal_motor, float(mach))
 
 
-def test_mass_table_round_trips_bit_exact(data: dict[str, Any], rocket: Rocket, motor: Motor) -> None:
+def test_mass_table_round_trips_bit_exact(data: dict[str, Any], nominal_rocket: Rocket, nominal_motor: Motor) -> None:
     table = data["mass"]
     assert list(table) == MASS_COLUMNS
     t = table["t_s"]
     assert t[0] == 0.0
-    assert t[-1] == motor.burn_time_s
+    assert t[-1] == nominal_motor.burn_time_s
     assert np.all(np.diff(t) > 0.0)
     for i, ti in enumerate(t):
-        assert [float(table[c][i]) for c in MASS_COLUMNS] == _mass_row(rocket, motor, float(ti))
+        assert [float(table[c][i]) for c in MASS_COLUMNS] == _mass_row(nominal_rocket, nominal_motor, float(ti))
 
 
-def test_mass_table_holds_rasp_points_and_grid(data: dict[str, Any], motor: Motor) -> None:
+def test_mass_table_holds_rasp_points_and_grid(data: dict[str, Any], nominal_motor: Motor) -> None:
     t = set(data["mass"]["t_s"].tolist())
-    assert set(motor.t_s.tolist()) <= t
-    grid = [k / 20 for k in range(int(motor.burn_time_s * 20) + 1)]
+    assert set(nominal_motor.t_s.tolist()) <= t
+    grid = [k / 20 for k in range(int(nominal_motor.burn_time_s * 20) + 1)]
     assert set(grid) <= t
-    assert len(t) == len(set(motor.t_s.tolist()) | set(grid))
+    assert len(t) == len(set(nominal_motor.t_s.tolist()) | set(grid))
 
 
 def test_tail_damps_roll_more_than_canards(data: dict[str, Any]) -> None:
@@ -103,8 +93,8 @@ def test_mass_never_increases(data: dict[str, Any]) -> None:
     assert np.all(np.diff(data["mass"]["mass_kg"]) <= 0.0)
 
 
-def test_last_thrust_is_motor_thrust_at_burnout(data: dict[str, Any], motor: Motor) -> None:
-    assert data["mass"]["thrust_n"][-1] == motor.thrust(motor.burn_time_s)
+def test_last_thrust_is_motor_thrust_at_burnout(data: dict[str, Any], nominal_motor: Motor) -> None:
+    assert data["mass"]["thrust_n"][-1] == nominal_motor.thrust(nominal_motor.burn_time_s)
 
 
 def _rewrite(src: Path, dst: Path, old: str, new: str, count: int = 1) -> Path:

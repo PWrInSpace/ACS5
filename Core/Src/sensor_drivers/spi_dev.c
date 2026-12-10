@@ -2,8 +2,8 @@
 
 #include <string.h>
 
-/* A hang guard, not a transfer budget: the longest transaction here is the
- * IMU's 15-byte address + burst, 6.4 us of SCK. */
+/* A hang guard, not a transfer budget: no transaction here exceeds 9 us of SCK (IMU:
+ * 18 bytes at 18.75 MHz, 7.7 us; mag: 10 bytes at 9.375 MHz, 8.5 us). */
 enum { SPI_DEV_TIMEOUT_MS = 10U };
 enum { SPI_DEV_READ_FLAG  = 0x80U };
 
@@ -47,6 +47,13 @@ static void bus_release(spi_dev_t *dev)
     HAL_GPIO_WritePin(dev->cs_port, dev->cs_pin, GPIO_PIN_SET);
 }
 
+static bool count(spi_dev_t *dev, HAL_StatusTypeDef st)
+{
+    if (st != HAL_OK)
+        dev->errors++;
+    return st == HAL_OK;
+}
+
 void spi_dev_init(spi_dev_t *dev, SPI_HandleTypeDef *spi,
                   GPIO_TypeDef *cs_port, uint16_t cs_pin, uint32_t max_sck_hz)
 {
@@ -65,7 +72,7 @@ bool spi_dev_write_reg(spi_dev_t *dev, uint8_t reg, uint8_t val)
     const HAL_StatusTypeDef st = HAL_SPI_Transmit(dev->spi, tx, 2U, SPI_DEV_TIMEOUT_MS);
     bus_release(dev);
 
-    return st == HAL_OK;
+    return count(dev, st);
 }
 
 bool spi_dev_read_reg(spi_dev_t *dev, uint8_t reg, uint8_t *val)
@@ -78,7 +85,7 @@ bool spi_dev_read_reg(spi_dev_t *dev, uint8_t reg, uint8_t *val)
         HAL_SPI_TransmitReceive(dev->spi, tx, rx, 2U, SPI_DEV_TIMEOUT_MS);
     bus_release(dev);
 
-    if (st != HAL_OK)
+    if (!count(dev, st))
     {
         return false;
     }
@@ -106,7 +113,7 @@ bool spi_dev_read_regs(spi_dev_t *dev, uint8_t reg, uint8_t *buf, size_t len)
         HAL_SPI_TransmitReceive(dev->spi, tx, rx, (uint16_t)total, SPI_DEV_TIMEOUT_MS);
     bus_release(dev);
 
-    if (st != HAL_OK)
+    if (!count(dev, st))
     {
         return false;
     }
@@ -125,5 +132,5 @@ bool spi_dev_cmd_read(spi_dev_t *dev, uint8_t cmd, uint8_t *rx, size_t len)
     }
     bus_release(dev);
 
-    return st == HAL_OK;
+    return count(dev, st);
 }

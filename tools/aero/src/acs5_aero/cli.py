@@ -73,10 +73,12 @@ def _check(rocket_path: Path) -> tuple[Rocket, Motor, CheckReport]:
 def _remove_stale(output: Path) -> None:
     if output.is_file():
         output.unlink()
-        print(f"removed stale {output}")
+        print(f"removed stale {output}", file=sys.stderr)
 
 
 def _build(args: argparse.Namespace) -> int:
+    if args.output is None:
+        args.output = args.rocket.with_suffix(".aero")
     if args.output.is_dir():
         raise AeroError(f"output {args.output} is a directory")
     try:
@@ -112,11 +114,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         "On 1 and 2 build removes a previous output file.",
     )
     commands = parser.add_subparsers(required=True, metavar="command")
-    build = commands.add_parser("build", help="check a rocket and write its .aero file")
+    build = commands.add_parser(
+        "build",
+        help="check a rocket and write its .aero file",
+        description="Check a rocket design and, if every check passes, write its .aero model.",
+    )
     build.add_argument("rocket", type=Path, help="rocket TOML file")
-    build.add_argument("-o", "--output", type=Path, required=True, help=".aero file to write")
+    build.add_argument("-o", "--output", type=Path, help=".aero file to write (default: the rocket file with .aero suffix)")
     build.set_defaults(run=_build)
-    report = commands.add_parser("report", help="check a rocket and print the report")
+    report = commands.add_parser(
+        "report",
+        help="check a rocket and print the report",
+        description="Check a rocket design and print the report; writes nothing.",
+    )
     report.add_argument("rocket", type=Path, help="rocket TOML file")
     report.set_defaults(run=_report)
     args = parser.parse_args(argv)

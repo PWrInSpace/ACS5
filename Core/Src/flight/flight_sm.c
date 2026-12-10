@@ -120,6 +120,8 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
                 sm->false_launch_count++;
                 break;
             }
+            /* Burnout before the confirm tick is ignored: the motor burn must outlast AIRFRAME_LAUNCH_CONFIRM_S. */
+            if (sm->tick - sm->launch_tick < c->launch_confirm_ticks) break;
             if (in->az_mps2 <= c->burnout_accel_mps2) {
                 if (++sm->burnout_count >= c->burnout_debounce) {
                     sm->state           = FLIGHT_STATE_FREE_FLIGHT;
