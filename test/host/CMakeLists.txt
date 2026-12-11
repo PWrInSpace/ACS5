@@ -49,7 +49,7 @@ acs5_host_test(test_servo_t75_math  sensor_drivers/servos/servo_t75_math.c)
 acs5_host_test(test_timestamp_math)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
-add_library(sim_lib STATIC sim/aero_file.c)
+add_library(sim_lib STATIC sim/aero_file.c sim/atmos.c sim/plant.c)
 target_include_directories(sim_lib PUBLIC sim)
 target_link_libraries(sim_lib PUBLIC host_test_flags)
 
@@ -57,6 +57,11 @@ add_executable(test_aero_file sim/test_aero_file.c)
 target_link_libraries(test_aero_file PRIVATE sim_lib)
 add_test(NAME test_aero_file COMMAND test_aero_file)
 set_tests_properties(test_aero_file PROPERTIES TIMEOUT 60)
+
+add_executable(test_plant sim/test_plant.c)
+target_link_libraries(test_plant PRIVATE sim_lib)
+add_test(NAME test_plant COMMAND test_plant)
+set_tests_properties(test_plant PROPERTIES TIMEOUT 60)
 
 add_executable(sim_roll sim_roll.c ${SRC}/control/roll_ctrl.c ${SRC}/utils/quat.c)
 target_link_libraries(sim_roll PRIVATE host_test_flags)
