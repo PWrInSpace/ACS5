@@ -49,6 +49,15 @@ acs5_host_test(test_servo_t75_math  sensor_drivers/servos/servo_t75_math.c)
 acs5_host_test(test_timestamp_math)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
+add_library(sim_lib STATIC sim/aero_file.c)
+target_include_directories(sim_lib PUBLIC sim)
+target_link_libraries(sim_lib PUBLIC host_test_flags)
+
+add_executable(test_aero_file sim/test_aero_file.c)
+target_link_libraries(test_aero_file PRIVATE sim_lib)
+add_test(NAME test_aero_file COMMAND test_aero_file)
+set_tests_properties(test_aero_file PROPERTIES TIMEOUT 60)
+
 add_executable(sim_roll sim_roll.c ${SRC}/control/roll_ctrl.c ${SRC}/utils/quat.c)
 target_link_libraries(sim_roll PRIVATE host_test_flags)
 foreach(scenario nominal spin weak strong noisy trim)
@@ -72,3 +81,12 @@ add_test(NAME aero_pytest
          COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
                  pytest ${PROJECT_SOURCE_DIR}/tools/aero/tests)
 set_tests_properties(aero_pytest PROPERTIES TIMEOUT 120)
+
+add_test(NAME aero_nominal_build
+         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
+                 acs5-aero build ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml
+                 -o ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero)
+set_tests_properties(aero_nominal_build PROPERTIES FIXTURES_SETUP aero_nominal TIMEOUT 120)
+add_test(NAME aero_file_nominal
+         COMMAND test_aero_file load ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero)
+set_tests_properties(aero_file_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 60)
