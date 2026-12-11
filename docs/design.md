@@ -25,6 +25,8 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 - `AIRFRAME_QBAR_REF_PA`: the dynamic pressure the rate-loop gains were tuned at, the Joust 1 burnout value.
 - `AIRFRAME_QBAR_FLOOR_PA`: about 17 m/s, roughly 1.7 s before apogee on the nominal rocket. Below it the canards have about a twenty-fourth of their authority at `AIRFRAME_QBAR_REF_PA` and the gain-scale clamp has run out of room to compensate. See [Qbar floor](#qbar-floor).
 - `AIRFRAME_MAX_DEFLECTION_RAD`: mechanical canard deflection limit.
+- `AIRFRAME_CANARD_ROLL_POS_DEG`: roll position φ_i of canard i (J4 CH(2+i)), degrees from +X_b toward +Y_b. The mixer (`control/mixer_x.c`) and the host simulator place the canards from it.
+- `AIRFRAME_CANARD_SERVO_SIGN`: per-channel servo direction that makes δ_i > 0 a positive roll moment, the convention of `docs/aero_format.md`. A wrong entry turns that canard against every command. Both arrays hold placeholders until measured with `docs/bench/servo_bench.md`; the airframe does not fly before that test.
 
 ## Control loop rate
 

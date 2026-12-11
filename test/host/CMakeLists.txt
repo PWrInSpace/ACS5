@@ -38,6 +38,7 @@ acs5_host_test(test_flight_pipeline filter/attitude.c filter/mahony.c utils/quat
                flight/flight_sm.c flight/estimator_policy.c control/qbar.c)
 acs5_host_test(test_geo_ned         utils/geo_ned.c)
 acs5_host_test(test_log_record      log/log_record.c)
+acs5_host_test(test_mixer_x         control/mixer_x.c)
 acs5_host_test(test_ms5611_math     sensor_drivers/baro/ms5611_math.c)
 acs5_host_test(test_mmc5983ma_math  sensor_drivers/mag/mmc5983ma_math.c)
 acs5_host_test(test_qbar            control/qbar.c)

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "aero_file.h"
+#include "config/airframe.h"
 #include "plant.h"
 #include "sim_math.h"
 #include "utils/control_rate.h"
@@ -14,7 +15,6 @@
 #define SUBSTEPS     4      /* RK4 plant steps per control tick */
 #define MAX_FLIGHT_S 300.0
 
-static const double CANARD_ROLL_POS_DEG[4] = {45.0, 135.0, 225.0, 315.0};
 static const double ZERO_DELTA[4] = {0.0};
 
 typedef struct {
@@ -145,8 +145,8 @@ int main(int argc, char **argv)
         .rail_azimuth_deg = 0.0,
         /* The rail leans toward world +x; the headwind blows from there back over the pad. */
         .wind_w = {-o.headwind_ms, 0.0, 0.0},
+        .canard_roll_pos_deg = AIRFRAME_CANARD_ROLL_POS_DEG,
     };
-    memcpy(cfg.canard_roll_pos_deg, CANARD_ROLL_POS_DEG, sizeof CANARD_ROLL_POS_DEG);
 
     FILE *csv = NULL;
     if (o.csv_path && !(csv = fopen(o.csv_path, "w"))) {

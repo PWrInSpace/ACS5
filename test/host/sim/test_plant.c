@@ -7,6 +7,7 @@
 
 #include "aero_file.h"
 #include "atmos.h"
+#include "config/airframe.h"
 #include "plant.h"
 #include "sim_math.h"
 
@@ -18,7 +19,6 @@ static const double ZERO_DELTA[4] = {0.0};
 static const double X_AXIS[3] = {1.0, 0.0, 0.0};
 static const double Z_AXIS[3] = {0.0, 0.0, 1.0};
 static const dquat_t Q_IDENTITY = {1.0, 0.0, 0.0, 0.0};
-static const double CANARD_ROLL_POS_DEG[4] = {45.0, 135.0, 225.0, 315.0};
 
 static aero_model_t model;
 static plant_config_t cfg;
@@ -53,9 +53,7 @@ static void setup(void)
     model.mass[1] = (mass_row_t){.t_s = 2.0, .thrust_n = 200.0, .mass_kg = 4.5, .x_cg_m = 1.05,
                                  .ixx_kgm2 = 0.011, .iyy_kgm2 = 1.2};
 
-    memset(&cfg, 0, sizeof cfg);
-    cfg.aero = &model;
-    memcpy(cfg.canard_roll_pos_deg, CANARD_ROLL_POS_DEG, sizeof CANARD_ROLL_POS_DEG);
+    cfg = (plant_config_t){.aero = &model, .canard_roll_pos_deg = AIRFRAME_CANARD_ROLL_POS_DEG};
     plant_init(&p, &cfg);
 }
 
@@ -379,11 +377,11 @@ static void test_canard_limits(void)
 static void test_mixer_pattern(void)
 {
     double cos_pattern[4], sin_pattern[4], m[3];
-    for (int i = 0; i < 4; i++) {
-        cos_pattern[i] = -cos(deg(CANARD_ROLL_POS_DEG[i]));
-        sin_pattern[i] = -sin(deg(CANARD_ROLL_POS_DEG[i]));
-    }
     setup();
+    for (int i = 0; i < 4; i++) {
+        cos_pattern[i] = -cos(deg(cfg.canard_roll_pos_deg[i]));
+        sin_pattern[i] = -sin(deg(cfg.canard_roll_pos_deg[i]));
+    }
     CHECK(model.canard_x_cp_m < model.mass[1].x_cg_m);
 
     moment_with(cos_pattern, 0.05, m);

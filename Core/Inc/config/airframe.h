@@ -26,3 +26,8 @@
 #define AIRFRAME_QBAR_REF_PA               3634.0f     /* Joust 1 burnout dynamic pressure, the gains' tuning point */
 #define AIRFRAME_QBAR_FLOOR_PA             150.0f      /* about 17 m/s, 1.7 s before apogee */
 #define AIRFRAME_MAX_DEFLECTION_RAD        0.2618f     /* 15 deg canard hard limit */
+
+/* Canards (control/mixer_x.c, sensor_drivers/servos/servo_t75.c); canard i on J4 CH(2+i) */
+/* Placeholders: fill in from docs/bench/servo_bench.md; no flight before the servo sign test. */
+#define AIRFRAME_CANARD_ROLL_POS_DEG       {45.0f, 135.0f, 225.0f, 315.0f} /* phi_i, deg from +X toward +Y */
+#define AIRFRAME_CANARD_SERVO_SIGN         {+1, +1, +1, +1} /* makes delta_i > 0 a positive roll moment */

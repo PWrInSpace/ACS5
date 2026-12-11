@@ -1,4 +1,5 @@
 #include "sensor_drivers/servos/servo_t75.h"
+#include "config/airframe.h"
 #include "tim.h"    /* CubeMX-generated, declares htim3 */
 
 /* Fin n -> Meteor servo header J4 CH(n+2); J4 CH1 has no MCU pin, CH6 is the canard lock. */
@@ -32,7 +33,7 @@ servo_t75_config_t servo_t75_config_rocket_default(void)
         .neutral_us     = {1500, 1500, 1500, 1500},  // per-servo neutral
         .min_us         = {1300, 1300, 1300, 1300},  // neutral - 200
         .max_us         = {1700, 1700, 1720, 1720},  // neutral + 200 (+220 on fins 2-3)
-        .direction_sign = {+1, +1, +1, +1},
+        .direction_sign = AIRFRAME_CANARD_SERVO_SIGN,
         .us_per_deg     = 11.111f,
         .max_angle_deg  = 15.0f,
         /* Datasheet no-load 375 deg/s at 6 V; achieves 4.00 us/ms at a 2 ms tick.
