@@ -5,46 +5,6 @@
 #include "utils/mathx.h"
 #include <math.h>
 
-void roll_profile_init(roll_profile_t *p, float target_rad,
-                       float max_rate_rads, float max_accel_rads2)
-{
-    *p = (roll_profile_t){0};
-    p->target    = target_rad;
-    p->max_rate  = max_rate_rads;
-    p->max_accel = max_accel_rads2;
-}
-
-void roll_profile_step(roll_profile_t *p, float dt_s)
-{
-    if (p->done || dt_s <= 0.0f) return;
-
-    float remaining = p->target - p->theta;
-    float dir       = (remaining >= 0.0f) ? 1.0f : -1.0f;
-
-    /* Chase the rate that brakes to zero exactly at the target (v = sqrt(2*a*d));
-     * the accel-limited slew toward it traces the trapezoid. */
-    float stop_rate = sqrtf(2.0f * p->max_accel * fabsf(remaining));
-    float rate_des  = dir * fminf(stop_rate, p->max_rate);
-    float step      = p->max_accel * dt_s;
-
-    p->rate   = clampf(rate_des, p->rate - step, p->rate + step);
-    p->theta += p->rate * dt_s;
-
-    /* Discrete integration can land a hair past the target; clamping keeps
-     * the setpoint monotonic and stops dir from flipping. */
-    if ((dir > 0.0f && p->theta > p->target) ||
-        (dir < 0.0f && p->theta < p->target))
-        p->theta = p->target;
-
-    /* The snap makes the terminating tick the one place the setpoint rate may move
-     * by more than max_accel*dt_s (up to 1e-3 rad/s extra). */
-    if (fabsf(p->target - p->theta) < 0.005f && fabsf(p->rate) < 1e-3f) {
-        p->theta = p->target;
-        p->rate  = 0.0f;
-        p->done  = true;
-    }
-}
-
 const char *roll_ctrl_phase_name(roll_ctrl_phase_t p)
 {
     switch (p)
@@ -211,8 +171,8 @@ float roll_ctrl_step(roll_ctrl_t *rc, const roll_ctrl_input_t *in)
                 /* Resumed, not restarted: count the rotation made during the fault, then
                  * re-aim the profile from the angle actually reached. */
                 update_theta(rc, in->q);
-                roll_profile_init(&rc->profile, c->target_angle_rad,
-                                  c->profile_max_rate_rads, c->profile_max_accel_rads2);
+                trapezoid_init(&rc->profile, c->target_angle_rad,
+                               c->profile_max_rate_rads, c->profile_max_accel_rads2);
                 rc->profile.theta = rc->theta_meas;
             } else {
                 rc->settle_timer_s = 0.0f;
@@ -249,9 +209,9 @@ float roll_ctrl_step(roll_ctrl_t *rc, const roll_ctrl_input_t *in)
                     rc->q_ref              = in->q;
                     rc->theta_meas         = 0.0f;
                     rc->theta_prev_wrapped = 0.0f;
-                    roll_profile_init(&rc->profile, c->target_angle_rad,
-                                      c->profile_max_rate_rads,
-                                      c->profile_max_accel_rads2);
+                    trapezoid_init(&rc->profile, c->target_angle_rad,
+                                   c->profile_max_rate_rads,
+                                   c->profile_max_accel_rads2);
                 }
             } else {
                 rc->settle_timer_s = 0.0f;
@@ -260,7 +220,7 @@ float roll_ctrl_step(roll_ctrl_t *rc, const roll_ctrl_input_t *in)
 
         case ROLL_CTRL_ROTATE:
             if (att_ok) update_theta(rc, in->q);
-            roll_profile_step(&rc->profile, c->dt_s);
+            trapezoid_step(&rc->profile, c->dt_s);
             rc->theta_sp = rc->profile.theta;
             /* The profile always completes; HOLD closes whatever error ROTATE leaves. */
             if (rc->profile.done)

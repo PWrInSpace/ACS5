@@ -3,22 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "control/trapezoid.h"
 #include "utils/quat.h"
-
-/* Trapezoidal roll-angle setpoint profile; a bare step would saturate the canards. */
-typedef struct
-{
-    float target;      /* rad */
-    float max_rate;    /* rad/s */
-    float max_accel;   /* rad/s^2 */
-    float theta;       /* current setpoint, rad */
-    float rate;        /* current setpoint rate, rad/s (feedforward) */
-    bool  done;
-} roll_profile_t;
-
-void roll_profile_init(roll_profile_t *p, float target_rad,
-                       float max_rate_rads, float max_accel_rads2);
-void roll_profile_step(roll_profile_t *p, float dt_s);
 
 /* Maneuver sequencer phases of the cascade controller. */
 typedef enum
@@ -95,7 +81,7 @@ typedef struct
     float  theta_sp;              /* logged setpoint */
     float  rate_sp;               /* outer-loop output handed to the inner loop,
                                      post-clamp, rad/s */
-    roll_profile_t profile;
+    trapezoid_t profile;
     float  settle_timer_s;
     uint16_t abort_count;         /* consecutive faulted ticks, saturating at
                                      abort_debounce_ticks */

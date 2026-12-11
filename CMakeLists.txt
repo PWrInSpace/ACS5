@@ -62,6 +62,8 @@ set(ACS5_SOURCES
     Core/Src/control/qbar.c
     Core/Src/utils/quat.c
     Core/Src/control/roll_ctrl.c
+    Core/Src/control/tilt_setpoint.c
+    Core/Src/control/trapezoid.c
     Core/Src/filter/attitude.c
     Core/Src/filter/mahony.c
     Core/Src/tasks/flight_task.c
