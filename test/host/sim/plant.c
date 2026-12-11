@@ -33,10 +33,13 @@ void plant_init(plant_t *p, const plant_config_t *cfg)
     const double up[3] = {0.0, 0.0, 1.0};
     const double az = cfg->rail_azimuth_deg * SIM_DEG2RAD;
     const double tilt_axis[3] = {-sin(az), cos(az), 0.0};
+    const double rest_force_w[3] = {0.0, 0.0, ATMOS_G0_MS2};
     memset(p, 0, sizeof *p);
     p->q = dquat_mul(dquat_from_axis_angle(tilt_axis, cfg->rail_tilt_deg * SIM_DEG2RAD),
                      dquat_from_axis_angle(up, cfg->pad_roll_deg * SIM_DEG2RAD));
     p->on_rail = 0.0 < cfg->aero->rail_length_m;
+    p->mass_kg = aero_mass_at(cfg->aero, 0.0).mass_kg;
+    dquat_rotate(dquat_conj(p->q), rest_force_w, p->specific_force_b);
 }
 
 /* Air velocity relative to the body point lever ahead of the CG along z_b, body axes. */
@@ -134,9 +137,10 @@ static bool derivative(const plant_config_t *cfg, const double delta[4], double 
 
     const double mis = cfg->thrust_misalign_deg * SIM_DEG2RAD;
     const double mis_az = cfg->thrust_misalign_az_deg * SIM_DEG2RAD;
-    double force[3] = {mp.thrust_n * sin(mis) * cos(mis_az), mp.thrust_n * sin(mis) * sin(mis_az),
-                       mp.thrust_n * cos(mis)};
-    double moment[3] = {0.0, 0.0, 0.0};
+    const double thrust[3] = {mp.thrust_n * sin(mis) * cos(mis_az), mp.thrust_n * sin(mis) * sin(mis_az),
+                              mp.thrust_n * cos(mis)};
+    double force[3] = {0.0, 0.0, 0.0}, moment[3] = {0.0, 0.0, 0.0};
+    apply_at(mp.x_cg_m - m->length_m, thrust, force, moment);
     if (speed > 0.0)
         aero_loads(cfg, &row, delta, t < m->mass[m->n_mass - 1].t_s, mp.x_cg_m, air.rho_kgm3, speed,
                    v_cg, w, force, moment);

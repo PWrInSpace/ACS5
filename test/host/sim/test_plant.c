@@ -59,10 +59,14 @@ static void setup(void)
     plant_init(&p, &cfg);
 }
 
-static void zero_aero_and_thrust(void)
+static void zero_aero(void)
 {
     for (size_t i = 0; i < model.n_aero; i++)
         model.aero[i] = (aero_row_t){.mach = model.aero[i].mach};
+}
+
+static void zero_thrust(void)
+{
     for (size_t i = 0; i < model.n_mass; i++)
         model.mass[i].thrust_n = 0.0;
 }
@@ -147,10 +151,31 @@ static void test_init_attitude(void)
     CHECK(p.t_s == 0.0);
 }
 
+static void test_rest_diagnostics(void)
+{
+    double up_b[3];
+    setup();
+    cfg.rail_tilt_deg = 10.0;
+    cfg.rail_azimuth_deg = 30.0;
+    cfg.pad_roll_deg = 20.0;
+    plant_init(&p, &cfg);
+    dquat_rotate(dquat_conj(p.q), Z_AXIS, up_b);
+    CHECK_NEAR(up_b[2], cos(deg(10.0)), 1e-12);
+    CHECK_NEAR(dvec3_norm(p.specific_force_b), G0, 1e-12);
+    for (int i = 0; i < 3; i++) {
+        CHECK_NEAR(p.specific_force_b[i], G0 * up_b[i], 1e-12);
+        CHECK(p.moment_b[i] == 0.0);
+    }
+    CHECK(p.mass_kg == model.mass[0].mass_kg);
+    CHECK(p.thrust_n == 0.0 && p.airspeed_ms == 0.0 && p.qbar_pa == 0.0);
+    CHECK(p.mach == 0.0 && p.alpha_rad == 0.0);
+}
+
 static void test_free_fall(void)
 {
     setup();
-    zero_aero_and_thrust();
+    zero_aero();
+    zero_thrust();
     p.on_rail = false;
     CHECK(step(ZERO_DELTA, 2000));
     CHECK_NEAR(p.t_s, 1.0, 1e-12);
@@ -199,8 +224,7 @@ static void test_rail_holds_without_thrust(void)
 {
     double sf_w[3];
     setup();
-    for (size_t i = 0; i < model.n_mass; i++)
-        model.mass[i].thrust_n = 0.0;
+    zero_thrust();
     cfg.rail_tilt_deg = 10.0;
     plant_init(&p, &cfg);
     CHECK(step(ZERO_DELTA, 200));
@@ -373,6 +397,33 @@ static void test_mixer_pattern(void)
     CHECK_LT(fabs(m[2]), 1e-9 * fabs(m[1]));
 }
 
+static void test_thrust_misalignment_moment(void)
+{
+    const double vel_w[3] = {0.0, 0.0, 50.0}, mis = deg(0.25), az = deg(60.0), t = 1.0;
+    const double toward_az[3] = {cos(az), sin(az), 0.0};
+    double want[3], nose_turn[3];
+    setup();
+    zero_aero();
+    cfg.thrust_misalign_deg = 0.25;
+    cfg.thrust_misalign_az_deg = 60.0;
+    in_flight(vel_w, Q_IDENTITY);
+    p.t_s = t;
+    CHECK(step(ZERO_DELTA, 1));
+
+    const mass_row_t mp = aero_mass_at(&model, t);
+    const double nozzle[3] = {0.0, 0.0, mp.x_cg_m - model.length_m};
+    const double thrust[3] = {mp.thrust_n * sin(mis) * cos(az), mp.thrust_n * sin(mis) * sin(az),
+                              mp.thrust_n * cos(mis)};
+    dvec3_cross(nozzle, thrust, want);
+    const double magnitude = mp.thrust_n * sin(mis) * (model.length_m - mp.x_cg_m);
+    CHECK(magnitude > 0.0);
+    CHECK_NEAR(dvec3_norm(p.moment_b), magnitude, 1e-9 * magnitude);
+    for (int i = 0; i < 3; i++)
+        CHECK_NEAR(p.moment_b[i], want[i], 1e-9 * magnitude);
+    dvec3_cross(p.moment_b, Z_AXIS, nose_turn);
+    CHECK_NEAR(dvec3_dot(nose_turn, toward_az), -magnitude, 1e-9 * magnitude);
+}
+
 /* Angular momentum in world axes and rotational kinetic energy of p with constant inertia. */
 static double spin_state(double ixx, double iyy, double h_w[3])
 {
@@ -385,7 +436,8 @@ static void test_free_spin(void)
 {
     double h0[3], h1[3], dh[3];
     setup();
-    zero_aero_and_thrust();
+    zero_aero();
+    zero_thrust();
     p.on_rail = false;
     p.t_s = 3.0;
     p.w_b[0] = 0.1;
@@ -424,6 +476,7 @@ int main(void)
 {
     test_isa();
     test_init_attitude();
+    test_rest_diagnostics();
     test_free_fall();
     test_rail_motion();
     test_rail_holds_without_thrust();
@@ -434,6 +487,7 @@ int main(void)
     test_roll();
     test_canard_limits();
     test_mixer_pattern();
+    test_thrust_misalignment_moment();
     test_free_spin();
     test_errors();
     return test_report("test_plant");
