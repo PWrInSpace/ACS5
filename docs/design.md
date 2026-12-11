@@ -4,25 +4,26 @@ Rationale behind non-obvious choices in the firmware and host tests, grouped by 
 
 ## Airframe parameters
 
-All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The current values belong to the previous airframe (Joust 1 on a K353 motor) and must be re-derived for a new one. The flight profile they were derived from:
+All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The current values are for the nominal reference rocket, `tools/aero/rockets/nominal.toml` (Cesaroni K360), and must be re-derived for a new airframe. The roll-controller gains and `AIRFRAME_QBAR_REF_PA` were tuned on Joust 1 (K353). The nominal flight profile, vertical rail and no wind (`acs5_aero.trajectory.fly`), times from ignition:
 
 | Quantity | Value |
 |---|---|
-| Burnout altitude | about 148 m AGL |
-| Burnout speed | 77.6 m/s |
-| Dynamic pressure at burnout | 3634 Pa |
-| Dynamic pressure 5 s after burnout | about 350 Pa |
-| Coast, burnout to apogee | about 7.3 s |
+| Launch confirmation | about 1.0 s, 31 m AGL, dynamic pressure about 2.5 kPa |
+| Burnout | 3.5 s, 401 m AGL |
+| Burnout speed | 209.4 m/s |
+| Dynamic pressure at burnout | 25.8 kPa |
+| Apogee | 17.8 s, 1603 m AGL |
+| Coast, burnout to apogee | 14.3 s |
 
-- `AIRFRAME_CANARD_LOCK_TRAVEL_S`: time the mechanical canard lock needs to clear after burnout before the servos may push against it.
+- `AIRFRAME_CANARD_LOCK_TRAVEL_S`: time the mechanical canard lock needs to clear after it is commanded open, before the servos may push against it.
 - `AIRFRAME_ARM_MIN_ALTITUDE_M`: see [Altitude floor](#altitude-floor).
-- `AIRFRAME_MAX_COAST_S`: forces FREE_FLIGHT to FALLING if the barometer never reports apogee. 20 s is a placeholder, not derived from a measured burnout-to-apogee time; it must exceed the real coast with margin.
-- `AIRFRAME_LAUNCH_CONFIRM_*`: after this long in ACCELERATION, a launch is undone if the barometer climbed less than the baro threshold and the IMU-integrated climb is below the IMU threshold. Burnout is not counted before this point, so every motor flown must burn longer than `AIRFRAME_LAUNCH_CONFIRM_S`.
+- `AIRFRAME_MAX_COAST_S`: forces FREE_FLIGHT to FALLING if the barometer never reports apogee. It must exceed the real coast with margin: 25 s against the nominal 14.3 s.
+- `AIRFRAME_LAUNCH_CONFIRM_*`: after this long in ACCELERATION, a launch is undone if the barometer climbed less than the baro threshold and the IMU-integrated climb is below the IMU threshold. A launch that stands at that tick is confirmed, which [arming](#arming-trigger) waits for. Burnout is not counted before this point, so every motor flown must burn longer than `AIRFRAME_LAUNCH_CONFIRM_S`.
 - `AIRFRAME_ROLL_PROFILE_MAX_RATE_RADS`, `AIRFRAME_ROLL_PROFILE_MAX_ACCEL_RADS2`: the trapezoid the 90 deg rotation follows; bounded by canard authority at the dynamic pressures of the early coast. The rate-loop clamp `rate_limit_rads` (120 deg/s) must stay above the profile rate.
 - `AIRFRAME_ROLL_KP_ANGLE`, `AIRFRAME_ROLL_KP_RATE`, `AIRFRAME_ROLL_KI_RATE`: see [Roll gain tuning](#roll-gain-tuning). The integral time `kp_rate / ki_rate` is 1 s: slow next to the rate loop, fast next to the coast. Retuning `kp_rate` must carry `ki_rate` with it.
 - `AIRFRAME_ROLL_RATE_INT_LIMIT_RAD`: must exceed the deflection that cancels the worst credible trim. On Joust 1, half a degree of aft-fin misalignment needs about 4 deg of canard to cancel.
-- `AIRFRAME_QBAR_REF_PA`: the dynamic pressure the rate-loop gains were tuned at, here the burnout value.
-- `AIRFRAME_QBAR_FLOOR_PA`: about 16 m/s, roughly 1.3 s before apogee. Below it the canards have about a twenty-fourth of their burnout authority and the gain-scale clamp has run out of room to compensate. See [Qbar floor](#qbar-floor).
+- `AIRFRAME_QBAR_REF_PA`: the dynamic pressure the rate-loop gains were tuned at, the Joust 1 burnout value.
+- `AIRFRAME_QBAR_FLOOR_PA`: about 17 m/s, roughly 1.7 s before apogee on the nominal rocket. Below it the canards have about a twenty-fourth of their authority at `AIRFRAME_QBAR_REF_PA` and the gain-scale clamp has run out of room to compensate. See [Qbar floor](#qbar-floor).
 - `AIRFRAME_MAX_DEFLECTION_RAD`: mechanical canard deflection limit.
 
 ## Control loop rate
@@ -35,15 +36,24 @@ The period, not the rate, is primary. The loop wakes on `osDelayUntil` against a
 
 ### Arming trigger
 
-Burnout is the trigger, not altitude. The roll maneuver is only executable while there is dynamic pressure, which means the first seconds of the coast, so any delay in arming comes straight out of the usable window. `FLIGHT_STATE_FREE_FLIGHT` already requires debounced launch detection and debounced burnout detection, a far stronger statement about not being on the pad than any altitude threshold. After that, the canard lock needs `lock_travel_ticks` to clear.
+The canard lock opens at launch detection, on entry to ACCELERATION, and closes in STANDBY. The servos sit at neutral until the controller arms, so an open lock on a false launch moves nothing, and the return to STANDBY closes it again.
 
-Arming is one-way per flight. Dropping back to disarmed clears the whole controller state, which would discard a latched abort and capture a fresh reference, commanding another 90 deg from wherever the airframe then points. Leaving FREE_FLIGHT (apogee) disarms permanently; altitude is not consulted for disarming, because the arming point sits near the floor, exactly where barometer noise crosses it.
+The controller arms on the first tick in ACCELERATION or FREE_FLIGHT that meets all of:
+
+- the flight state machine has confirmed the launch (`flight_sm_t.launch_confirmed`, set `AIRFRAME_LAUNCH_CONFIRM_S` after launch detection when the launch is not undone);
+- the lock has been open for `lock_travel_ticks`;
+- the barometric datum is set;
+- barometric AGL is at or above the [altitude floor](#altitude-floor).
+
+The pitch-over is flown during the motor burn, so every tick of delay comes out of the powered phase. Launch confirmation is the trigger: it already requires a debounced launch detection that the barometer and IMU climb check did not undo, a far stronger statement about not being on the pad than any altitude threshold. On the nominal rocket it comes about 1.0 s after ignition at 31 m; the lock has been open for that whole second, and the floor was crossed at about 0.7 s, so neither delays arming.
+
+Arming is one-way per flight. Dropping back to disarmed would clear the whole controller state and restart the maneuver from wherever the airframe then points. Leaving ACCELERATION and FREE_FLIGHT, which after a confirmed launch means entering FALLING, disarms permanently. Altitude is not consulted for disarming: a barometric error through the floor would end control for the rest of the flight.
 
 ### Altitude floor
 
-Altitude survives only as a ground interlock: without it, a state machine fooled on the ground could unlock and drive four servos against a locked mechanism, where each stalls at about 2.8 A. It is not a trigger and must not be tuned like one.
+Altitude is only a ground interlock. Launch confirmation passes on IMU evidence alone, so a sustained accelerometer error on the pad can confirm a launch that never happened; the barometric floor does not depend on the IMU and keeps the controller disarmed on the ground. It is not a trigger and must not be tuned like one.
 
-The input is raw barometric AGL on a vehicle near burnout speed, where port and boundary-layer effects read low and the sensor lags. A delayed arm costs dynamic-pressure budget, so the floor sits well under the burnout altitude minus the worst credible baro error, while staying far above anything the pad can produce.
+The input is raw barometric AGL on a vehicle at tens of metres per second, where port and boundary-layer effects bias the reading and the sensor lags. The floor sits under the launch-confirmation altitude minus the worst credible baro error, so it does not delay arming in a real flight, while staying far above anything the pad can produce.
 
 ## Flight state machine
 

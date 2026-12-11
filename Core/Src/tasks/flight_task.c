@@ -539,9 +539,10 @@ static void step_state_machine(const baro_tick_t *baro)
 static float step_control(bool baro_valid)
 {
     ctrl_arm_input_t arm_in = {
-        .flight_state   = g_sm.state,
-        .alt_m          = g_fd.baro_alt_m,
-        .baro_datum_set = g_baro_datum.set,
+        .flight_state     = g_sm.state,
+        .launch_confirmed = g_sm.launch_confirmed,
+        .alt_m            = g_fd.baro_alt_m,
+        .baro_datum_set   = g_baro_datum.set,
     };
     ctrl_arm_state_t prev_arm = g_arm.state;
     bool maneuver_enabled = ctrl_arm_step(&g_arm, &arm_in);

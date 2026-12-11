@@ -16,32 +16,36 @@ void ctrl_arm_init(ctrl_arm_t *a, const ctrl_arm_config_t *cfg)
     *a = (ctrl_arm_t){ .cfg = *cfg };
 }
 
+/* ACCELERATION or FREE_FLIGHT: the only states the controller may be armed in. */
+static bool powered_or_coasting(flight_state_t s)
+{
+    return s == FLIGHT_STATE_ACCELERATION || s == FLIGHT_STATE_FREE_FLIGHT;
+}
+
 bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
 {
     const ctrl_arm_config_t *c = &a->cfg;
 
-    /* Saturating, so a long coast cannot wrap the counter back under the threshold. */
-    if (in->flight_state == FLIGHT_STATE_FREE_FLIGHT) {
-        if (a->free_flight_ticks < c->lock_travel_ticks)
-            a->free_flight_ticks++;
-    } else {
-        a->free_flight_ticks = 0;
-    }
+    /* Saturating, so a wrap cannot command the lock closed in flight. */
+    if (in->flight_state == FLIGHT_STATE_STANDBY)
+        a->lock_open_ticks = 0;
+    else if (a->lock_open_ticks < UINT32_MAX)
+        a->lock_open_ticks++;
 
     switch (a->state)
     {
         case CTRL_ARM_PREARM:
-            if (in->flight_state == FLIGHT_STATE_FREE_FLIGHT &&
-                a->free_flight_ticks >= c->lock_travel_ticks &&
+            if (powered_or_coasting(in->flight_state) &&
+                in->launch_confirmed &&
+                a->lock_open_ticks > c->lock_travel_ticks && /* count includes the opening tick */
                 in->baro_datum_set &&
                 in->alt_m >= c->min_altitude_m)
                 a->state = CTRL_ARM_ARMED;
             break;
 
         case CTRL_ARM_ARMED:
-            /* Leaving free flight is apogee. Altitude is not consulted: baro noise
-             * crosses the floor near the arming point, and a disarm is permanent. */
-            if (in->flight_state != FLIGHT_STATE_FREE_FLIGHT)
+            /* Altitude is not consulted: a baro error through the floor would disarm for good. */
+            if (!powered_or_coasting(in->flight_state))
                 a->state = CTRL_ARM_SPENT;
             break;
 
@@ -50,6 +54,11 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
     }
 
     return a->state == CTRL_ARM_ARMED;
+}
+
+bool ctrl_arm_lock_open(const ctrl_arm_t *a)
+{
+    return a->lock_open_ticks > 0u;
 }
 
 const char *ctrl_arm_state_name(ctrl_arm_state_t s)

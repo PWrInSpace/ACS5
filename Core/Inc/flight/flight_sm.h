@@ -69,6 +69,7 @@ typedef struct
     bool     boost_baro_seen;
     float    boost_imu_v, boost_imu_h;  /* IMU-integrated climb since launch */
     uint32_t false_launch_count;
+    bool     launch_confirmed;  /* climb confirmed at the confirm tick; cleared in STANDBY */
 } flight_sm_t;
 
 void        flight_sm_init(flight_sm_t *sm, const flight_sm_config_t *cfg);
