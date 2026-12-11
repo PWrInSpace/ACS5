@@ -1,0 +1,77 @@
+"""Cross-check sim6dof open-loop flights against the 3DOF trajectory of acs5_aero."""
+import subprocess
+import sys
+from pathlib import Path
+
+from acs5_aero.motor import load_rasp
+from acs5_aero.rocket import load_rocket
+from acs5_aero.trajectory import fly
+
+# (rail tilt deg, headwind m/s)
+VERTICAL = (0.0, 0.0)
+TILTED = (10.0, 0.0)
+TILTED_WIND = (10.0, 10.0)
+ANGLE = "burnout_air_angle_deg"
+# key -> (tolerance, relative)
+TOLERANCES = {
+    "rail_exit_t_s": (0.01, False),
+    "burnout_speed_ms": (0.01, True),
+    "apogee_m": (0.02, True),
+    "apogee_t_s": (0.02, True),
+}
+TILTED_TOLERANCES = TOLERANCES | {ANGLE: (2.0, False)}
+
+
+def run_6dof(sim: str, aero: str, tilt_deg: float, headwind_ms: float) -> dict[str, float]:
+    """Open-loop sim6dof result lines as key -> value; exits on a sim6dof failure."""
+    cmd = [sim, "--aero", aero, "--open-loop", "--rail-tilt-deg", repr(tilt_deg), "--headwind-ms", repr(headwind_ms)]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        sys.exit(f"{' '.join(cmd)}: exit {proc.returncode}\n{proc.stderr}")
+    return {key: float(value) for key, value in (line.split(" ") for line in proc.stdout.splitlines())}
+
+
+def run_3dof(toml: str, tilt_deg: float, wind_ms: float) -> dict[str, float]:
+    """The same quantities from fly(); exits on a 3DOF failure."""
+    rocket = load_rocket(Path(toml))
+    tr = fly(rocket, load_rasp(rocket.motor_file), tilt_deg, wind_ms)
+    if tr.failure is not None:
+        sys.exit(f"3DOF tilt {tilt_deg} deg, wind {wind_ms} m/s: {tr.failure}")
+    b, a = tr.burnout_index, tr.apogee_index
+    return {
+        "rail_exit_t_s": float(tr.t_s[tr.rail_exit_index]),
+        "burnout_speed_ms": float(tr.speed_ms[b]),
+        "burnout_air_angle_deg": float(tr.air_angle_from_vertical_deg[b]),
+        "apogee_m": float(tr.altitude_m[a]) - rocket.launch.site_altitude_m,
+        "apogee_t_s": float(tr.t_s[a]),
+    }
+
+
+def main() -> int:
+    sim, aero, toml = sys.argv[1:4]
+    cases = (VERTICAL, TILTED, TILTED_WIND)
+    six = {case: run_6dof(sim, aero, *case) for case in cases}
+    three = {case: run_3dof(toml, *case) for case in cases}
+    failed = False
+    for case, checks in ((VERTICAL, TOLERANCES), (TILTED, TILTED_TOLERANCES)):
+        tilt, wind = case
+        for key, (tol, relative) in checks.items():
+            diff = six[case][key] - three[case][key]
+            bound = tol * abs(three[case][key]) if relative else tol
+            ok = abs(diff) <= bound
+            failed |= not ok
+            print(f"tilt {tilt:g} deg, headwind {wind:g} m/s: {key} 6dof {six[case][key]:.4f} "
+                  f"3dof {three[case][key]:.4f} diff {diff:+.4f} (limit {bound:.4f}) {'ok' if ok else 'MISMATCH'}")
+
+    # Zero-AoA point mass: the 3DOF turns its thrust into the wind instantly, so it only bounds the 6DOF's turn.
+    calm, windy, bound = six[TILTED][ANGLE], six[TILTED_WIND][ANGLE], three[TILTED_WIND][ANGLE]
+    ok = calm < windy <= bound
+    failed |= not ok
+    tilt, wind = TILTED_WIND
+    print(f"tilt {tilt:g} deg, headwind {wind:g} m/s: {ANGLE} 6dof {windy:.4f} in (6dof calm {calm:.4f}, "
+          f"3dof {bound:.4f}] {'ok' if ok else 'MISMATCH'}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

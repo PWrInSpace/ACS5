@@ -63,6 +63,9 @@ target_link_libraries(test_plant PRIVATE sim_lib)
 add_test(NAME test_plant COMMAND test_plant)
 set_tests_properties(test_plant PROPERTIES TIMEOUT 60)
 
+add_executable(sim6dof sim/sim6dof.c)
+target_link_libraries(sim6dof PRIVATE sim_lib)
+
 add_executable(sim_roll sim_roll.c ${SRC}/control/roll_ctrl.c ${SRC}/utils/quat.c)
 target_link_libraries(sim_roll PRIVATE host_test_flags)
 foreach(scenario nominal spin weak strong noisy trim)
@@ -95,3 +98,8 @@ set_tests_properties(aero_nominal_build PROPERTIES FIXTURES_SETUP aero_nominal T
 add_test(NAME aero_file_nominal
          COMMAND test_aero_file load ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero)
 set_tests_properties(aero_file_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 60)
+add_test(NAME sim_open_loop_vs_3dof
+         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
+                 python ${CMAKE_CURRENT_SOURCE_DIR}/check_sim_open_loop.py $<TARGET_FILE:sim6dof>
+                 ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml)
+set_tests_properties(sim_open_loop_vs_3dof PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
