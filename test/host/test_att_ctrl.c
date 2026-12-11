@@ -1,0 +1,616 @@
+// Attitude controller: sequencer, outer-loop signs, rate loops, gain scheduling, fault handling, output bounds.
+// Inputs are fed open loop; unless a test says otherwise: dir_w = {1, 0}, qbar = qbar_ref, healthy data.
+#include "test_assert.h"
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "control/att_ctrl.h"
+#include "control/mixer_x.h"
+#include "utils/control_rate.h"
+#include "utils/mathx.h"
+#include "utils/quat.h"
+
+#define DT CONTROL_DT_S
+
+static att_ctrl_config_t cfg;
+static att_ctrl_t c;
+static float fins[4];
+
+static quat_t axis_angle(float x, float y, float z, float angle)
+{
+    float s = sinf(angle * 0.5f);
+    return (quat_t){cosf(angle * 0.5f), x * s, y * s, z * s};
+}
+
+static void setup(void)
+{
+    cfg = att_ctrl_config_default();
+    att_ctrl_init(&c, &cfg);
+}
+
+static att_ctrl_input_t nominal_input(void)
+{
+    return (att_ctrl_input_t){
+        .q = quat_identity(), .q_valid = true, .qbar_pa = cfg.qbar_ref_pa,
+        .armed = true, .dir_w = {1.0f, 0.0f},
+    };
+}
+
+static void step(const att_ctrl_input_t *in) { att_ctrl_step(&c, in, fins); }
+
+static void run(const att_ctrl_input_t *in, int ticks)
+{
+    for (int i = 0; i < ticks; i++) step(in);
+}
+
+static float max_abs_fin(void)
+{
+    float m = 0.0f;
+    for (int i = 0; i < 4; i++) m = fmaxf(m, fabsf(fins[i]));
+    return m;
+}
+
+static bool all_finite(const float *v, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (!isfinite(v[i])) return false;
+    return true;
+}
+
+static void test_phase_names(void)
+{
+    CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_IDLE), "IDLE") == 0);
+    CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_VERTICAL), "VERTICAL") == 0);
+    CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_TILT), "TILT") == 0);
+    CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_HOLD), "HOLD") == 0);
+    CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_RETURN), "RETURN") == 0);
+    CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_ABORT), "ABORT") == 0);
+    CHECK(strcmp(att_ctrl_phase_name((att_ctrl_phase_t)99), "UNKNOWN") == 0);
+}
+
+static void test_disarmed_outputs_zero(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    in.armed = false;
+    in.rate_b[0] = 0.5f;
+    for (int i = 0; i < 10; i++) {
+        fins[0] = fins[1] = fins[2] = fins[3] = 1.0f;
+        step(&in);
+        for (int k = 0; k < 4; k++) CHECK(fins[k] == 0.0f);
+        CHECK(c.phase == ATT_CTRL_IDLE);
+    }
+
+    in.armed = true;
+    in.rate_b[2] = -0.3f;
+    run(&in, (int)SEC_TO_TICKS(0.5f));
+    CHECK(c.phase == ATT_CTRL_TILT);
+    CHECK(max_abs_fin() > 0.0f);
+
+    in.armed = false;
+    step(&in);
+    for (int k = 0; k < 4; k++) CHECK(fins[k] == 0.0f);
+    CHECK(c.phase == ATT_CTRL_IDLE);
+    CHECK(c.armed_time_s == 0.0f);
+    for (int a = 0; a < 3; a++) CHECK(c.integ[a] == 0.0f && c.filt[a] == 0.0f);
+    CHECK(c.cfg.kp_att == cfg.kp_att && c.cfg.dt_s == cfg.dt_s);
+
+    /* re-armed tilted 5 deg toward world +y: a fresh setpoint from the measured axis */
+    in.armed = true;
+    in.q = axis_angle(-1.0f, 0.0f, 0.0f, 5.0f * DEG2RAD);
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_VERTICAL);
+    CHECK(c.armed_time_s == 0.0f);
+    CHECK_NEAR(c.sp.from[0], 0.0f, 1e-6f);
+    CHECK_NEAR(c.sp.from[1], 5.0f * DEG2RAD, 1e-6f);
+}
+
+static void test_phase_sequence(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    const int tilt_tick = 125;
+
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_VERTICAL);
+    for (int t = 1; t < tilt_tick; t++) {
+        step(&in);
+        CHECK(c.phase == ATT_CTRL_VERTICAL);
+    }
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_TILT);
+
+    int t = tilt_tick;
+    while (c.phase == ATT_CTRL_TILT && t < tilt_tick + 1000) {
+        step(&in);
+        t++;
+    }
+    CHECK(c.phase == ATT_CTRL_HOLD);
+    CHECK(t <= tilt_tick + 250 + 2);
+    CHECK_NEAR(c.sp.s[0], 10.0f * DEG2RAD, 1e-5f);
+    CHECK_NEAR(c.sp.s[1], 0.0f, 1e-5f);
+
+    run(&in, 100);
+    CHECK(c.phase == ATT_CTRL_HOLD);
+
+    in.burnout = true;
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_RETURN);
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    CHECK(c.phase == ATT_CTRL_RETURN);
+    CHECK_NEAR(c.sp.s[0], 0.0f, 1e-5f);
+    CHECK_NEAR(c.sp.s[1], 0.0f, 1e-5f);
+
+    in.burnout = false;
+    run(&in, 10);
+    CHECK(c.phase == ATT_CTRL_RETURN);
+}
+
+/* 0.75 s: the summed float dt reads 0.749997 s on tick 375. */
+static void test_tilt_starts_on_the_tick(void)
+{
+    setup();
+    cfg.vertical_time_s = 0.75f;
+    att_ctrl_init(&c, &cfg);
+    att_ctrl_input_t in = nominal_input();
+    run(&in, 375);
+    CHECK(c.phase == ATT_CTRL_VERTICAL);
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_TILT);
+}
+
+static void test_bumpless(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    in.q = axis_angle(-1.0f, 0.0f, 0.0f, 8.0f * DEG2RAD);   /* nose 8 deg toward world +y */
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_VERTICAL);
+    const float mag = hypotf(c.sp.s[0], c.sp.s[1]);
+    CHECK_NEAR(mag, 8.0f * DEG2RAD, 1e-4f);
+    CHECK_NEAR(c.sp.s[0] / mag, 0.0f, 1e-4f);
+    CHECK_NEAR(c.sp.s[1] / mag, 1.0f, 1e-4f);
+    CHECK_LT(hypotf(c.rate_sp[0], c.rate_sp[1]), 1e-3f);
+}
+
+static void test_burnout_mid_tilt(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    run(&in, 126 + 125);   /* TILT entered on tick 125, then half the 250-tick profile */
+    CHECK(c.phase == ATT_CTRL_TILT);
+    const float s0[2] = {c.sp.s[0], c.sp.s[1]};
+    CHECK(hypotf(s0[0], s0[1]) > 3.0f * DEG2RAD);
+
+    in.burnout = true;
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_RETURN);
+    CHECK(hypotf(c.sp.s[0] - s0[0], c.sp.s[1] - s0[1]) <= cfg.tilt_max_rate_rads * DT + 1e-7f);
+
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    CHECK_NEAR(c.sp.s[0], 0.0f, 1e-5f);
+    CHECK_NEAR(c.sp.s[1], 0.0f, 1e-5f);
+}
+
+/* Arms vertical, then feeds q with the setpoint still vertical. */
+static void outer_loop_at(quat_t q)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    step(&in);
+    in.q = q;
+    step(&in);
+    CHECK(c.sp.s[0] == 0.0f && c.sp.s[1] == 0.0f);
+}
+
+static void test_outer_loop_sign(void)
+{
+    const float err = 5.0f * DEG2RAD;
+
+    outer_loop_at(axis_angle(1.0f, 0.0f, 0.0f, err));   /* nose toward world -y */
+    CHECK(c.rate_sp[0] < 0.0f);
+    CHECK_NEAR(c.rate_sp[0], -cfg.kp_att * err, 1e-4f);
+    CHECK_LT(fabsf(c.rate_sp[1]), 1e-6f);
+    CHECK(c.rate_sp[2] == 0.0f);
+
+    outer_loop_at(axis_angle(0.0f, 1.0f, 0.0f, err));   /* nose toward world +x */
+    CHECK(c.rate_sp[1] < 0.0f);
+    CHECK_NEAR(c.rate_sp[1], -cfg.kp_att * err, 1e-4f);
+    CHECK_LT(fabsf(c.rate_sp[0]), 1e-6f);
+    CHECK(c.rate_sp[2] == 0.0f);
+
+    /* rolled 90 deg first: body +Y lies along world -x, so the world -x correction is about body +Y */
+    outer_loop_at(quat_mul(axis_angle(1.0f, 0.0f, 0.0f, err), axis_angle(0.0f, 0.0f, 1.0f, PI_F / 2.0f)));
+    CHECK_NEAR(c.rate_sp[1], cfg.kp_att * err, 1e-4f);
+    CHECK_LT(fabsf(c.rate_sp[0]), 1e-5f);
+    CHECK(c.rate_sp[2] == 0.0f);
+
+    /* rate setpoint norm clamped */
+    outer_loop_at(axis_angle(0.0f, 1.0f, 0.0f, 60.0f * DEG2RAD));
+    CHECK_NEAR(hypotf(c.rate_sp[0], c.rate_sp[1]), cfg.rate_limit_rads, 1e-5f);
+}
+
+static void test_roll_damping(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    in.rate_b[2] = 1.0f;
+    run(&in, 50);
+    for (int i = 0; i < 4; i++) {
+        CHECK(fins[i] < 0.0f);
+        CHECK_NEAR(fins[i], fins[0], 1e-7f);
+    }
+}
+
+/* A positive body rate on any axis commands a negative moment about it, through the mixer. */
+static void test_rate_damping_every_axis(void)
+{
+    for (int axis = 0; axis < 3; axis++) {
+        setup();
+        att_ctrl_input_t in = nominal_input();
+        in.rate_b[axis] = 0.2f;
+        run(&in, 20);
+        float u[3], want[4];
+        for (int a = 0; a < 3; a++) {
+            if (a == axis) {
+                CHECK(c.filt[a] < 0.0f && c.integ[a] < 0.0f);
+            } else {
+                CHECK(c.filt[a] == 0.0f && c.integ[a] == 0.0f);
+            }
+            u[a] = c.filt[a] + c.integ[a];
+        }
+        mixer_x(u, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
+        for (int i = 0; i < 4; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+    }
+}
+
+static void test_integrator_freezes_on_saturation(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    in.rate_b[2] = -50.0f;   /* roll error far beyond the canard limit */
+    step(&in);
+    CHECK(c.mix_scale < 1.0f);
+    const float frozen = c.integ[2];
+    CHECK(frozen > 0.0f && frozen < cfg.rate_int_limit_rad);
+    for (int t = 0; t < 100; t++) {
+        step(&in);
+        CHECK(c.integ[2] == frozen);
+    }
+
+    /* an error that unwinds the command still integrates while saturated */
+    in.rate_b[2] = 50.0f;
+    step(&in);
+    CHECK(c.mix_scale < 1.0f);
+    CHECK(c.integ[2] < frozen);
+}
+
+/* First tick with a pitch-rate error at qbar_pa: P path and output. */
+static float first_step(float qbar_pa, float out[4])
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    in.qbar_pa = qbar_pa;
+    in.rate_b[0] = 0.1f;
+    step(&in);
+    memcpy(out, fins, sizeof fins);
+    return c.filt[0];
+}
+
+static void test_gain_schedule(void)
+{
+    float out_ref[4], out_half[4];
+    const float p_ref  = first_step(cfg.qbar_ref_pa, out_ref);
+    const float p_half = first_step(cfg.qbar_ref_pa / 2.0f, out_half);
+    CHECK(p_ref != 0.0f);
+    CHECK_NEAR(p_half, 2.0f * p_ref, 1e-6f * fabsf(p_ref));
+    for (int i = 0; i < 4; i++) CHECK_NEAR(out_half[i], 2.0f * out_ref[i], 1e-6f);
+
+    const float unknown[] = {0.0f, -10.0f, NAN, INFINITY};
+    for (unsigned k = 0; k < sizeof unknown / sizeof unknown[0]; k++) {
+        float out[4];
+        first_step(unknown[k], out);
+        CHECK(c.gain_scale == 1.0f);
+        CHECK(!c.below_qbar_floor);
+        CHECK(all_finite(out, 4));
+    }
+
+    float out[4];
+    first_step(1.0f, out);
+    CHECK(c.gain_scale == cfg.gain_scale_max);
+    first_step(1e7f, out);
+    CHECK(c.gain_scale == cfg.gain_scale_min);
+}
+
+static void test_below_floor_holds_integrator(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    in.rate_b[0] = 0.2f;
+    in.rate_b[1] = -0.1f;
+    in.rate_b[2] = 0.3f;
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    float held[3];
+    for (int a = 0; a < 3; a++) {
+        CHECK(fabsf(c.integ[a]) > 1e-3f);
+        held[a] = c.integ[a];
+    }
+
+    float want[4];
+    mixer_x(held, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
+
+    in.qbar_pa = 0.5f * cfg.qbar_floor_pa;
+    run(&in, 30);
+    CHECK(c.below_qbar_floor);
+    for (int i = 0; i < 4; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+
+    in.rate_b[0] = -1.0f;
+    in.rate_b[1] = 0.7f;
+    in.rate_b[2] = -0.4f;
+    for (int t = 0; t < 20; t++) {
+        step(&in);
+        for (int i = 0; i < 4; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+    }
+    for (int a = 0; a < 3; a++) CHECK(c.integ[a] == held[a]);
+}
+
+static void test_data_fault_abort_and_resume(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    CHECK(c.phase == ATT_CTRL_HOLD);
+    const float slew_step = cfg.deflection_slew_rads * DT;
+    CHECK(max_abs_fin() > 2.0f * slew_step);
+
+    in.q_valid = false;
+    for (int t = 1; t < cfg.abort_debounce_ticks; t++) {
+        step(&in);
+        CHECK(c.phase == ATT_CTRL_HOLD);
+    }
+    float prev[4], integ_at_abort[3];
+    memcpy(prev, fins, sizeof fins);
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_ABORT);
+    CHECK(c.resume_phase == ATT_CTRL_HOLD);
+    memcpy(integ_at_abort, c.integ, sizeof integ_at_abort);
+
+    for (int t = 0; t < 50; t++) {
+        for (int i = 0; i < 4; i++) {
+            CHECK_NEAR(fabsf(fins[i]), fmaxf(fabsf(prev[i]) - slew_step, 0.0f), 1e-6f);
+            CHECK(fins[i] * prev[i] >= 0.0f);
+        }
+        memcpy(prev, fins, sizeof fins);
+        step(&in);
+        CHECK(c.phase == ATT_CTRL_ABORT);
+        for (int a = 0; a < 3; a++) CHECK(c.integ[a] == integ_at_abort[a]);
+    }
+    for (int i = 0; i < 4; i++) CHECK(fins[i] == 0.0f);
+
+    /* healthy again, airframe drifted 5 deg toward world +y */
+    in.q_valid = true;
+    in.q = axis_angle(-1.0f, 0.0f, 0.0f, 5.0f * DEG2RAD);
+    for (int t = 1; t < cfg.recover_debounce_ticks; t++) {
+        step(&in);
+        CHECK(c.phase == ATT_CTRL_ABORT);
+    }
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_HOLD);
+    CHECK_NEAR(c.sp.from[0], 0.0f, 1e-6f);
+    CHECK_NEAR(c.sp.from[1], 5.0f * DEG2RAD, 1e-6f);
+    CHECK(hypotf(c.sp.s[0] - c.sp.from[0], c.sp.s[1] - c.sp.from[1]) <= cfg.tilt_max_rate_rads * DT);
+
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    CHECK(c.phase == ATT_CTRL_HOLD);
+    CHECK_NEAR(c.sp.s[0], 10.0f * DEG2RAD, 1e-5f);
+    CHECK_NEAR(c.sp.s[1], 0.0f, 1e-5f);
+}
+
+/* Ticks of the fault produced by spoil() until ABORT, from HOLD; -1 if none within 100. */
+static int ticks_to_abort(void (*spoil)(att_ctrl_input_t *))
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    spoil(&in);
+    for (int t = 1; t <= 100; t++) {
+        step(&in);
+        CHECK(all_finite(fins, 4));
+        if (c.phase == ATT_CTRL_ABORT) return t;
+    }
+    return -1;
+}
+
+static void spoil_stale(att_ctrl_input_t *in) { in->rate_stale = true; }
+static void spoil_rate_nan(att_ctrl_input_t *in) { in->rate_b[1] = NAN; }
+static void spoil_rate_inf(att_ctrl_input_t *in) { in->rate_b[2] = -INFINITY; }
+static void spoil_q_nan(att_ctrl_input_t *in) { in->q.y = NAN; }
+
+static void test_gyro_and_quaternion_faults(void)
+{
+    CHECK(ticks_to_abort(spoil_stale) == cfg.abort_debounce_ticks);
+    CHECK(ticks_to_abort(spoil_rate_nan) == cfg.abort_debounce_ticks);
+    CHECK(ticks_to_abort(spoil_rate_inf) == cfg.abort_debounce_ticks);
+    CHECK(ticks_to_abort(spoil_q_nan) == cfg.abort_debounce_ticks);
+
+    /* a single stale gyro sample holds the canards and the integrators */
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    float before[4], integ[3];
+    memcpy(before, fins, sizeof fins);
+    memcpy(integ, c.integ, sizeof integ);
+    in.rate_stale = true;
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_HOLD);
+    for (int i = 0; i < 4; i++) CHECK(fins[i] == before[i]);
+    for (int a = 0; a < 3; a++) CHECK(c.integ[a] == integ[a]);
+
+    /* a second fault run inside ABORT keeps the phase to resume */
+    in.rate_stale = false;
+    in.q_valid = false;
+    run(&in, cfg.abort_debounce_ticks);
+    CHECK(c.phase == ATT_CTRL_ABORT && c.resume_phase == ATT_CTRL_HOLD);
+    in.q_valid = true;
+    run(&in, 10);
+    in.q_valid = false;
+    run(&in, 2 * cfg.abort_debounce_ticks);
+    CHECK(c.resume_phase == ATT_CTRL_HOLD);
+    in.q_valid = true;
+    run(&in, cfg.recover_debounce_ticks);
+    CHECK(c.phase == ATT_CTRL_HOLD);
+
+    /* burnout during ABORT resumes into RETURN */
+    in.rate_stale = false;
+    in.q_valid = false;
+    run(&in, cfg.abort_debounce_ticks);
+    CHECK(c.phase == ATT_CTRL_ABORT);
+    in.burnout = true;
+    step(&in);
+    in.burnout = false;
+    in.q_valid = true;
+    run(&in, cfg.recover_debounce_ticks);
+    CHECK(c.phase == ATT_CTRL_RETURN);
+}
+
+static void check_state_finite(void)
+{
+    CHECK(all_finite(fins, 4));
+    CHECK(all_finite(c.rate_sp, 3) && all_finite(c.filt, 3) && all_finite(c.integ, 3));
+    CHECK(all_finite(c.sp.s, 2) && all_finite(c.sp.from, 2) && all_finite(c.tilt_meas, 2));
+    CHECK(isfinite(c.gain_scale) && isfinite(c.mix_scale));
+}
+
+static void test_nan_never_propagates(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    bool aborted = false, resumed = false;
+    const int seg = (int)SEC_TO_TICKS(0.5f);
+    for (int t = 0; t < 8 * seg; t++) {
+        in = nominal_input();
+        in.q = axis_angle(0.6f, 0.8f, 0.0f, 3.0f * DEG2RAD);
+        in.rate_b[0] = 0.1f;
+        in.rate_b[2] = -0.2f;
+        switch (t / seg) {
+            case 0:   /* single-tick blips, below the debounce */
+            case 4:
+                if (t % 13 == 0) in.rate_b[t % 3] = NAN;
+                if (t % 17 == 0) in.q.x = NAN;
+                if (t % 19 == 0) in.qbar_pa = NAN;
+                if (t % 23 == 0) in.dir_w[0] = NAN;
+                break;
+            case 1: in.rate_b[1] = NAN; break;
+            case 3: in.q.w = NAN; in.qbar_pa = INFINITY; break;
+            case 5: in.q.z = INFINITY; in.rate_b[0] = NAN; in.dir_w[1] = INFINITY; break;
+            case 6: in.burnout = true; in.rate_b[2] = NAN; break;
+            default: break;
+        }
+        step(&in);
+        check_state_finite();
+        if (c.phase == ATT_CTRL_ABORT) aborted = true;
+        else if (aborted) resumed = true;
+    }
+    CHECK(aborted && resumed);
+    CHECK(c.phase == ATT_CTRL_RETURN);
+}
+
+static void test_no_rate_abort(void)
+{
+    const float rates[][3] = {{0.0f, 0.0f, 20.0f}, {20.0f, -20.0f, 0.0f}};
+    for (unsigned k = 0; k < sizeof rates / sizeof rates[0]; k++) {
+        setup();
+        att_ctrl_input_t in = nominal_input();
+        memcpy(in.rate_b, rates[k], sizeof in.rate_b);
+        for (int t = 0; t < (int)SEC_TO_TICKS(1.0f); t++) {
+            step(&in);
+            CHECK(c.phase != ATT_CTRL_ABORT);
+        }
+    }
+}
+
+static void test_bad_dir_w_stays_vertical(void)
+{
+    const float bad[][2] = {{NAN, 0.0f}, {0.0f, INFINITY}, {0.0f, 0.0f}};
+    for (unsigned k = 0; k < sizeof bad / sizeof bad[0]; k++) {
+        setup();
+        att_ctrl_input_t in = nominal_input();
+        in.dir_w[0] = bad[k][0];
+        in.dir_w[1] = bad[k][1];
+        for (int t = 0; t < (int)SEC_TO_TICKS(1.0f); t++) {
+            step(&in);
+            CHECK(c.phase != ATT_CTRL_ABORT);
+            CHECK(c.sp.s[0] == 0.0f && c.sp.s[1] == 0.0f);
+            check_state_finite();
+        }
+        CHECK(c.phase == ATT_CTRL_HOLD);
+    }
+
+    /* a non-unit direction still tilts by tilt_angle_rad */
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    in.dir_w[0] = 0.0f;
+    in.dir_w[1] = 3.0f;
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    CHECK(c.phase == ATT_CTRL_HOLD);
+    CHECK_NEAR(c.sp.s[0], 0.0f, 1e-5f);
+    CHECK_NEAR(c.sp.s[1], cfg.tilt_angle_rad, 1e-5f);
+}
+
+static uint32_t rng_state = 12345u;
+
+static float urand(float lo, float hi)
+{
+    rng_state = rng_state * 1664525u + 1013904223u;
+    return lo + (hi - lo) * (float)(rng_state >> 8) * (1.0f / 16777216.0f);
+}
+
+static void test_output_bounds(void)
+{
+    setup();
+    float prev[4] = {0};
+    const float slew_step = cfg.deflection_slew_rads * DT;
+    for (int t = 0; t < 10000; t++) {
+        att_ctrl_input_t in = nominal_input();
+        in.q = quat_normalize((quat_t){urand(-1, 1), urand(-1, 1), urand(-1, 1), urand(-1, 1)});
+        for (int a = 0; a < 3; a++) in.rate_b[a] = urand(-10.0f, 10.0f);
+        in.qbar_pa = urand(-1000.0f, 60000.0f);
+        if (t % 7 == 0) in.qbar_pa = urand(0.0f, 2.0f * cfg.qbar_floor_pa);
+        const float az = urand(-PI_F, PI_F);
+        in.dir_w[0] = cosf(az);
+        in.dir_w[1] = sinf(az);
+        in.burnout = t > 6000;
+        step(&in);
+        for (int i = 0; i < 4; i++) {
+            CHECK(fabsf(fins[i]) <= cfg.max_deflection_rad + 1e-6f);
+            CHECK(fabsf(fins[i] - prev[i]) <= slew_step + 1e-6f);
+            prev[i] = fins[i];
+        }
+        CHECK(c.phase != ATT_CTRL_ABORT);
+    }
+}
+
+int main(void)
+{
+    test_phase_names();
+    test_disarmed_outputs_zero();
+    test_phase_sequence();
+    test_tilt_starts_on_the_tick();
+    test_bumpless();
+    test_burnout_mid_tilt();
+    test_outer_loop_sign();
+    test_roll_damping();
+    test_rate_damping_every_axis();
+    test_integrator_freezes_on_saturation();
+    test_gain_schedule();
+    test_below_floor_holds_integrator();
+    test_data_fault_abort_and_resume();
+    test_gyro_and_quaternion_faults();
+    test_nan_never_propagates();
+    test_no_rate_abort();
+    test_bad_dir_w_stays_vertical();
+    test_output_bounds();
+    return test_report("test_att_ctrl");
+}

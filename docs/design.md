@@ -4,7 +4,7 @@ Rationale behind non-obvious choices in the firmware and host tests, grouped by 
 
 ## Airframe parameters
 
-All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The current values are for the nominal reference rocket, `tools/aero/rockets/nominal.toml` (Cesaroni K360), and must be re-derived for a new airframe. The roll-controller gains and `AIRFRAME_QBAR_REF_PA` were tuned on Joust 1 (K353). The nominal flight profile, vertical rail and no wind (`acs5_aero.trajectory.fly`), times from ignition:
+All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The current values are for the nominal reference rocket, `tools/aero/rockets/nominal.toml` (Cesaroni K360), and must be re-derived for a new airframe. The roll-controller gains and `AIRFRAME_QBAR_REF_PA` were tuned on Joust 1 (K353); the attitude-controller values are provisional until tuned in the 6DOF simulator. The nominal flight profile, vertical rail and no wind (`acs5_aero.trajectory.fly`), times from ignition:
 
 | Quantity | Value |
 |---|---|
@@ -25,12 +25,17 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 - `AIRFRAME_QBAR_REF_PA`: the dynamic pressure the rate-loop gains were tuned at, the Joust 1 burnout value.
 - `AIRFRAME_QBAR_FLOOR_PA`: about 17 m/s, roughly 1.7 s before apogee on the nominal rocket. Below it the canards have about a twenty-fourth of their authority at `AIRFRAME_QBAR_REF_PA` and the gain-scale clamp has run out of room to compensate. See [Qbar floor](#qbar-floor).
 - `AIRFRAME_MAX_DEFLECTION_RAD`: mechanical canard deflection limit.
-- `AIRFRAME_CANARD_ROLL_POS_DEG`: roll position φ_i of canard i (J4 CH(2+i)), degrees from +X_b toward +Y_b. The mixer (`control/mixer_x.c`) and the host simulator place the canards from it.
+- `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG`: direction of the pitch-over as a body azimuth, degrees from +X_b toward +Y_b; `maneuver_dir_w` (`control/tilt_setpoint.c`) maps it to the world-horizontal direction the attitude controller tilts toward.
+- `AIRFRAME_TILT_ANGLE_DEG`, `AIRFRAME_VERTICAL_TIME_S`, `AIRFRAME_TILT_MAX_RATE_DEGS`, `AIRFRAME_TILT_MAX_ACCEL_DEGS2`: the pitch-over profile, see [Maneuver sequence](#maneuver-sequence).
+- `AIRFRAME_ATT_KP`, `AIRFRAME_RATE_KP_PY`, `AIRFRAME_RATE_KI_PY`, `AIRFRAME_RATE_KP_ROLL`, `AIRFRAME_RATE_KI_ROLL`: outer-loop and rate-loop gains of the attitude controller, see [Tilt outer loop](#tilt-outer-loop) and [Rate loops and integrator](#rate-loops-and-integrator). The integral time `kp / ki` is 1 s on every axis; retuning a `KP` must carry its `KI` with it.
+- `AIRFRAME_RATE_INT_LIMIT_RAD`: per-axis integrator clamp of the attitude controller, a deflection; must exceed the deflection that cancels the worst credible trim on that axis.
+- `AIRFRAME_ATT_QBAR_REF_PA`: nominal burnout dynamic pressure, where the attitude gains apply unscaled, see [Scheduling on dynamic pressure](#scheduling-on-dynamic-pressure).
+- `AIRFRAME_CANARD_ROLL_POS_DEG`: roll position φ_i of canard i (J4 CH(2+i)), degrees from +X_b toward +Y_b. `att_ctrl_config_default` reads it into the attitude-controller config, which passes it to the mixer (`control/mixer_x.c`); the host simulator places the canards from it.
 - `AIRFRAME_CANARD_SERVO_SIGN`: per-channel servo direction that makes δ_i > 0 a positive roll moment, the convention of `docs/aero_format.md`. A wrong entry turns that canard against every command. Both arrays hold placeholders until measured with `docs/bench/servo_bench.md`; the airframe does not fly before that test.
 
 ## Control loop rate
 
-`CONTROL_TICK_MS` in `Core/Inc/utils/control_rate.h` is the single statement of the loop rate. The flight task derives its tick period from it, the estimator and the roll controller default `dt_s` to it, and the host tests integrate their plants on it. Every rate-dependent count (flight-task loop intervals, tick-denominated debounces in `flight_sm` and `roll_ctrl`) goes through `SEC_TO_TICKS` / `HZ_TO_TICKS`; a bare tick literal would be silently rescaled by a rate change.
+`CONTROL_TICK_MS` in `Core/Inc/utils/control_rate.h` is the single statement of the loop rate. The flight task derives its tick period from it, the estimator and the roll and attitude controllers default `dt_s` to it, and the host tests integrate their plants on it. Every rate-dependent count (flight-task loop intervals, tick-denominated debounces in `flight_sm`, `roll_ctrl` and `att_ctrl`) goes through `SEC_TO_TICKS` / `HZ_TO_TICKS`; a bare tick literal would be silently rescaled by a rate change.
 
 The period, not the rate, is primary. The loop wakes on `osDelayUntil` against a 1 kHz FreeRTOS tick, so only whole-millisecond periods are schedulable, and `dt` must be the period actually slept. A rate chosen independently could be one the scheduler rounds away, leaving `dt` describing a loop that does not exist.
 
@@ -114,6 +119,58 @@ An over-limit roll rate is different in kind: past that threshold the airframe o
 `update_theta` accumulates the twist about the roll axis across +-pi wraps. Callers must skip it on a rejected quaternion: NaN is absorbing there (it reaches `theta_meas` and `theta_prev_wrapped`, and within an armed window only the DAMP->ROTATE edge reassigns either), and `clampf` does not stop it because both comparisons are false on NaN.
 
 Skipping freezes `theta_prev_wrapped` for the duration of the fault. Before the debounce expires the gap is at most `abort_debounce_ticks - 1` ticks; afterwards the sequencer is in ABORT until recovery, which is why the resume path unwraps explicitly before re-aiming the profile. The unwrap mistracks only if more than pi accumulates across the gap, and ABORT spends that whole window damping the rate toward zero.
+
+## Attitude controller
+
+`control/att_ctrl.c` flies the pitch-over during the motor burn: it holds the body axis vertical, tilts it by `tilt_angle_rad` toward a world-horizontal direction, holds the tilt, and from burnout returns to vertical until disarmed. Three body-axis rate loops drive all four canards through the X-layout mixer (`control/mixer_x.c`). Canard deflections follow `docs/aero_format.md`: δ_i > 0 is a positive roll moment.
+
+### Maneuver sequence
+
+The setpoint is a tilt vector (`control/tilt_setpoint.h`): world horizontal, pointing where the nose leans, its magnitude the angle of body +Z from world up. Every setpoint move is a straight path from the current setpoint, profiled by a trapezoid (`tilt_max_rate_rads`, `tilt_max_accel_rads2`) that starts from rest.
+
+| Phase | Entered | Setpoint target |
+|---|---|---|
+| VERTICAL | first armed tick | vertical |
+| TILT | `armed_time_s` reaches `vertical_time_s` | `tilt_angle_rad` along `dir_w` |
+| HOLD | the TILT path is complete | unchanged |
+| RETURN | `burnout` in VERTICAL, TILT or HOLD | vertical, until disarmed |
+| ABORT | data fault, see [Data-fault abort and resume](#data-fault-abort-and-resume) | frozen |
+
+On the first armed tick the setpoint starts at the measured body axis, so arming on a tilted rail or after weathercocking commands no step. Burnout retargets from the current setpoint, so a motor that burns out mid-tilt turns back without a jump. A non-finite or zero `dir_w` is no maneuver direction: the TILT target is vertical.
+
+With the nominal values the tilt is a 0.5 s triangle profile (10 deg at 40 deg/s peak, 160 deg/s²) starting 0.25 s after arming. On the nominal rocket arming comes about 1.0 s after ignition, so the tilt runs from about 1.25 s to 1.75 s and HOLD lasts until burnout at 3.5 s.
+
+### Tilt outer loop
+
+The tilt error is the rotation that turns the body axis z_w = q·(0, 0, 1) onto the setpoint axis a_w: about e_w = z_w × a_w, by atan2(|e_w|, z_w·a_w). Resolved in body axes, the X and Y components of its direction set the pitch and yaw rate setpoints, of magnitude `kp_att` times the angle with the vector norm clamped to `rate_limit_rads`. The roll-rate setpoint is zero; the roll angle is not controlled. The loop is proportional on the tilt error only. The axis-angle form has no singularity at vertical and does not depend on the roll angle.
+
+### Rate loops and integrator
+
+Each body axis, X (pitch), Y (yaw) and Z (roll), runs a PI loop on its rate. The proportional term passes a first-order low-pass (`target_lpf_alpha`); the integrator is added after it. The three commands go to the mixer, which scales all four canards by one factor when one would exceed `max_deflection_rad`, keeping the direction of the commanded moment. Each canard is then slew-limited.
+
+There is no derivative term: differentiating the raw gyro at the loop rate multiplies sensor noise by 1/dt, and the airframe supplies its own rate damping.
+
+The integrator cancels standing trim moments: fin misalignment in roll, thrust misalignment and asymmetric drag in pitch and yaw. It sits outside the low-pass, which would only add lag to the slow path. Its clamp `rate_int_limit_rad` is a deflection, per axis. Integration on an axis stops while the mixer scaled the previous tick's output down and that axis's error has the sign of its command: the canards are at the limit, and accumulating further would only have to unwind later. An error that unwinds the command still integrates.
+
+### Scheduling on dynamic pressure
+
+Canard authority is proportional to dynamic pressure qbar. On the nominal rocket qbar runs from about 2.5 kPa at arming to 25.8 kPa at burnout and falls to `qbar_floor_pa` before apogee. Both gains of every rate loop are multiplied by `qbar_ref_pa / qbar`, clamped to [`gain_scale_min`, `gain_scale_max`] = [0.5, 50], a range of 100×. `qbar_ref_pa` is the nominal burnout value: the scale is about 10 at arming and 1 at burnout, and reaches its upper clamp at 517 Pa late in the coast. P and I scale together, so the integral time does not change with airspeed; the integrator clamp is a deflection limit and does not scale.
+
+The upper clamp is required: the ratio diverges as qbar goes to zero, and an unbounded gain would chase gyro noise into the stops.
+
+A non-positive or non-finite qbar is the absence of a measurement: scale 1, floor not applied, so a caller without airspeed gets the fixed-gain controller.
+
+### Low dynamic pressure hold
+
+Below `qbar_floor_pa` the proportional paths are dropped and the mixer receives the three integrators, held at their last values. A standing trim moment and the canard authority opposing it both scale with qbar, so the deflection that cancels the trim is the same at every airspeed; the proportional paths at the clamped gain would act on gyro noise with no authority behind them. The sequencer keeps running.
+
+### Data-fault abort and resume
+
+A data fault is a rejected quaternion (`q_valid` false or a non-finite component), a non-finite gyro sample or a stale gyro. ABORT requires `abort_debounce_ticks` consecutive faulted ticks (16 ms), so a single dropped sample or estimator blip does not end the maneuver. Before the debounce expires, a faulted tick keeps the previous rate setpoint when the quaternion is bad, and keeps the previous canard command, with the integrators untouched, when the gyro is bad.
+
+In ABORT the canards slew to neutral and the integrators are held. After `recover_debounce_ticks` (250 ms) of consecutive healthy ticks the controller returns to the phase it left, with the setpoint restarted at the measured body axis and moving toward that phase's target, so drift during the fault is not a step on resume. Recovery is much slower than abort, so an intermittent fault cannot cycle the controller through ABORT. Burnout during ABORT makes RETURN the phase to resume. `armed_time_s` keeps counting through ABORT.
+
+Angular rate and attitude are not checked: there is no abort on either. The sign chain from rate error to canard moment is tested by `test/host/sim/test_mixer_plant.c`, which composes the mixer with the simulator plant, and the servo signs are measured with `docs/bench/servo_bench.md`.
 
 ## Attitude estimator
 

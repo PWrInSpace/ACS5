@@ -27,6 +27,8 @@ function(acs5_host_test name)
 endfunction()
 
 acs5_host_test(test_arming          flight/arming.c flight/flight_sm.c)
+acs5_host_test(test_att_ctrl        control/att_ctrl.c control/mixer_x.c control/tilt_setpoint.c
+               control/trapezoid.c utils/quat.c)
 acs5_host_test(test_attitude_est    filter/attitude.c filter/mahony.c utils/quat.c)
 acs5_host_test(test_axes_remap      utils/axes_remap.c)
 acs5_host_test(test_buzzer_code     buzzer/buzzer_code.c)
@@ -64,6 +66,11 @@ add_executable(test_plant sim/test_plant.c)
 target_link_libraries(test_plant PRIVATE sim_lib)
 add_test(NAME test_plant COMMAND test_plant)
 set_tests_properties(test_plant PROPERTIES TIMEOUT 60)
+
+add_executable(test_mixer_plant sim/test_mixer_plant.c ${SRC}/control/mixer_x.c)
+target_link_libraries(test_mixer_plant PRIVATE sim_lib)
+add_test(NAME test_mixer_plant COMMAND test_mixer_plant)
+set_tests_properties(test_mixer_plant PROPERTIES TIMEOUT 60)
 
 add_executable(sim6dof sim/sim6dof.c)
 target_link_libraries(sim6dof PRIVATE sim_lib)
