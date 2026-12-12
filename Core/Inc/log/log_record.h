@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #define LOG_RECORD_MAGIC   0x474C3541u   /* "A5LG" read as bytes */
-#define LOG_RECORD_VERSION 3u
+#define LOG_RECORD_VERSION 4u
 
 /* log_record_t.flags */
 #define LOG_FLAG_GNSS_FIX         (1u << 0)
@@ -35,8 +35,7 @@ typedef struct __attribute__((packed))
     float    pos_m[3];          /* world, pad origin */
     float    vel_mps[3];
     float    acc_mps2[3];       /* world, gravity removed */
-    float    eul_rad[3];        /* ZYX Euler; [2] is about body Z, the airframe roll axis */
-    float    roll_twist_rad;    /* twist of the attitude about body Z */
+    float    q[4];              /* attitude, body -> world, (w, x, y, z) */
     float    ang_vel_rads[3];   /* body, gyro bias removed */
     float    accel_raw_mps2[3]; /* chip axes, before the board remap */
     float    gyro_raw_rads[3];

@@ -17,10 +17,12 @@ Cell = int | float | str
 Convert = Callable[[Sequence[Any]], list[Cell]]
 
 MAGIC = 0x474C3541
-VERSION = 3
+VERSION = 4
 SIZE = 250
 
 STATES = {0: "STANDBY", 1: "ACCEL", 2: "FREE_FLT", 3: "FALLING", 4: "RECOVERY"}
+PHASES = {0: "IDLE", 1: "VERTICAL", 2: "TILT", 3: "HOLD", 4: "RETURN", 5: "ABORT"}
+ARM_STATES = {0: "PREARM", 1: "ARMED", 2: "SPENT"}
 
 
 class Field(NamedTuple):
@@ -40,8 +42,18 @@ def _degrees(*names: str) -> Field:
     return Field("f", len(names), names, lambda v: [math.degrees(x) for x in v])
 
 
-def _state(v: Sequence[Any]) -> list[Cell]:
-    return [STATES.get(v[0], v[0])]
+def _named(names: dict[int, str], column: str) -> Field:
+    return Field("B", 1, (column,), lambda v: [names.get(v[0], v[0])])
+
+
+def _attitude(q: Sequence[float]) -> list[Cell]:
+    """q (w, x, y, z), then ZYX Euler angles and the twist about body Z, in degrees."""
+    w, x, y, z = q
+    roll = math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
+    pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
+    yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+    twist = math.remainder(2 * math.atan2(z, w), 2 * math.pi)
+    return [w, x, y, z, *(math.degrees(a) for a in (roll, pitch, yaw, twist))]
 
 
 _FLAG_NAMES = ("gnss_fix", "accel_clipped", "gyro_clipped_x", "gyro_clipped_y", "gyro_clipped_z", "rate_fresh",
@@ -50,16 +62,17 @@ _FLAG_NAMES = ("gnss_fix", "accel_clipped", "gyro_clipped_x", "gyro_clipped_y", 
 HEADER = "IHH"
 FIELDS = (
     _plain("I", "seq", "tick_ms"),
-    Field("B", 1, ("state",), _state),
-    _plain("B", "ctrl_phase", "ctrl_arm"),
+    _named(STATES, "state"),
+    _named(PHASES, "ctrl_phase"),
+    _named(ARM_STATES, "ctrl_arm"),
     Field("B", 1, _FLAG_NAMES, lambda v: [(v[0] >> b) & 1 for b in range(len(_FLAG_NAMES))]),
     _plain("f", "pos_x", "pos_y", "pos_z", "vel_x", "vel_y", "vel_z", "acc_x", "acc_y", "acc_z"),
-    _degrees("eul_x_deg", "eul_y_deg", "eul_z_deg", "roll_twist_deg"),
-    _plain("f", "ang_vel_x", "ang_vel_y", "ang_vel_z",
-           "accel_raw_x", "accel_raw_y", "accel_raw_z",
-           "gyro_raw_x", "gyro_raw_y", "gyro_raw_z",
-           "mag_raw_x", "mag_raw_y", "mag_raw_z",
-           "baro_alt", "baro_press", "baro_temp"),
+    Field("f", 4, ("q_w", "q_x", "q_y", "q_z", "eul_x_deg", "eul_y_deg", "eul_z_deg", "roll_twist_deg"),
+          _attitude),
+    _degrees("ang_vel_x_dps", "ang_vel_y_dps", "ang_vel_z_dps"),
+    _plain("f", "accel_raw_x", "accel_raw_y", "accel_raw_z"),
+    _degrees("gyro_raw_x_dps", "gyro_raw_y_dps", "gyro_raw_z_dps"),
+    _plain("f", "mag_raw_x", "mag_raw_y", "mag_raw_z", "baro_alt", "baro_press", "baro_temp"),
     _degrees("tilt_sp_x_deg", "tilt_sp_y_deg", "tilt_meas_x_deg", "tilt_meas_y_deg",
              "rate_sp_x_dps", "rate_sp_y_dps", "rate_sp_z_dps",
              "fin_cmd_0_deg", "fin_cmd_1_deg", "fin_cmd_2_deg", "fin_cmd_3_deg"),

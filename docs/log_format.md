@@ -32,27 +32,26 @@ cannot be read or written.
 Records travel through a 64-record queue. When the card stalls longer than the
 queue covers, records are dropped: `seq` skips and `log_dropped` counts them.
 
-## Record (`log_record_t`, version 3)
+## Record (`log_record_t`, version 4)
 
 Defined in `Core/Inc/log/log_record.h`; `tools/decode_log.py` mirrors it and reads
-version 3 only.
+version 4 only and names the version it found in a file of older records.
 
 | Offset | Type | Field | Unit / meaning |
 |---|---|---|---|
 | 0 | u32 | `magic` | `0x474C3541` |
-| 4 | u16 | `version` | 3 |
+| 4 | u16 | `version` | 4 |
 | 6 | u16 | `size` | 250 |
 | 8 | u32 | `seq` | consecutive per record published, dropped ones included |
 | 12 | u32 | `tick_ms` | RTOS tick |
 | 16 | u8 | `flight_state` | 0 STANDBY, 1 ACCELERATION, 2 FREE_FLIGHT, 3 FALLING, 4 RECOVERY |
 | 17 | u8 | `ctrl_phase` | `att_ctrl_phase_t`: 0 IDLE, 1 VERTICAL, 2 TILT, 3 HOLD, 4 RETURN, 5 ABORT |
-| 18 | u8 | `ctrl_arm` | `ctrl_arm_state_t` |
+| 18 | u8 | `ctrl_arm` | `ctrl_arm_state_t`: 0 PREARM, 1 ARMED, 2 SPENT |
 | 19 | u8 | `flags` | bit 0 GNSS fix, 1 accel clipped, 2–4 gyro X/Y/Z clipped (chip axes), 5 rate measured this tick, 6 canard lock commanded open, 7 launch confirmed (`flight_sm_t.launch_confirmed`) |
 | 20 | f32[3] | `pos_m` | world, pad origin, m |
 | 32 | f32[3] | `vel_mps` | m/s |
 | 44 | f32[3] | `acc_mps2` | world, gravity removed, m/s² |
-| 56 | f32[3] | `eul_rad` | ZYX Euler, rad; [2] is about body Z, the airframe roll axis |
-| 68 | f32 | `roll_twist_rad` | twist of the attitude about body Z, rad |
+| 56 | f32[4] | `q` | attitude quaternion, body → world, (w, x, y, z) |
 | 72 | f32[3] | `ang_vel_rads` | body rates, gyro bias removed, rad/s |
 | 84 | f32[3] | `accel_raw_mps2` | chip axes, before the board remap |
 | 96 | f32[3] | `gyro_raw_rads` | chip axes |
@@ -80,6 +79,8 @@ version 3 only.
 | 242 | u32 | `gnss_errors` | GNSS bring-up failures, silence re-inits and UART receive errors so far |
 | 246 | u32 | `crc32` | CRC-32 (zlib) over bytes 0–245 |
 
-The CSV from the decoder converts angles to degrees (`eul_*_deg`, `roll_twist_deg`,
-`tilt_sp_*_deg`, `tilt_meas_*_deg`, `rate_sp_*_dps`, `fin_cmd_*_deg`); other columns keep
-the units above.
+The CSV from the decoder names `state`, `ctrl_phase` and `ctrl_arm`, and converts angles
+and rates to degrees (`tilt_sp_*_deg`, `tilt_meas_*_deg`, `rate_sp_*_dps`, `fin_cmd_*_deg`,
+`ang_vel_*_dps`, `gyro_raw_*_dps`). After `q_w` … `q_z` it adds the ZYX Euler angles
+`eul_x_deg`, `eul_y_deg`, `eul_z_deg` (`eul_z` about body Z, the airframe roll axis) and
+`roll_twist_deg`, the twist of the attitude about body Z. Other columns keep the units above.

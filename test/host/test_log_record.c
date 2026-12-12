@@ -1,4 +1,5 @@
 // Log record sealing and CRC; with "write <file>" also emits a sample log for the decoder test.
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -24,10 +25,8 @@ static log_record_t sample(uint32_t i)
     r.pos_m[2]       = 100.0f + (float)i;
     RAMP3(r.vel_mps, 10.5f);
     RAMP3(r.acc_mps2, 20.5f);
-    r.eul_rad[0]     = 0.25f;
-    r.eul_rad[1]     = -0.125f;
-    r.eul_rad[2]     = 0.5f;
-    r.roll_twist_rad = 0.375f;
+    r.q[0]           = cosf(0.25f);    /* 0.5 rad about body Z */
+    r.q[3]           = sinf(0.25f);
     RAMP3(r.ang_vel_rads, 30.5f);
     RAMP3(r.accel_raw_mps2, 40.5f);
     RAMP3(r.gyro_raw_rads, 50.5f);

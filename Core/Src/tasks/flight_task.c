@@ -37,7 +37,6 @@
 static iim42653_t   g_imu;
 static ms5611_t     g_baro;
 static mmc5983ma_t  g_mag;
-static const float k_roll_axis[3] = { [BODY_AXIS_ROLL] = 1.0f };
 static servo_bank_t75_t g_servos;
 
 /* Flight-loop state; static to keep the task stack small. */
@@ -513,7 +512,7 @@ static bool log_due(void)
            : (g_loop_counter % LOG_INTERVAL_FLIGHT  == 0);
 }
 
-static void fill_log_record(log_record_t *rec, const float eul[3], const flight_core_output_t *out)
+static void fill_log_record(log_record_t *rec, const flight_core_output_t *out)
 {
     const attitude_t *est  = &g_core.est;
     const att_ctrl_t *ctrl = &g_core.ctrl;
@@ -529,7 +528,7 @@ static void fill_log_record(log_record_t *rec, const float eul[3], const flight_
                            (imu->gyro_clipped[2]            ? LOG_FLAG_GYRO_CLIPPED_Z   : 0u) |
                            (est->rate_fresh                 ? LOG_FLAG_RATE_FRESH       : 0u) |
                            (g_gnss.fix_valid                ? LOG_FLAG_GNSS_FIX         : 0u) |
-                           (ctrl_arm_lock_open(&g_core.arm) ? LOG_FLAG_LOCK_OPEN        : 0u) |
+                           (out->lock_open                  ? LOG_FLAG_LOCK_OPEN        : 0u) |
                            (g_core.sm.launch_confirmed      ? LOG_FLAG_LAUNCH_CONFIRMED : 0u));
     for (int i = 0; i < 3; i++) {
         rec->pos_m[i]        = est->pos[i];
@@ -550,8 +549,10 @@ static void fill_log_record(log_record_t *rec, const float eul[3], const flight_
         rec->ctrl_fin_cmd_rad[i] = out->fin_cmd_rad[i];
         rec->ctrl_fin_us[i]      = servo_bank_t75_current_pulse_us(&g_servos, i);
     }
-    memcpy(rec->eul_rad, eul, sizeof rec->eul_rad);
-    rec->roll_twist_rad      = quat_twist_angle(est->q, k_roll_axis);
+    rec->q[0] = est->q.w;
+    rec->q[1] = est->q.x;
+    rec->q[2] = est->q.y;
+    rec->q[3] = est->q.z;
     rec->baro_alt_m          = g_core.baro_alt_m;
     rec->baro_press_pa       = g_core.baro_pressure_pa;
     rec->baro_temp_c         = g_core.baro_temp_c;
@@ -676,19 +677,19 @@ void StartFlightTask(void *argument)
 
         const bool do_log       = log_due();
         const bool do_telemetry = (g_loop_counter % TELEMETRY_INTERVAL == 0);
-        float eul[3] = {0};
-        if (do_log || do_telemetry)
-            attitude_euler(&g_core.est, eul);
-
         if (do_log)
         {
             log_record_t rec;
-            fill_log_record(&rec, eul, &out);
+            fill_log_record(&rec, &out);
             log_publish(&rec);
         }
 
         if (do_telemetry)
+        {
+            float eul[3];
+            attitude_euler(&g_core.est, eul);
             print_telemetry(eul);
+        }
 
         const pad_health_t health = pad_health(out.baro_valid);
         pad_buzzer_tick(&health);
