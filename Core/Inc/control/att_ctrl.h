@@ -42,7 +42,7 @@ typedef struct
     float qbar_ref_pa;
     float gain_scale_min, gain_scale_max;
     float qbar_floor_pa;            /* below: P paths dropped, integrators held (docs/design.md#low-dynamic-pressure-hold) */
-    float target_lpf_alpha;         /* low-pass on the P path */
+    float p_lpf_alpha;              /* low-pass on the P path */
     float max_deflection_rad;       /* canard hard limit, enforced by the mixer */
     float deflection_slew_rads;     /* per-canard slew limit */
 
@@ -87,7 +87,7 @@ typedef struct
     float gain_scale;                /* applied rate-loop multiplier */
     bool  below_qbar_floor;          /* P paths dropped, integrators held */
 
-    float armed_time_s;              /* since the arming tick, ABORT included */
+    uint32_t armed_ticks;            /* since the arming tick, ABORT included */
     uint16_t abort_count;            /* consecutive faulted ticks, saturating at abort_debounce_ticks */
     uint16_t recover_count;          /* consecutive healthy ticks while in ABORT */
 } att_ctrl_t;

@@ -18,16 +18,20 @@ typedef struct {
     double canard_roll_pos_deg[4];            /* phi_i of canard i: body azimuth from +X toward +Y */
 } plant_config_t;
 
+/* Diagnostics of the last step, evaluated at its starting state with its deflections. */
+typedef struct {
+    double mach, qbar_pa, airspeed_ms, alpha_rad, thrust_n, mass_kg;
+    double specific_force_b[3]; /* (total force - gravity)/m, body: what an accelerometer reads */
+    double moment_b[3];         /* about the CG, body; rail reaction excluded */
+} plant_diag_t;
+
 typedef struct {
     double t_s;                 /* since ignition */
     double pos_w[3], vel_w[3];  /* CG; pos 0 at ignition */
     dquat_t q;                  /* body -> world */
     double w_b[3];
     bool on_rail;
-    /* diagnostics of the last step, evaluated at its starting state with its deflections */
-    double mach, qbar_pa, airspeed_ms, alpha_rad, thrust_n, mass_kg;
-    double specific_force_b[3]; /* (total force - gravity)/m, body: what an accelerometer reads */
-    double moment_b[3];         /* about the CG, body; rail reaction excluded */
+    plant_diag_t diag;
 } plant_t;
 
 /* At rest on the rail at t = 0, attitude from rail tilt/azimuth and pad roll. Diagnostics of the vehicle

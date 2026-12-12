@@ -80,12 +80,6 @@ static void halt_forever(const char *msg)
 }
 
 /* -- Timing & Logging ----------------------------------------------------- */
-/* One MS5611 state step per call; at OSR 4096 a conversion needs 9.04 ms, so
- * 10 ms is the fastest schedulable poll that never finds the ADC busy. */
-#define BARO_INTERVAL          HZ_TO_TICKS(100.0f)
-/* Matches the MMC5983MA's continuous-measurement rate; polling faster only
- * spends an SPI status transaction to be told the sample has not changed. */
-#define MAG_INTERVAL           HZ_TO_TICKS(100.0f)
 #define LOG_INTERVAL_FLIGHT    SEC_TO_TICKS(0.008f)
 #define LOG_INTERVAL_STANDBY   SEC_TO_TICKS(0.24f)   /* bench-testing rate */
 #define STANDBY_RESET_INTERVAL SEC_TO_TICKS(24.0f)
@@ -406,7 +400,7 @@ static bool read_imu(void)
  * only drops mag_valid for this tick, which Mahony treats as gyro-only. */
 static bool read_mag(void)
 {
-    if (g_loop_counter % MAG_INTERVAL != 0 || !mmc5983ma_read(&g_mag, &g_fd.mag_sample))
+    if (g_loop_counter % FLIGHT_CORE_MAG_POLL_TICKS != 0 || !mmc5983ma_read(&g_mag, &g_fd.mag_sample))
         return false;
 
     /* A nearby magnet or current loop shifts |B| before it saturates. */
@@ -429,7 +423,7 @@ static bool read_mag(void)
 /* One ms5611_update state per call; true when a sample was published into g_fd this tick. */
 static bool poll_baro(void)
 {
-    if (g_loop_counter % BARO_INTERVAL != 0)
+    if (g_loop_counter % FLIGHT_CORE_BARO_POLL_TICKS != 0)
         return false;
     ms5611_update(&g_baro);
     return ms5611_take(&g_baro, &g_fd.baro_sample);
@@ -689,7 +683,7 @@ void StartFlightTask(void *argument)
         if (do_telemetry)
             print_telemetry(eul);
 
-        const pad_health_t health = pad_health(in.baro_age_us < FLIGHT_CORE_BARO_MAX_AGE_US);
+        const pad_health_t health = pad_health(out.baro_valid);
         pad_buzzer_tick(&health);
 
         if (g_core.sm.state == FLIGHT_STATE_STANDBY &&

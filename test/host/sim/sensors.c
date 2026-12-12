@@ -5,12 +5,8 @@
 
 #include "atmos.h"
 #include "sim_math.h"
+#include "sensor_drivers/baro/ms5611_math.h"
 #include "utils/control_rate.h"
-
-/* The flight task polls the barometer and the magnetometer at 100 Hz (Core/Src/tasks/flight_task.c). */
-#define POLL_TICKS    HZ_TO_TICKS(100.0f)
-/* MS5611_TEMP_EVERY_N of Core/Src/sensor_drivers/baro/ms5611.c */
-#define TEMP_EVERY_N  16u
 #define KELVIN_OFFSET 273.15
 
 static uint32_t xorshift32(uint32_t *state)
@@ -67,7 +63,7 @@ static void sample_imu(sensors_t *s, const plant_t *p, flight_core_input_t *out)
     const unsigned n = SENSORS_IMU_DELAY_MAX + 1u;
     sensors_imu_t now;
     for (int i = 0; i < 3; i++) {
-        now.accel_mps2[i] = (float)(p->specific_force_b[i] + s->cfg.accel_noise_mps2 * gauss(&s->rng));
+        now.accel_mps2[i] = (float)(p->diag.specific_force_b[i] + s->cfg.accel_noise_mps2 * gauss(&s->rng));
         now.gyro_rads[i] = (float)(p->w_b[i] + s->cfg.gyro_bias_rads[i]
                                    + s->cfg.gyro_noise_rads * gauss(&s->rng));
     }
@@ -124,7 +120,7 @@ static bool poll_baro(sensors_t *s, const plant_t *p, double site_altitude_m, ui
         return true;
     case SENSORS_BARO_WAIT_D2:
         s->baro_temp_c = in_isa ? (float)(air.t_k - KELVIN_OFFSET) : NAN;
-        s->baro_temp_countdown = TEMP_EVERY_N - 1u;
+        s->baro_temp_countdown = MS5611_TEMP_EVERY_N - 1u;
         baro_publish(s);
         s->baro_state = SENSORS_BARO_WAIT_D1;
         return true;
@@ -138,13 +134,13 @@ void sensors_sample(sensors_t *s, const plant_t *p, double site_altitude_m, uint
     *out = (flight_core_input_t){0};
     sample_imu(s, p, out);
 
-    const bool poll = tick % POLL_TICKS == 0u;
-    if (poll)
+    const bool mag_poll = tick % FLIGHT_CORE_MAG_POLL_TICKS == 0u;
+    if (mag_poll)
         sample_mag(s, p);
-    out->mag_ok = poll;
+    out->mag_ok = mag_poll;
     memcpy(out->mag_ut, s->mag_ut, sizeof out->mag_ut);
 
-    out->baro_new = poll && poll_baro(s, p, site_altitude_m, tick);
+    out->baro_new = tick % FLIGHT_CORE_BARO_POLL_TICKS == 0u && poll_baro(s, p, site_altitude_m, tick);
     out->baro_pressure_pa = s->baro_pub_pa;
     out->baro_temp_c = s->baro_pub_temp_c;
     out->baro_dt_s = s->baro_pub_dt_s;

@@ -253,6 +253,19 @@ uv run --directory tools/aero --group openrocket pytest -m openrocket
 
 Without the jar these tests are skipped.
 
+## Simulator
+
+`sim6dof` flies the exported model in 6DOF. It is built by the host preset (see Tests):
+
+```bash
+build/host-tests/test/host/sim6dof --aero build/aero/nominal.aero --closed-loop --check-smoke
+build/host-tests/test/host/sim6dof --help      # options, output keys, exit codes
+```
+
+`--closed-loop` runs `flight_tick` on modelled sensors and servos; `--open-loop`
+holds the canards at zero. Model, outputs and smoke conditions:
+[docs/design.md](docs/design.md#host-tests-and-simulator).
+
 ## Changing the CubeMX configuration
 
 Peripheral setup lives in `ACS5.ioc`. Edit it in STM32CubeMX and regenerate;

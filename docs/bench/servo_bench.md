@@ -53,8 +53,8 @@ fin i. Directions are seen from the nose, looking aft.
   positive roll moment, right-handed about the nose-pointing +Z_b, which is
   counterclockwise seen from the nose. A canard rolls the airframe counterclockwise
   when its trailing edge moves clockwise. If the trailing edge moves clockwise at
-  `+10`, enter the value of `AIRFRAME_CANARD_SERVO_SIGN[i]` in the build that was
-  flashed; if counterclockwise, enter its opposite.
+  `+10`, keep the `AIRFRAME_CANARD_SERVO_SIGN[i]` of the flashed build; if
+  counterclockwise, negate it.
 
 After updating both arrays, reflash the bench build and check that every trailing
 edge moves clockwise at `+10`.

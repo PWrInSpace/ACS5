@@ -8,6 +8,7 @@
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 #include "utils/quat.h"
+#include "test_quat_helpers.h"
 
 #define DT       CONTROL_DT_S
 #define TILT     (10.0f * DEG2RAD)
@@ -15,12 +16,6 @@
 #define MAX_ACC  (160.0f * DEG2RAD)
 
 static float norm2(const float v[2]) { return hypotf(v[0], v[1]); }
-
-static quat_t axis_angle(float x, float y, float z, float angle)
-{
-    float s = sinf(angle * 0.5f);
-    return (quat_t){cosf(angle * 0.5f), x * s, y * s, z * s};
-}
 
 static void test_axis_vec_round_trip(void)
 {

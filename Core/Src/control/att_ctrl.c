@@ -3,6 +3,7 @@
 #include "control/mixer_x.h"
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
+
 #include <math.h>
 
 const char *att_ctrl_phase_name(att_ctrl_phase_t p)
@@ -32,12 +33,12 @@ att_ctrl_config_t att_ctrl_config_default(void)
         .rate_limit_rads        = 120.0f * DEG2RAD,
         .kp_rate                = {AIRFRAME_RATE_KP_PY, AIRFRAME_RATE_KP_PY, AIRFRAME_RATE_KP_ROLL},
         .ki_rate                = {AIRFRAME_RATE_KI_PY, AIRFRAME_RATE_KI_PY, AIRFRAME_RATE_KI_ROLL},
-        .rate_int_limit_rad     = AIRFRAME_RATE_INT_LIMIT_RAD,
+        .rate_int_limit_rad     = AIRFRAME_RATE_INT_LIMIT_DEG * DEG2RAD,
         .qbar_ref_pa            = AIRFRAME_ATT_QBAR_REF_PA,
         .gain_scale_min         = 0.5f,
         .gain_scale_max         = 50.0f,
         .qbar_floor_pa          = AIRFRAME_QBAR_FLOOR_PA,
-        .target_lpf_alpha       = 0.30f,
+        .p_lpf_alpha            = 0.30f,
         .max_deflection_rad     = AIRFRAME_MAX_DEFLECTION_RAD,
         /* 4.44 us/ms of horn; servo_t75 limits to 4.00 us/ms, so this binds only in host tests. */
         .deflection_slew_rads   = 400.0f * DEG2RAD,
@@ -91,8 +92,8 @@ static void update_faults(att_ctrl_t *c, bool healthy, const float dir_w[2])
     const att_ctrl_config_t *k = &c->cfg;
     if (!healthy) {
         c->recover_count = 0;
-        if (c->abort_count < k->abort_debounce_ticks &&
-            ++c->abort_count >= k->abort_debounce_ticks && c->phase != ATT_CTRL_ABORT) {
+        if (c->abort_count < k->abort_debounce_ticks) c->abort_count++;
+        if (c->abort_count >= k->abort_debounce_ticks && c->phase != ATT_CTRL_ABORT) {
             c->resume_phase = c->phase;
             c->phase = ATT_CTRL_ABORT;
         }
@@ -117,8 +118,7 @@ static void run_sequencer(att_ctrl_t *c, const att_ctrl_input_t *in)
     if (in->burnout && c->phase != ATT_CTRL_RETURN) {
         enter_phase(c, ATT_CTRL_RETURN, in->dir_w);
     } else if (c->phase == ATT_CTRL_VERTICAL &&
-               /* Half a tick of slack: summed float dt can fall just short on the intended tick. */
-               c->armed_time_s + 0.5f * k->dt_s >= k->vertical_time_s) {
+               c->armed_ticks >= (uint32_t)lroundf(k->vertical_time_s / k->dt_s)) {
         enter_phase(c, ATT_CTRL_TILT, in->dir_w);
     }
     tilt_sp_step(&c->sp, k->dt_s);
@@ -126,20 +126,13 @@ static void run_sequencer(att_ctrl_t *c, const att_ctrl_input_t *in)
         c->phase = ATT_CTRL_HOLD;
 }
 
-static void cross3(const float a[3], const float b[3], float out[3])
-{
-    out[0] = a[1] * b[2] - a[2] * b[1];
-    out[1] = a[2] * b[0] - a[0] * b[2];
-    out[2] = a[0] * b[1] - a[1] * b[0];
-}
-
 /* Pitch/yaw rate setpoint from the rotation of the body axis z_w onto the setpoint axis: docs/design.md#tilt-outer-loop */
 static void outer_loop(att_ctrl_t *c, quat_t q, const float z_w[3])
 {
     float a_w[3], e_w[3], e_b[3];
     tilt_axis_from_vec(c->sp.s, a_w);
-    cross3(z_w, a_w, e_w);
-    const float angle = atan2f(vec3_norm(e_w), z_w[0] * a_w[0] + z_w[1] * a_w[1] + z_w[2] * a_w[2]);
+    vec3_cross(z_w, a_w, e_w);
+    const float angle = atan2f(vec3_norm(e_w), vec3_dot(z_w, a_w));
     quat_rotate(quat_conj(q), e_w, e_b);
 
     c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
@@ -167,7 +160,7 @@ static void rate_loops(att_ctrl_t *c, const float rate_b[3], float u[3])
     for (int a = 0; a < 3; a++) {
         const float err = c->rate_sp[a] - rate_b[a];
         const float raw = k->kp_rate[a] * c->gain_scale * err;
-        c->filt[a] = k->target_lpf_alpha * raw + (1.0f - k->target_lpf_alpha) * c->filt[a];
+        c->filt[a] = k->p_lpf_alpha * raw + (1.0f - k->p_lpf_alpha) * c->filt[a];
         const bool deeper = c->mix_scale < 1.0f && err * (c->filt[a] + c->integ[a]) > 0.0f;
         if (!deeper)
             c->integ[a] = clampf(c->integ[a] + k->ki_rate[a] * c->gain_scale * err * k->dt_s,
@@ -210,7 +203,7 @@ void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[
         tilt_sp_init(&c->sp, c->tilt_meas);
         enter_phase(c, ATT_CTRL_VERTICAL, in->dir_w);
     } else {
-        c->armed_time_s += c->cfg.dt_s;
+        c->armed_ticks++;
     }
 
     update_faults(c, att_ok && gyro_ok, in->dir_w);

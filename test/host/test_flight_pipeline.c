@@ -32,6 +32,7 @@ typedef struct {
     int   lock_mismatch;        /* ticks with lock_open != (state != STANDBY) */
     int   fins_before_arm;      /* ticks before the first ARMED with a nonzero canard command */
     bool  fins_moved;           /* a nonzero canard command on some tick */
+    bool  imu_dead;             /* feed imu_ok = false */
 } sim_t;
 
 static void sim_init(sim_t *s)
@@ -55,7 +56,7 @@ static void observe(sim_t *s)
 /* One control tick of a vertical vehicle: specific force sf_z along body +Z, rate_z about it. */
 static void tick(sim_t *s, float sf_z, float rate_z)
 {
-    flight_core_input_t in = { .imu_ok = true };
+    flight_core_input_t in = { .imu_ok = !s->imu_dead };
     in.accel_mps2[2] = sf_z;
     in.gyro_rads[2]  = rate_z;
     if (s->k % BARO_EVERY == 0) {
@@ -127,6 +128,7 @@ static void test_boost_velocity_and_qbar_track_truth(void)
     pad(s, PAD_S, 0.0f);
     CHECK(s->c.sm.state == FLIGHT_STATE_STANDBY);
     CHECK(s->c.est.q_valid);
+    CHECK(s->out.baro_valid);
 
     boost(s, 2.0f, 0.0f);
     CHECK(s->c.sm.state == FLIGHT_STATE_ACCELERATION);
@@ -178,6 +180,24 @@ static void test_arms_after_confirm(void)
     CHECK(s->k_arm >= s->k_confirm);
 }
 
+static void test_imu_loss_after_arming_aborts(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    pad(s, PAD_S, 0.0f);
+    boost(s, 1.5f, 0.0f);
+    CHECK(s->c.arm.state == CTRL_ARM_ARMED);
+    CHECK(s->c.ctrl.phase != ATT_CTRL_ABORT);
+
+    /* shorter than the estimator's IMU staleness limit: q stays valid, only the rate is stale */
+    s->imu_dead = true;
+    boost(s, 0.05f, 0.0f);
+    CHECK(s->c.est.q_valid);
+    CHECK(s->c.ctrl.phase == ATT_CTRL_ABORT);
+    boost(s, 0.2f, 0.0f);
+    for (int i = 0; i < 4; i++) CHECK(s->out.fin_cmd_rad[i] == 0.0f);
+}
+
 static float azimuth_deg(const float d[2]) { return atan2f(d[1], d[0]) * RAD2DEG; }
 
 static void test_direction_latched_from_pad(void)
@@ -221,6 +241,7 @@ int main(void)
     test_lock_follows_launch();
     test_fins_neutral_until_armed();
     test_arms_after_confirm();
+    test_imu_loss_after_arming_aborts();
     test_direction_latched_from_pad();
     return test_report("flight_pipeline");
 }

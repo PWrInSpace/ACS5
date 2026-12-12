@@ -44,6 +44,19 @@ for col, rad in (("tilt_sp_x_deg", 0.125), ("tilt_sp_y_deg", -0.0625),
 assert [r["fin_us_0"] for r in rows] == [1500, 1501, 1502]
 assert (rows[0]["fin_us_1"], rows[0]["fin_us_2"], rows[0]["fin_us_3"]) == (1400, 1600, 1550)
 assert all(r["qbar"] == 12345.5 for r in rows)
+assert all(r["ctrl_arm"] == 2 and r["gnss_sv"] == 9 and r["false_launches"] == 1 for r in rows)
+assert all((r["pos_x"], r["pos_y"]) == (-1.5, 2.5) for r in rows)
+assert all(r["gnss_lon_1e7"] == 170000001 and r["gnss_h_msl_mm"] == 123456 and r["log_errors"] == 4 for r in rows)
+for col, rad in (("eul_x_deg", 0.25), ("eul_y_deg", -0.125), ("roll_twist_deg", 0.375)):
+    assert all(abs(r[col] - math.degrees(rad)) < 1e-4 for r in rows), col
+for cols, base in ((("vel_x", "vel_y", "vel_z"), 10.5), (("acc_x", "acc_y", "acc_z"), 20.5),
+                   (("ang_vel_x", "ang_vel_y", "ang_vel_z"), 30.5),
+                   (("accel_raw_x", "accel_raw_y", "accel_raw_z"), 40.5),
+                   (("gyro_raw_x", "gyro_raw_y", "gyro_raw_z"), 50.5),
+                   (("mag_raw_x", "mag_raw_y", "mag_raw_z"), 60.5),
+                   (("baro_alt", "baro_press", "baro_temp"), 70.5),
+                   (("gnss_n_m", "gnss_e_m", "gnss_d_m"), 80.5), (("gnss_vn", "gnss_ve", "gnss_vd"), 90.5)):
+    assert all([r[c] for c in cols] == [base, base + 1, base + 2] for r in rows), cols
 # A preallocated tail holds whatever the card held; a damaged record mid-file is corrupt.
 rec = decode_log.SIZE
 dirty = bytearray(buf[:3 * rec]) + bytes((i * 37 + 11) & 0xFF for i in range(4096))
@@ -54,12 +67,15 @@ damaged[rec + 50] ^= 0xFF
 _, (records, gaps, corrupt, tail) = _drain(bytes(damaged))
 assert (records, corrupt, tail) == (2, rec, 0), (records, corrupt, tail)
 # Version 2 records, and a version 3 layout labelled version 2, are not decoded.
-v2_head = struct.pack("<IHHII", decode_log.MAGIC, 2, 212, 2, 1008)
-v2 = _sealed(v2_head + bytes(212 - len(v2_head) - 4))
-assert len(v2) == 212
+V2_SIZE = 212
+v2_head = struct.pack("<IHHII", decode_log.MAGIC, 2, V2_SIZE, 2, 1008)
+v2 = _sealed(v2_head + bytes(V2_SIZE - len(v2_head) - 4))
+assert len(v2) == V2_SIZE
 relabelled = bytearray(buf[:rec - 4])
 relabelled[4:6] = struct.pack("<H", 2)
 mixed = v2 + buf[:rec] + _sealed(bytes(relabelled)) + buf[rec:3 * rec]
 _, (records, gaps, corrupt, tail) = _drain(mixed)
-assert (records, corrupt, tail) == (3, 212 + rec, 0), (records, corrupt, tail)
+assert (records, corrupt, tail) == (3, V2_SIZE + rec, 0), (records, corrupt, tail)
+assert decode_log.other_versions(v2 * 2) == {2}
+assert decode_log.other_versions(buf) == set()
 print("decode_log: OK")

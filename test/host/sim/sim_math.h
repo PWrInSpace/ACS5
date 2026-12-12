@@ -9,6 +9,12 @@
 /* Quaternion {w, x, y, z}, Hamilton product; as in utils/quat.h, q rotates body vectors into world. */
 typedef struct { double w, x, y, z; } dquat_t;
 
+/* v limited to [-limit, limit]; NaN passes through. */
+static inline double clamp_abs(double v, double limit)
+{
+    return v > limit ? limit : v < -limit ? -limit : v;
+}
+
 static inline double dvec3_dot(const double a[3], const double b[3])
 {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

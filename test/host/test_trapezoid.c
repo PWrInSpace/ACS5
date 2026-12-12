@@ -1,5 +1,5 @@
 // Trapezoidal setpoint profile. Analytic duration for 90 deg at 105 deg/s,
-// 210 deg/s^2: 2*0.5 + (1.571 - 2*0.458)/1.833 ~= 1.36 s.
+// 210 deg/s^2: 2*0.5 + (1.571 - 2*0.458)/1.833 = 1.357 s.
 #include "test_assert.h"
 #include <math.h>
 #include <stdio.h>
@@ -23,8 +23,8 @@ static void test_reaches_target_in_analytic_time(void)
 
     float t = (float)ticks * DT;
     CHECK(p.done);
-    CHECK(t > 1.2f && t < 1.6f);                 /* ~1.36 s analytic */
-    CHECK_NEAR(p.theta, TARGET, 1e-3f);      /* snapped to target */
+    CHECK_NEAR(t, 1.357f, 0.02f);
+    CHECK(p.theta == TARGET);
     CHECK_NEAR(p.rate, 0.0f, 1e-3f);
 }
 
@@ -42,7 +42,7 @@ static void test_limits_respected_and_monotonic(void)
         float rate_budget = MAX_ACC * DT + (p.done ? 1e-3f : 1e-4f);
         CHECK_NEAR(p.rate, prev_rate, rate_budget);
         CHECK(p.theta >= prev_theta - 1e-5f);           /* monotonic rise */
-        CHECK(p.theta <= TARGET + 0.02f);               /* no overshoot   */
+        CHECK(p.theta <= TARGET);                       /* no overshoot   */
         prev_theta = p.theta; prev_rate = p.rate;
     }
     CHECK(p.done);
@@ -54,7 +54,7 @@ static void test_negative_target(void)
     trapezoid_init(&p, -TARGET, MAX_RATE, MAX_ACC);
     int ticks = 0;
     while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) { trapezoid_step(&p, DT); ticks++; }
-    CHECK(p.done && fabsf(p.theta + TARGET) < 1e-3f);
+    CHECK(p.done && p.theta == -TARGET);
 }
 
 int main(void)

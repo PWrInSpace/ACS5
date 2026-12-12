@@ -21,8 +21,8 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 - `AIRFRAME_LAUNCH_CONFIRM_*`: after this long in ACCELERATION, a launch is undone if the barometer climbed less than the baro threshold and the IMU-integrated climb is below the IMU threshold. A launch that stands at that tick is confirmed, which [arming](#arming-trigger) waits for. Burnout is not counted before this point, so every motor flown must burn longer than `AIRFRAME_LAUNCH_CONFIRM_S`.
 - `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG`: direction of the pitch-over as a body azimuth, degrees from +X_b toward +Y_b; `maneuver_dir_w` (`control/tilt_setpoint.c`) maps it to the world-horizontal direction the attitude controller tilts toward.
 - `AIRFRAME_TILT_ANGLE_DEG`, `AIRFRAME_VERTICAL_TIME_S`, `AIRFRAME_TILT_MAX_RATE_DEGS`, `AIRFRAME_TILT_MAX_ACCEL_DEGS2`: the pitch-over profile, see [Maneuver sequence](#maneuver-sequence).
-- `AIRFRAME_ATT_KP`, `AIRFRAME_RATE_KP_PY`, `AIRFRAME_RATE_KI_PY`, `AIRFRAME_RATE_KP_ROLL`, `AIRFRAME_RATE_KI_ROLL`: outer-loop and rate-loop gains of the attitude controller, see [Tilt outer loop](#tilt-outer-loop) and [Rate loops and integrator](#rate-loops-and-integrator). The integral time `kp / ki` is 1 s on every axis; retuning a `KP` must carry its `KI` with it. The roll gains (0.01) are a fifth of the pitch and yaw gains (0.05): the roll inertia is about 1/100 of the transverse inertia, and at 0.10 the roll loop limit-cycles in the closed-loop simulator.
-- `AIRFRAME_RATE_INT_LIMIT_RAD`: per-axis integrator clamp of the attitude controller, a deflection; must exceed the deflection that cancels the worst credible trim on that axis.
+- `AIRFRAME_ATT_KP`, `AIRFRAME_RATE_KP_PY`, `AIRFRAME_RATE_KI_PY`, `AIRFRAME_RATE_KP_ROLL`, `AIRFRAME_RATE_KI_ROLL`: outer-loop and rate-loop gains of the attitude controller, see [Tilt outer loop](#tilt-outer-loop) and [Rate loops and integrator](#rate-loops-and-integrator). The integral time `kp / ki` is 1 s on every axis; retuning a `KP` must carry its `KI` with it. The roll gains are a fifth of the pitch and yaw gains because the roll inertia is about 1/100 of the transverse inertia.
+- `AIRFRAME_RATE_INT_LIMIT_DEG`: per-axis integrator clamp of the attitude controller, a deflection; must exceed the deflection that cancels the worst credible trim on that axis.
 - `AIRFRAME_ATT_QBAR_REF_PA`: nominal burnout dynamic pressure, where the attitude gains apply unscaled, see [Scheduling on dynamic pressure](#scheduling-on-dynamic-pressure).
 - `AIRFRAME_QBAR_FLOOR_PA`: about 17 m/s, roughly 1.7 s before apogee on the nominal rocket. Below it the attitude controller drops the proportional paths and holds the integrators, see [Low dynamic pressure hold](#low-dynamic-pressure-hold). The gain-scale clamp (at most 50 times, relative to `AIRFRAME_ATT_QBAR_REF_PA`) stops compensating at 517 Pa, above the floor; between the two the loop gain falls with qbar, to about 0.29 of its tuned value at the floor.
 - `AIRFRAME_MAX_DEFLECTION_RAD`: mechanical canard deflection limit.
@@ -79,7 +79,7 @@ The setpoint is a tilt vector (`control/tilt_setpoint.h`): world horizontal, poi
 | Phase | Entered | Setpoint target |
 |---|---|---|
 | VERTICAL | first armed tick | vertical |
-| TILT | `armed_time_s` reaches `vertical_time_s` | `tilt_angle_rad` along `dir_w` |
+| TILT | armed time reaches `vertical_time_s` | `tilt_angle_rad` along `dir_w` |
 | HOLD | the TILT path is complete | unchanged |
 | RETURN | `burnout` in VERTICAL, TILT or HOLD | vertical, until disarmed |
 | ABORT | data fault, see [Data-fault abort and resume](#data-fault-abort-and-resume) | frozen |
@@ -98,7 +98,7 @@ The tilt error is the rotation that turns the body axis z_w = q·(0, 0, 1) onto 
 
 ### Rate loops and integrator
 
-Each body axis, X (pitch), Y (yaw) and Z (roll), runs a PI loop on its rate. The proportional term passes a first-order low-pass (`target_lpf_alpha`); the integrator is added after it. The three commands go to the mixer, which scales all four canards by one factor when one would exceed `max_deflection_rad`, keeping the direction of the commanded moment. Each canard is then slew-limited.
+Each body axis, X (pitch), Y (yaw) and Z (roll), runs a PI loop on its rate. The proportional term passes a first-order low-pass (`p_lpf_alpha`); the integrator is added after it. The three commands go to the mixer, which scales all four canards by one factor when one would exceed `max_deflection_rad`, keeping the direction of the commanded moment. Each canard is then slew-limited.
 
 There is no derivative term: differentiating the raw gyro at the loop rate multiplies sensor noise by 1/dt, and the airframe supplies its own rate damping.
 
@@ -120,7 +120,7 @@ Below `qbar_floor_pa` the proportional paths are dropped and the mixer receives 
 
 A data fault is a rejected quaternion (`q_valid` false or a non-finite component), a non-finite gyro sample or a stale gyro. ABORT requires `abort_debounce_ticks` consecutive faulted ticks (16 ms), so a single dropped sample or estimator blip does not end the maneuver. Before the debounce expires, a faulted tick keeps the previous rate setpoint when the quaternion is bad, and keeps the previous canard command, with the integrators untouched, when the gyro is bad.
 
-In ABORT the canards slew to neutral and the integrators are held. After `recover_debounce_ticks` (250 ms) of consecutive healthy ticks the controller returns to the phase it left, with the setpoint restarted at the measured body axis and moving toward that phase's target, so drift during the fault is not a step on resume. Recovery is much slower than abort, so an intermittent fault cannot cycle the controller through ABORT. Burnout during ABORT makes RETURN the phase to resume. `armed_time_s` keeps counting through ABORT.
+In ABORT the canards slew to neutral and the integrators are held. After `recover_debounce_ticks` (250 ms) of consecutive healthy ticks the controller returns to the phase it left, with the setpoint restarted at the measured body axis and moving toward that phase's target, so drift during the fault is not a step on resume. Recovery is much slower than abort, so an intermittent fault cannot cycle the controller through ABORT. Burnout during ABORT makes RETURN the phase to resume. Armed time keeps counting through ABORT.
 
 Angular rate and attitude are not checked: there is no abort on either. The sign chain from rate error to canard moment is tested by `test/host/sim/test_mixer_plant.c`, which composes the mixer with the simulator plant, and the servo signs are measured with `docs/bench/servo_bench.md`.
 
@@ -128,7 +128,7 @@ Angular rate and attitude are not checked: there is no abort on either. The sign
 
 ### Accel corrections are gated by flight phase
 
-During powered flight and coast the accelerometer measures thrust and drag, not gravity. On the previous airframe coast drag reads a few tenths of a g pointing aft; levelling against it drives the estimate toward inverted, and the attitude controller reads its tilt from the same quaternion. A gravity-magnitude window cannot tell gravity from drag (a decelerating airframe can read about 1 g, and the margin moves with mass and drag coefficient), so the flight phase (`corrections_inhibited`) gates both the accel and mag corrections; the magnitude window remains only as a check against a faulty sensor.
+During powered flight and coast the accelerometer measures thrust and drag, not gravity. Coast drag reads a few tenths of a g pointing aft; levelling against it drives the estimate toward inverted, and the attitude controller reads its tilt from the same quaternion. A gravity-magnitude window cannot tell gravity from drag (a decelerating airframe can read about 1 g, and the margin moves with mass and drag coefficient), so the flight phase (`corrections_inhibited`) gates both the accel and mag corrections; the magnitude window remains only as a check against a faulty sensor.
 
 ### Attitude recovery after an IMU stall
 
@@ -227,4 +227,4 @@ The closed loop does not model the IMU filter bandwidth and aliasing, sensor sca
 
 The estimator's world frame shares the vertical with the plant's but not the heading. The tilt azimuth `burnout_tilt_dir_deg` is measured from `dir_w` carried into plant axes by the rotation from the latched pad attitude to the plant attitude on the rail. The window of `window_end_tilt_deg` ends when the plant's dynamic pressure first drops below `AIRFRAME_QBAR_FLOOR_PA` after burnout, or at apogee, as in the canard authority check.
 
-`--check-smoke` exits 3 unless the run completed its calibration and datum before ignition, armed 0.9 to 1.3 s after ignition, entered VERTICAL, TILT, HOLD and RETURN in that order with no other phase, tilted more than 3° at burnout within 45° of `dir_w`, kept the plant's roll rate below 90 °/s from 1 s after arming to the end of the window (`max_roll_rate_dps`), and produced no non-finite value. Other exit codes: 1 for a usage, `.aero` or CSV file error, 2 for a plant error.
+`--check-smoke` exits 3 unless the run completed its calibration and datum before ignition, armed 0.9 to 1.3 s after ignition, entered VERTICAL, TILT, HOLD and RETURN in that order with no other phase, tilted more than 3° at burnout within 45° of `dir_w`, ended the window below half the burnout tilt, kept the plant's roll rate below 90 °/s from 1 s after arming to the end of the window (`max_roll_rate_dps`), and produced no non-finite value. Other exit codes: 1 for a usage, `.aero` or CSV file error, 2 for a plant error.

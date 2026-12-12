@@ -1,5 +1,6 @@
 // Attitude controller: sequencer, outer-loop signs, rate loops, gain scheduling, fault handling, output bounds.
 // Inputs are fed open loop; unless a test says otherwise: dir_w = {1, 0}, qbar = qbar_ref, healthy data.
+// Maneuver pinned in setup(): tilt after 0.25 s, 10 deg at 40 deg/s, 160 deg/s^2 is a 0.5 s triangle profile.
 #include "test_assert.h"
 #include <math.h>
 #include <stdint.h>
@@ -11,22 +12,24 @@
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 #include "utils/quat.h"
+#include "test_quat_helpers.h"
 
-#define DT CONTROL_DT_S
+#define DT            CONTROL_DT_S
+#define TILT_RAD      (10.0f * DEG2RAD)
+#define TILT_TICK     ((int)SEC_TO_TICKS(0.25f))
+#define PROFILE_TICKS ((int)SEC_TO_TICKS(0.5f))
 
 static att_ctrl_config_t cfg;
 static att_ctrl_t c;
 static float fins[4];
 
-static quat_t axis_angle(float x, float y, float z, float angle)
-{
-    float s = sinf(angle * 0.5f);
-    return (quat_t){cosf(angle * 0.5f), x * s, y * s, z * s};
-}
-
 static void setup(void)
 {
     cfg = att_ctrl_config_default();
+    cfg.vertical_time_s      = 0.25f;
+    cfg.tilt_angle_rad       = TILT_RAD;
+    cfg.tilt_max_rate_rads   = 40.0f * DEG2RAD;
+    cfg.tilt_max_accel_rads2 = 160.0f * DEG2RAD;
     att_ctrl_init(&c, &cfg);
 }
 
@@ -70,7 +73,7 @@ static void test_phase_names(void)
     CHECK(strcmp(att_ctrl_phase_name((att_ctrl_phase_t)99), "UNKNOWN") == 0);
 }
 
-static void test_disarmed_outputs_zero(void)
+static void test_disarm_zeroes_and_rearm_reseeds(void)
 {
     setup();
     att_ctrl_input_t in = nominal_input();
@@ -93,7 +96,7 @@ static void test_disarmed_outputs_zero(void)
     step(&in);
     for (int k = 0; k < 4; k++) CHECK(fins[k] == 0.0f);
     CHECK(c.phase == ATT_CTRL_IDLE);
-    CHECK(c.armed_time_s == 0.0f);
+    CHECK(c.armed_ticks == 0);
     for (int a = 0; a < 3; a++) CHECK(c.integ[a] == 0.0f && c.filt[a] == 0.0f);
     CHECK(c.cfg.kp_att == cfg.kp_att && c.cfg.dt_s == cfg.dt_s);
 
@@ -102,7 +105,7 @@ static void test_disarmed_outputs_zero(void)
     in.q = axis_angle(-1.0f, 0.0f, 0.0f, 5.0f * DEG2RAD);
     step(&in);
     CHECK(c.phase == ATT_CTRL_VERTICAL);
-    CHECK(c.armed_time_s == 0.0f);
+    CHECK(c.armed_ticks == 0);
     CHECK_NEAR(c.sp.from[0], 0.0f, 1e-6f);
     CHECK_NEAR(c.sp.from[1], 5.0f * DEG2RAD, 1e-6f);
 }
@@ -111,25 +114,23 @@ static void test_phase_sequence(void)
 {
     setup();
     att_ctrl_input_t in = nominal_input();
-    const int tilt_tick = 125;
-
     step(&in);
     CHECK(c.phase == ATT_CTRL_VERTICAL);
-    for (int t = 1; t < tilt_tick; t++) {
+    for (int t = 1; t < TILT_TICK; t++) {
         step(&in);
         CHECK(c.phase == ATT_CTRL_VERTICAL);
     }
     step(&in);
     CHECK(c.phase == ATT_CTRL_TILT);
 
-    int t = tilt_tick;
-    while (c.phase == ATT_CTRL_TILT && t < tilt_tick + 1000) {
+    int t = TILT_TICK;
+    while (c.phase == ATT_CTRL_TILT && t < TILT_TICK + 4 * PROFILE_TICKS) {
         step(&in);
         t++;
     }
     CHECK(c.phase == ATT_CTRL_HOLD);
-    CHECK(t <= tilt_tick + 250 + 2);
-    CHECK_NEAR(c.sp.s[0], 10.0f * DEG2RAD, 1e-5f);
+    CHECK(t <= TILT_TICK + PROFILE_TICKS + 2);
+    CHECK_NEAR(c.sp.s[0], TILT_RAD, 1e-5f);
     CHECK_NEAR(c.sp.s[1], 0.0f, 1e-5f);
 
     run(&in, 100);
@@ -148,14 +149,13 @@ static void test_phase_sequence(void)
     CHECK(c.phase == ATT_CTRL_RETURN);
 }
 
-/* 0.75 s: the summed float dt reads 0.749997 s on tick 375. */
 static void test_tilt_starts_on_the_tick(void)
 {
     setup();
     cfg.vertical_time_s = 0.75f;
     att_ctrl_init(&c, &cfg);
     att_ctrl_input_t in = nominal_input();
-    run(&in, 375);
+    run(&in, (int)SEC_TO_TICKS(0.75f));
     CHECK(c.phase == ATT_CTRL_VERTICAL);
     step(&in);
     CHECK(c.phase == ATT_CTRL_TILT);
@@ -179,7 +179,7 @@ static void test_burnout_mid_tilt(void)
 {
     setup();
     att_ctrl_input_t in = nominal_input();
-    run(&in, 126 + 125);   /* TILT entered on tick 125, then half the 250-tick profile */
+    run(&in, TILT_TICK + 1 + PROFILE_TICKS / 2);
     CHECK(c.phase == ATT_CTRL_TILT);
     const float s0[2] = {c.sp.s[0], c.sp.s[1]};
     CHECK(hypotf(s0[0], s0[1]) > 3.0f * DEG2RAD);
@@ -232,18 +232,6 @@ static void test_outer_loop_sign(void)
     CHECK_NEAR(hypotf(c.rate_sp[0], c.rate_sp[1]), cfg.rate_limit_rads, 1e-5f);
 }
 
-static void test_roll_damping(void)
-{
-    setup();
-    att_ctrl_input_t in = nominal_input();
-    in.rate_b[2] = 1.0f;
-    run(&in, 50);
-    for (int i = 0; i < 4; i++) {
-        CHECK(fins[i] < 0.0f);
-        CHECK_NEAR(fins[i], fins[0], 1e-7f);
-    }
-}
-
 /* A positive body rate on any axis commands a negative moment about it, through the mixer. */
 static void test_rate_damping_every_axis(void)
 {
@@ -271,7 +259,7 @@ static void test_integrator_freezes_on_saturation(void)
     setup();
     att_ctrl_input_t in = nominal_input();
     /* roll error whose first-tick P path alone is twice the canard limit */
-    const float err = 2.0f * cfg.max_deflection_rad / (cfg.target_lpf_alpha * cfg.kp_rate[2]);
+    const float err = 2.0f * cfg.max_deflection_rad / (cfg.p_lpf_alpha * cfg.kp_rate[2]);
     in.rate_b[2] = -err;
     step(&in);
     CHECK(c.mix_scale < 1.0f);
@@ -406,7 +394,7 @@ static void test_data_fault_abort_and_resume(void)
 
     run(&in, (int)SEC_TO_TICKS(1.0f));
     CHECK(c.phase == ATT_CTRL_HOLD);
-    CHECK_NEAR(c.sp.s[0], 10.0f * DEG2RAD, 1e-5f);
+    CHECK_NEAR(c.sp.s[0], TILT_RAD, 1e-5f);
     CHECK_NEAR(c.sp.s[1], 0.0f, 1e-5f);
 }
 
@@ -597,13 +585,12 @@ static void test_output_bounds(void)
 int main(void)
 {
     test_phase_names();
-    test_disarmed_outputs_zero();
+    test_disarm_zeroes_and_rearm_reseeds();
     test_phase_sequence();
     test_tilt_starts_on_the_tick();
     test_bumpless();
     test_burnout_mid_tilt();
     test_outer_loop_sign();
-    test_roll_damping();
     test_rate_damping_every_axis();
     test_integrator_freezes_on_saturation();
     test_gain_schedule();

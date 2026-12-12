@@ -2,11 +2,7 @@
 
 #include <math.h>
 
-/* v limited to [-limit, limit]; NaN passes through. */
-static double clamp_abs(double v, double limit)
-{
-    return v > limit ? limit : v < -limit ? -limit : v;
-}
+#include "sim_math.h"
 
 void servo_model_step(servo_model_t *m, const float cmd_rad[4], double dt_s)
 {

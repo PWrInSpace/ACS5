@@ -9,17 +9,6 @@
 /* State vector: CG position and velocity (world), q (w, x, y, z), body rate. */
 enum { S_POS = 0, S_VEL = 3, S_Q = 6, S_W = 10, N_STATE = 13 };
 
-typedef struct {
-    double mach, qbar_pa, airspeed_ms, alpha_rad, thrust_n, mass_kg;
-    double specific_force_b[3], moment_b[3];
-} diag_t;
-
-/* v limited to [-limit, limit]; NaN passes through. */
-static double clamp_abs(double v, double limit)
-{
-    return v > limit ? limit : v < -limit ? -limit : v;
-}
-
 static void rail_axis(const plant_config_t *cfg, double e[3])
 {
     const double tilt = cfg->rail_tilt_deg * SIM_DEG2RAD, az = cfg->rail_azimuth_deg * SIM_DEG2RAD;
@@ -38,8 +27,8 @@ void plant_init(plant_t *p, const plant_config_t *cfg)
     p->q = dquat_mul(dquat_from_axis_angle(tilt_axis, cfg->rail_tilt_deg * SIM_DEG2RAD),
                      dquat_from_axis_angle(up, cfg->pad_roll_deg * SIM_DEG2RAD));
     p->on_rail = 0.0 < cfg->aero->rail_length_m;
-    p->mass_kg = aero_mass_at(cfg->aero, 0.0).mass_kg;
-    dquat_rotate(dquat_conj(p->q), rest_force_w, p->specific_force_b);
+    p->diag.mass_kg = aero_mass_at(cfg->aero, 0.0).mass_kg;
+    dquat_rotate(dquat_conj(p->q), rest_force_w, p->diag.specific_force_b);
 }
 
 /* Air velocity relative to the body point lever ahead of the CG along z_b, body axes. */
@@ -104,7 +93,7 @@ static void aero_loads(const plant_config_t *cfg, const aero_row_t *r, const dou
 }
 
 static bool derivative(const plant_config_t *cfg, const double delta[4], double t, bool on_rail,
-                       const double s[N_STATE], double ds[N_STATE], diag_t *diag,
+                       const double s[N_STATE], double ds[N_STATE], plant_diag_t *diag,
                        char *err, size_t err_len)
 {
     const aero_model_t *m = cfg->aero;
@@ -209,7 +198,7 @@ bool plant_step(plant_t *p, const plant_config_t *cfg, const double delta_rad[4]
     s0[S_Q + 3] = p->q.z;
     memcpy(&s0[S_W], p->w_b, sizeof p->w_b);
 
-    diag_t first, later;
+    plant_diag_t first, later;
     for (int j = 0; j < 4; j++) {
         for (int i = 0; i < N_STATE; i++)
             s[i] = s0[i] + NODE[j] * h_s * k[i];
@@ -243,13 +232,6 @@ bool plant_step(plant_t *p, const plant_config_t *cfg, const double delta_rad[4]
         rail_axis(cfg, e);
         p->on_rail = dvec3_dot(p->pos_w, e) < cfg->aero->rail_length_m;
     }
-    p->mach = first.mach;
-    p->qbar_pa = first.qbar_pa;
-    p->airspeed_ms = first.airspeed_ms;
-    p->alpha_rad = first.alpha_rad;
-    p->thrust_n = first.thrust_n;
-    p->mass_kg = first.mass_kg;
-    memcpy(p->specific_force_b, first.specific_force_b, sizeof p->specific_force_b);
-    memcpy(p->moment_b, first.moment_b, sizeof p->moment_b);
+    p->diag = first;
     return true;
 }

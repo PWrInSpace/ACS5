@@ -5,13 +5,8 @@
 #include <stdio.h>
 
 #include "utils/quat.h"
+#include "test_quat_helpers.h"
 #include "utils/mathx.h"
-
-static quat_t axis_angle(float x, float y, float z, float angle)
-{
-    float s = sinf(angle * 0.5f);
-    return (quat_t){cosf(angle * 0.5f), x * s, y * s, z * s};
-}
 
 static void test_mul_identity(void)
 {

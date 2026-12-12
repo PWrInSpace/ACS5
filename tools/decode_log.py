@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Decode an ACS5 binary flight log (LOG_NNN.BIN) into CSV.
 
-Record layout: Core/Inc/log/log_record.h (version 3, 250 bytes, little-endian),
-described in docs/log_format.md.
+Record layout: Core/Inc/log/log_record.h, described in docs/log_format.md.
 """
 import argparse
 import csv
@@ -123,6 +122,19 @@ def next_valid(buf: bytes, off: int) -> int | None:
         off += 1
 
 
+def other_versions(buf: bytes) -> set[int]:
+    """Versions other than VERSION in headers that carry MAGIC."""
+    magic = struct.pack("<I", MAGIC)
+    found: set[int] = set()
+    off = buf.find(magic)
+    while 0 <= off <= len(buf) - 6:
+        (version,) = struct.unpack_from("<H", buf, off + 4)
+        if version != VERSION:
+            found.add(version)
+        off = buf.find(magic, off + 1)
+    return found
+
+
 def decode(buf: bytes, stats: Stats) -> Iterator[list[Cell]]:
     """Yield CSV rows, accumulating counters into stats (tail_bytes is set once exhausted).
 
@@ -169,7 +181,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         with open(path, "rb") as fh:
             buf = fh.read()
         if next_valid(buf, 0) is None:
-            print(f"decode_log: {path}: no valid records", file=sys.stderr)
+            older = ", ".join(str(v) for v in sorted(other_versions(buf)))
+            hint = f" (found version {older}; this decoder reads version {VERSION})" if older else ""
+            print(f"decode_log: {path}: no valid records{hint}", file=sys.stderr)
             return 1
         stats = Stats()
         if args.output:

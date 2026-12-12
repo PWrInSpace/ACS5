@@ -10,11 +10,15 @@
 #include "flight/arming.h"
 #include "flight/baro_datum.h"
 #include "flight/flight_sm.h"
+#include "utils/control_rate.h"
 #include "utils/quat.h"
 
-/* 5x the worst publish gap (two polls on a temperature cycle); well inside the
- * estimator's 0.5 s baro blend, so a dead part cannot drag pos Z. */
-#define FLIGHT_CORE_BARO_MAX_AGE_US 100000u
+/* One MS5611 state step per call; at OSR 4096 a conversion needs 9.04 ms, so
+ * 10 ms is the fastest schedulable poll that never finds the ADC busy. */
+#define FLIGHT_CORE_BARO_POLL_TICKS HZ_TO_TICKS(100.0f)
+/* Matches the MMC5983MA's continuous-measurement rate; polling faster only
+ * spends an SPI status transaction to be told the sample has not changed. */
+#define FLIGHT_CORE_MAG_POLL_TICKS  HZ_TO_TICKS(100.0f)
 
 typedef struct
 {
@@ -34,6 +38,7 @@ typedef struct
 {
     float fin_cmd_rad[4];         /* canard i deflection, docs/aero_format.md sign */
     bool  lock_open;              /* canard lock command */
+    bool  baro_valid;             /* last baro sample recent enough to use */
 } flight_core_output_t;
 
 typedef struct

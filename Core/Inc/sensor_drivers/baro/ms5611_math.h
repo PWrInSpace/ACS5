@@ -4,6 +4,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Pressure samples between temperature refreshes; at a 10 ms poll the
+ * compensation temperature stays under ~0.2 s old. */
+#define MS5611_TEMP_EVERY_N 16U
+
 /* Datasheet compensation with 2nd-order correction; c = PROM C1..C6. int64_t
  * throughout: the datasheet intermediates reach ~58 bits. */
 void ms5611_compensate(uint32_t d1, uint32_t d2, const uint16_t c[6],

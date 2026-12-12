@@ -53,14 +53,6 @@ static void test_baro_vel_needs_recent_baro(void)
     CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_STANDBY, true, false));
 }
 
-static void test_baro_freshness(void)
-{
-    CHECK(!baro_sample_fresh(0u, 50000u, 100000u));
-    CHECK(baro_sample_fresh(1000u, 100999u, 100000u));
-    CHECK(!baro_sample_fresh(1000u, 101000u, 100000u));
-    CHECK(baro_sample_fresh(0xFFFFFF00u, 0x00000100u, 100000u));   /* counter wrap */
-}
-
 int main(void)
 {
     test_pad_trusts_gravity_and_clamps_drift();
@@ -69,6 +61,5 @@ int main(void)
     test_baro_vel_needs_datum_on_pad();
     test_baro_vel_off_where_flight_sm_does_not_compute_it();
     test_baro_vel_needs_recent_baro();
-    test_baro_freshness();
     return test_report("estimator_policy");
 }
