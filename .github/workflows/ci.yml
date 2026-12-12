@@ -46,6 +46,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format cppcheck
       - name: clang-format
         run: git ls-files $SOURCES | xargs clang-format --dry-run --Werror
+      - name: cppcheck
+        run: >
+          cppcheck --std=c11 -I Core/Inc -I test/host -I test/host/sim --enable=warning,portability
+          --inline-suppr --suppress=missingIncludeSystem --suppress=missingInclude --error-exitcode=1 -q
+          Core/Src/filter Core/Src/flight Core/Src/control Core/Src/log Core/Src/utils
+          Core/Src/sensor_drivers Core/Src/tasks Core/Src/buzzer test/host
 
   firmware:
     runs-on: ubuntu-24.04

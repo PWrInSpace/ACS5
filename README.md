@@ -59,8 +59,8 @@ machine, arming, attitude controller, the flight tick, parsers, log format, sens
 math) plus the host simulator's plant tests, its open-loop cross-check against
 `tools/aero` and a closed-loop smoke flight of `flight_tick`, built with ASan and
 UBSan. CI
-(`.github/workflows/ci.yml`) runs them and builds Debug, Release and Bench on
-every push.
+(`.github/workflows/ci.yml`) runs them, builds Debug, Release and Bench, and
+checks project C with clang-format (`.clang-format`) and cppcheck on every push.
 
 ## Architecture
 

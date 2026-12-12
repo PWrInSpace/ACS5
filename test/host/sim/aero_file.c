@@ -80,9 +80,14 @@ typedef struct
 /* printf arguments for "%.*s": the field, cut to 40 characters. */
 #define SHOWN(f) (int)((f).n < 40 ? (f).n : 40), (f).s
 
-static double cell(const void *row, size_t offset) { return *(const double *)((const char *)row + offset); }
+static double cell(const void *row, size_t offset)
+{
+    double v;
+    memcpy(&v, (const char *)row + offset, sizeof v);
+    return v;
+}
 
-static void set_cell(void *row, size_t offset, double v) { *(double *)((char *)row + offset) = v; }
+static void set_cell(void *row, size_t offset, double v) { memcpy((char *)row + offset, &v, sizeof v); }
 
 static bool __attribute__((format(printf, 2, 3))) fail(reader_t *r, const char *fmt, ...)
 {
