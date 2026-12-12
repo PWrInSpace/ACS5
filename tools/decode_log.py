@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decode an ACS5 binary flight log (LOG_NNN.BIN) into CSV.
 
-Record layout: Core/Inc/log/log_record.h (version 2, 212 bytes, little-endian),
+Record layout: Core/Inc/log/log_record.h (version 3, 250 bytes, little-endian),
 described in docs/log_format.md.
 """
 import argparse
@@ -18,8 +18,8 @@ Cell = int | float | str
 Convert = Callable[[Sequence[Any]], list[Cell]]
 
 MAGIC = 0x474C3541
-VERSION = 2
-SIZE = 212
+VERSION = 3
+SIZE = 250
 
 STATES = {0: "STANDBY", 1: "ACCEL", 2: "FREE_FLT", 3: "FALLING", 4: "RECOVERY"}
 
@@ -45,7 +45,8 @@ def _state(v: Sequence[Any]) -> list[Cell]:
     return [STATES.get(v[0], v[0])]
 
 
-_FLAG_NAMES = ("gnss_fix", "accel_clipped", "gyro_clipped_x", "gyro_clipped_y", "gyro_clipped_z", "rate_fresh")
+_FLAG_NAMES = ("gnss_fix", "accel_clipped", "gyro_clipped_x", "gyro_clipped_y", "gyro_clipped_z", "rate_fresh",
+               "lock_open", "launch_confirmed")
 
 HEADER = "IHH"
 FIELDS = (
@@ -60,8 +61,11 @@ FIELDS = (
            "gyro_raw_x", "gyro_raw_y", "gyro_raw_z",
            "mag_raw_x", "mag_raw_y", "mag_raw_z",
            "baro_alt", "baro_press", "baro_temp"),
-    _degrees("theta_sp_deg", "rate_sp_dps", "theta_meas_deg", "canard_cmd_deg"),
-    _plain("H", "canard_us"),
+    _degrees("tilt_sp_x_deg", "tilt_sp_y_deg", "tilt_meas_x_deg", "tilt_meas_y_deg",
+             "rate_sp_x_dps", "rate_sp_y_dps", "rate_sp_z_dps",
+             "fin_cmd_0_deg", "fin_cmd_1_deg", "fin_cmd_2_deg", "fin_cmd_3_deg"),
+    _plain("H", "fin_us_0", "fin_us_1", "fin_us_2", "fin_us_3"),
+    _plain("f", "qbar"),
     _plain("B", "gnss_sv", "false_launches"),
     _plain("f", "gnss_n_m", "gnss_e_m", "gnss_d_m", "gnss_vn", "gnss_ve", "gnss_vd"),
     _plain("i", "gnss_lat_1e7", "gnss_lon_1e7", "gnss_h_msl_mm"),

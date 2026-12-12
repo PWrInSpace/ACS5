@@ -12,9 +12,27 @@ static log_record_t sample(uint32_t i)
     memset(&r, 0, sizeof r);
     r.tick_ms        = 1000u + 8u * i;
     r.flight_state   = 2;
-    r.flags          = LOG_FLAG_GNSS_FIX | LOG_FLAG_RATE_FRESH;
+    r.ctrl_phase     = 3;
+    r.flags          = LOG_FLAG_GNSS_FIX | LOG_FLAG_RATE_FRESH | LOG_FLAG_LOCK_OPEN |
+                       (i > 0 ? LOG_FLAG_LAUNCH_CONFIRMED : 0u);
     r.pos_m[2]       = 100.0f + (float)i;
     r.eul_rad[2]     = 0.5f;
+    r.ctrl_tilt_sp_rad[0]   = 0.125f;
+    r.ctrl_tilt_sp_rad[1]   = -0.0625f;
+    r.ctrl_tilt_meas_rad[0] = 0.25f;
+    r.ctrl_tilt_meas_rad[1] = -0.375f;
+    r.ctrl_rate_sp_rads[0]  = 0.5f;
+    r.ctrl_rate_sp_rads[1]  = -0.75f;
+    r.ctrl_rate_sp_rads[2]  = 1.25f;
+    r.ctrl_fin_cmd_rad[0]   = 0.03125f;
+    r.ctrl_fin_cmd_rad[1]   = -0.046875f;
+    r.ctrl_fin_cmd_rad[2]   = 0.0625f;
+    r.ctrl_fin_cmd_rad[3]   = -0.09375f;
+    r.ctrl_fin_us[0]        = (uint16_t)(1500u + i);
+    r.ctrl_fin_us[1]        = 1400u;
+    r.ctrl_fin_us[2]        = 1600u;
+    r.ctrl_fin_us[3]        = 1550u;
+    r.qbar_pa               = 12345.5f;
     r.gnss_lat_1e7   = 521234567;
     r.gyro_bias_n    = 12345u;
     r.log_dropped    = 0u;

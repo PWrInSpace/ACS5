@@ -1,7 +1,9 @@
 """Decode the sample written by test_log_record and check it field by field."""
 import math
 import pathlib
+import struct
 import sys
+import zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
 import decode_log  # noqa: E402
@@ -11,6 +13,11 @@ def _drain(buf):
     stats = decode_log.Stats()
     rows = list(decode_log.decode(buf, stats))
     return rows, (stats.records, stats.seq_missing, stats.corrupt_bytes, stats.tail_bytes)
+
+
+def _sealed(body):
+    """body followed by its CRC-32, as a record ends."""
+    return body + struct.pack("<I", zlib.crc32(body))
 
 
 buf = pathlib.Path(sys.argv[1]).read_bytes()
@@ -26,6 +33,17 @@ assert all(abs(r["eul_z_deg"] - math.degrees(0.5)) < 1e-4 for r in rows)
 assert rows[0]["gnss_lat_1e7"] == 521234567 and rows[0]["gyro_bias_n"] == 12345
 assert rows[2]["log_dropped"] == 1 and rows[2]["tick_ms"] == 1016
 assert [r["spi_errors"] for r in rows] == [3, 4, 5] and rows[0]["gnss_errors"] == 70000
+assert all(r["ctrl_phase"] == 3 and r["lock_open"] == 1 for r in rows)
+assert [r["launch_confirmed"] for r in rows] == [0, 1, 1]
+for col, rad in (("tilt_sp_x_deg", 0.125), ("tilt_sp_y_deg", -0.0625),
+                 ("tilt_meas_x_deg", 0.25), ("tilt_meas_y_deg", -0.375),
+                 ("rate_sp_x_dps", 0.5), ("rate_sp_y_dps", -0.75), ("rate_sp_z_dps", 1.25),
+                 ("fin_cmd_0_deg", 0.03125), ("fin_cmd_1_deg", -0.046875),
+                 ("fin_cmd_2_deg", 0.0625), ("fin_cmd_3_deg", -0.09375)):
+    assert all(abs(r[col] - math.degrees(rad)) < 1e-4 for r in rows), col
+assert [r["fin_us_0"] for r in rows] == [1500, 1501, 1502]
+assert (rows[0]["fin_us_1"], rows[0]["fin_us_2"], rows[0]["fin_us_3"]) == (1400, 1600, 1550)
+assert all(r["qbar"] == 12345.5 for r in rows)
 # A preallocated tail holds whatever the card held; a damaged record mid-file is corrupt.
 rec = decode_log.SIZE
 dirty = bytearray(buf[:3 * rec]) + bytes((i * 37 + 11) & 0xFF for i in range(4096))
@@ -35,4 +53,13 @@ damaged = bytearray(buf[:3 * rec])
 damaged[rec + 50] ^= 0xFF
 _, (records, gaps, corrupt, tail) = _drain(bytes(damaged))
 assert (records, corrupt, tail) == (2, rec, 0), (records, corrupt, tail)
+# Version 2 records, and a version 3 layout labelled version 2, are not decoded.
+v2_head = struct.pack("<IHHII", decode_log.MAGIC, 2, 212, 2, 1008)
+v2 = _sealed(v2_head + bytes(212 - len(v2_head) - 4))
+assert len(v2) == 212
+relabelled = bytearray(buf[:rec - 4])
+relabelled[4:6] = struct.pack("<H", 2)
+mixed = v2 + buf[:rec] + _sealed(bytes(relabelled)) + buf[rec:3 * rec]
+_, (records, gaps, corrupt, tail) = _drain(mixed)
+assert (records, corrupt, tail) == (3, 212 + rec, 0), (records, corrupt, tail)
 print("decode_log: OK")

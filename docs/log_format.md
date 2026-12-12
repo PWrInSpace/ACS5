@@ -14,7 +14,7 @@ cannot be read or written.
 
 ## File
 
-- A sequence of fixed-size records, 212 bytes each, little-endian, no file header.
+- A sequence of fixed-size records, 250 bytes each, little-endian, no file header.
 - The file is preallocated (32 MB, contiguous) when opened, so its size on the card
   is not the amount logged. The never-written tail holds whatever the card held, so
   the decoder does not stop at it: it scans the whole file for valid records
@@ -32,22 +32,22 @@ cannot be read or written.
 Records travel through a 64-record queue. When the card stalls longer than the
 queue covers, records are dropped: `seq` skips and `log_dropped` counts them.
 
-## Record (`log_record_t`, version 2)
+## Record (`log_record_t`, version 3)
 
 Defined in `Core/Inc/log/log_record.h`; `tools/decode_log.py` mirrors it and reads
-version 2 only.
+version 3 only.
 
 | Offset | Type | Field | Unit / meaning |
 |---|---|---|---|
 | 0 | u32 | `magic` | `0x474C3541` |
-| 4 | u16 | `version` | 2 |
-| 6 | u16 | `size` | 212 |
+| 4 | u16 | `version` | 3 |
+| 6 | u16 | `size` | 250 |
 | 8 | u32 | `seq` | consecutive per record published, dropped ones included |
 | 12 | u32 | `tick_ms` | RTOS tick |
 | 16 | u8 | `flight_state` | 0 STANDBY, 1 ACCELERATION, 2 FREE_FLIGHT, 3 FALLING, 4 RECOVERY |
 | 17 | u8 | `ctrl_phase` | `att_ctrl_phase_t`: 0 IDLE, 1 VERTICAL, 2 TILT, 3 HOLD, 4 RETURN, 5 ABORT |
 | 18 | u8 | `ctrl_arm` | `ctrl_arm_state_t` |
-| 19 | u8 | `flags` | bit 0 GNSS fix, 1 accel clipped, 2–4 gyro X/Y/Z clipped (chip axes), 5 rate measured this tick |
+| 19 | u8 | `flags` | bit 0 GNSS fix, 1 accel clipped, 2–4 gyro X/Y/Z clipped (chip axes), 5 rate measured this tick, 6 canard lock commanded open, 7 launch confirmed (`flight_sm_t.launch_confirmed`) |
 | 20 | f32[3] | `pos_m` | world, pad origin, m |
 | 32 | f32[3] | `vel_mps` | m/s |
 | 44 | f32[3] | `acc_mps2` | world, gravity removed, m/s² |
@@ -60,24 +60,26 @@ version 2 only.
 | 120 | f32 | `baro_alt_m` | above the pad datum |
 | 124 | f32 | `baro_press_pa` | Pa |
 | 128 | f32 | `baro_temp_c` | die temperature, °C |
-| 132 | f32 | `ctrl_theta_sp_rad` | tilt setpoint magnitude: commanded angle of body +Z from world up |
-| 136 | f32 | `ctrl_rate_sp_rads` | pitch (body X) rate setpoint |
-| 140 | f32 | `ctrl_theta_meas_rad` | measured tilt: angle of body +Z from world up |
-| 144 | f32 | `ctrl_canard_cmd_rad` | commanded deflection of canard 0 |
-| 148 | u16 | `ctrl_canard_us` | fin 0 pulse after the servo slew limit |
-| 150 | u8 | `gnss_num_sv` | satellites used |
-| 151 | u8 | `false_launch_count` | launches undone by the baro/IMU check (saturates at 255) |
-| 152 | f32[3] | `gnss_ned_m` | from the pad datum, Down positive |
-| 164 | f32[3] | `gnss_vel_ned_mps` | Down positive |
-| 176 | i32 | `gnss_lat_1e7` | deg × 1e7 |
-| 180 | i32 | `gnss_lon_1e7` | deg × 1e7 |
-| 184 | i32 | `gnss_h_msl_mm` | mm |
-| 188 | u32 | `gyro_bias_n` | pad samples behind the gyro bias |
-| 192 | u32 | `log_dropped` | records lost to a full queue so far |
-| 196 | u32 | `log_errors` | SD write/sync failures so far |
-| 200 | u32 | `spi_errors` | sensor-bus (IMU, baro, mag) transfers the SPI HAL failed so far |
-| 204 | u32 | `gnss_errors` | GNSS bring-up failures, silence re-inits and UART receive errors so far |
-| 208 | u32 | `crc32` | CRC-32 (zlib) over bytes 0–207 |
+| 132 | f32[2] | `ctrl_tilt_sp_rad` | tilt setpoint vector, world (x, y): direction the nose leans, magnitude the angle of body +Z from world up, rad |
+| 140 | f32[2] | `ctrl_tilt_meas_rad` | measured tilt vector, same convention, rad |
+| 148 | f32[3] | `ctrl_rate_sp_rads` | body X (pitch), Y (yaw), Z (roll) rate setpoints, rad/s |
+| 160 | f32[4] | `ctrl_fin_cmd_rad` | canard i deflection commanded by the controller, after its slew limit, rad; sign as in `docs/aero_format.md` |
+| 176 | u16[4] | `ctrl_fin_us` | canard i servo pulse after the servo slew limit, µs |
+| 184 | f32 | `qbar_pa` | dynamic pressure fed to the controller this tick, Pa; 0 = unknown |
+| 188 | u8 | `gnss_num_sv` | satellites used |
+| 189 | u8 | `false_launch_count` | launches undone by the baro/IMU check (saturates at 255) |
+| 190 | f32[3] | `gnss_ned_m` | from the pad datum, Down positive |
+| 202 | f32[3] | `gnss_vel_ned_mps` | Down positive |
+| 214 | i32 | `gnss_lat_1e7` | deg × 1e7 |
+| 218 | i32 | `gnss_lon_1e7` | deg × 1e7 |
+| 222 | i32 | `gnss_h_msl_mm` | mm |
+| 226 | u32 | `gyro_bias_n` | pad samples behind the gyro bias |
+| 230 | u32 | `log_dropped` | records lost to a full queue so far |
+| 234 | u32 | `log_errors` | SD write/sync failures so far |
+| 238 | u32 | `spi_errors` | sensor-bus (IMU, baro, mag) transfers the SPI HAL failed so far |
+| 242 | u32 | `gnss_errors` | GNSS bring-up failures, silence re-inits and UART receive errors so far |
+| 246 | u32 | `crc32` | CRC-32 (zlib) over bytes 0–245 |
 
 The CSV from the decoder converts angles to degrees (`eul_*_deg`, `roll_twist_deg`,
-`theta_*_deg`, `rate_sp_dps`, `canard_cmd_deg`); other columns keep the units above.
+`tilt_sp_*_deg`, `tilt_meas_*_deg`, `rate_sp_*_dps`, `fin_cmd_*_deg`); other columns keep
+the units above.

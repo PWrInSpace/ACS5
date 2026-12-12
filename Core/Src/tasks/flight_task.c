@@ -522,12 +522,14 @@ static void fill_log_record(log_record_t *rec, const float eul[3], const flight_
     rec->ctrl_phase   = (uint8_t)ctrl->phase;
     rec->ctrl_arm     = (uint8_t)g_core.arm.state;
     const iim42653_sample_t *imu = &g_fd.imu_sample;
-    rec->flags = (uint8_t)((imu->accel_clipped   ? LOG_FLAG_ACCEL_CLIPPED  : 0u) |
-                           (imu->gyro_clipped[0] ? LOG_FLAG_GYRO_CLIPPED_X : 0u) |
-                           (imu->gyro_clipped[1] ? LOG_FLAG_GYRO_CLIPPED_Y : 0u) |
-                           (imu->gyro_clipped[2] ? LOG_FLAG_GYRO_CLIPPED_Z : 0u) |
-                           (est->rate_fresh      ? LOG_FLAG_RATE_FRESH     : 0u) |
-                           (g_gnss.fix_valid     ? LOG_FLAG_GNSS_FIX       : 0u));
+    rec->flags = (uint8_t)((imu->accel_clipped              ? LOG_FLAG_ACCEL_CLIPPED    : 0u) |
+                           (imu->gyro_clipped[0]            ? LOG_FLAG_GYRO_CLIPPED_X   : 0u) |
+                           (imu->gyro_clipped[1]            ? LOG_FLAG_GYRO_CLIPPED_Y   : 0u) |
+                           (imu->gyro_clipped[2]            ? LOG_FLAG_GYRO_CLIPPED_Z   : 0u) |
+                           (est->rate_fresh                 ? LOG_FLAG_RATE_FRESH       : 0u) |
+                           (g_gnss.fix_valid                ? LOG_FLAG_GNSS_FIX         : 0u) |
+                           (ctrl_arm_lock_open(&g_core.arm) ? LOG_FLAG_LOCK_OPEN        : 0u) |
+                           (g_core.sm.launch_confirmed      ? LOG_FLAG_LAUNCH_CONFIRMED : 0u));
     for (int i = 0; i < 3; i++) {
         rec->pos_m[i]        = est->pos[i];
         rec->vel_mps[i]      = est->vel[i];
@@ -537,17 +539,22 @@ static void fill_log_record(log_record_t *rec, const float eul[3], const flight_
         rec->accel_raw_mps2[i] = imu->accel_raw_mps2[i];
         rec->gyro_raw_rads[i]  = imu->gyro_raw_rads[i];
         rec->mag_raw_ut[i]     = g_fd.mag_sample.field_raw_ut[i];
+        rec->ctrl_rate_sp_rads[i] = ctrl->rate_sp[i];
+    }
+    for (int i = 0; i < 2; i++) {
+        rec->ctrl_tilt_sp_rad[i]   = ctrl->sp.s[i];
+        rec->ctrl_tilt_meas_rad[i] = ctrl->tilt_meas[i];
+    }
+    for (uint8_t i = 0; i < SERVO_T75_FIN_COUNT; i++) {
+        rec->ctrl_fin_cmd_rad[i] = out->fin_cmd_rad[i];
+        rec->ctrl_fin_us[i]      = servo_bank_t75_current_pulse_us(&g_servos, i);
     }
     memcpy(rec->eul_rad, eul, sizeof rec->eul_rad);
     rec->roll_twist_rad      = quat_twist_angle(est->q, k_roll_axis);
     rec->baro_alt_m          = g_core.baro_alt_m;
     rec->baro_press_pa       = g_core.baro_pressure_pa;
     rec->baro_temp_c         = g_core.baro_temp_c;
-    rec->ctrl_theta_sp_rad   = hypotf(ctrl->sp.s[0], ctrl->sp.s[1]);
-    rec->ctrl_rate_sp_rads   = ctrl->rate_sp[0];
-    rec->ctrl_theta_meas_rad = hypotf(ctrl->tilt_meas[0], ctrl->tilt_meas[1]);
-    rec->ctrl_canard_cmd_rad = out->fin_cmd_rad[0];
-    rec->ctrl_canard_us      = servo_bank_t75_current_pulse_us(&g_servos, 0);
+    rec->qbar_pa             = g_core.qbar_pa;
     rec->false_launch_count  = (uint8_t)(g_core.sm.false_launch_count > 255u
                                              ? 255u : g_core.sm.false_launch_count);
     rec->gyro_bias_n         = est->gyro_bias_n;
