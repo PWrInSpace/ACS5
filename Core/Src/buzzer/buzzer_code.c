@@ -6,7 +6,4 @@ bool buzzer_code_tone_on(uint8_t code, uint32_t t_ms)
     return t / BUZZER_CODE_SLOT_MS < code && t % BUZZER_CODE_SLOT_MS < BUZZER_CODE_BEEP_MS;
 }
 
-bool buzzer_ready_tone_on(uint32_t ms_since_ready)
-{
-    return ms_since_ready < BUZZER_READY_MS;
-}
+bool buzzer_ready_tone_on(uint32_t ms_since_ready) { return ms_since_ready < BUZZER_READY_MS; }

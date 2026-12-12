@@ -6,19 +6,22 @@
 
 #define AERO_MAX_ROWS 256
 
-typedef struct {
-    double mach, nose_cna, nose_x_cp_m, tail_cna, tail_x_cp_m, canard_fin_cna,
-           tail_clp, canard_clp, canard_roll_forcing, cd_off, cd_on;
+typedef struct
+{
+    double mach, nose_cna, nose_x_cp_m, tail_cna, tail_x_cp_m, canard_fin_cna, tail_clp, canard_clp,
+        canard_roll_forcing, cd_off, cd_on;
 } aero_row_t;
 
-typedef struct {
+typedef struct
+{
     double t_s, thrust_n, mass_kg, x_cg_m, ixx_kgm2, iyy_kgm2;
 } mass_row_t;
 
-typedef struct {
-    char   name[64];
-    double ref_diameter_m, ref_area_m2, length_m, rail_length_m, site_altitude_m,
-           canard_max_deflection_deg, canard_stall_deg, canard_x_cp_m, canard_mac_radius_m;
+typedef struct
+{
+    char name[64];
+    double ref_diameter_m, ref_area_m2, length_m, rail_length_m, site_altitude_m, canard_max_deflection_deg,
+        canard_stall_deg, canard_x_cp_m, canard_mac_radius_m;
     size_t n_aero, n_mass;
     aero_row_t aero[AERO_MAX_ROWS];
     mass_row_t mass[AERO_MAX_ROWS];

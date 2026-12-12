@@ -8,8 +8,7 @@
 
 const char *att_ctrl_phase_name(att_ctrl_phase_t p)
 {
-    switch (p)
-    {
+    switch (p) {
         case ATT_CTRL_IDLE:     return "IDLE";
         case ATT_CTRL_VERTICAL: return "VERTICAL";
         case ATT_CTRL_TILT:     return "TILT";
@@ -23,26 +22,26 @@ const char *att_ctrl_phase_name(att_ctrl_phase_t p)
 att_ctrl_config_t att_ctrl_config_default(void)
 {
     static const float pos_deg[CANARD_COUNT] = AIRFRAME_CANARD_ROLL_POS_DEG;
-    att_ctrl_config_t c = {
-        .dt_s                   = CONTROL_DT_S,
-        .vertical_time_s        = AIRFRAME_VERTICAL_TIME_S,
-        .tilt_angle_rad         = AIRFRAME_TILT_ANGLE_DEG * DEG2RAD,
-        .tilt_max_rate_rads     = AIRFRAME_TILT_MAX_RATE_DEGS * DEG2RAD,
-        .tilt_max_accel_rads2   = AIRFRAME_TILT_MAX_ACCEL_DEGS2 * DEG2RAD,
-        .kp_att                 = AIRFRAME_ATT_KP,
-        .rate_limit_rads        = AIRFRAME_ATT_RATE_LIMIT_DEGS * DEG2RAD,
-        .kp_rate                = {AIRFRAME_RATE_KP_PY, AIRFRAME_RATE_KP_PY, AIRFRAME_RATE_KP_ROLL},
-        .ki_rate                = {AIRFRAME_RATE_KI_PY, AIRFRAME_RATE_KI_PY, AIRFRAME_RATE_KI_ROLL},
-        .rate_int_limit_rad     = AIRFRAME_RATE_INT_LIMIT_DEG * DEG2RAD,
-        .qbar_ref_pa            = AIRFRAME_ATT_QBAR_REF_PA,
-        .gain_scale_min         = AIRFRAME_GAIN_SCALE_MIN,
-        .gain_scale_max         = AIRFRAME_GAIN_SCALE_MAX,
-        .qbar_floor_pa          = AIRFRAME_QBAR_FLOOR_PA,
-        .p_lpf_alpha            = AIRFRAME_RATE_P_LPF_ALPHA,
-        .max_deflection_rad     = AIRFRAME_MAX_DEFLECTION_DEG * DEG2RAD,
-        .deflection_slew_rads   = AIRFRAME_CANARD_SLEW_DEGS * DEG2RAD,
-        .abort_debounce_ticks   = (uint16_t)SEC_TO_TICKS(0.016f),
-        .recover_debounce_ticks = (uint16_t)SEC_TO_TICKS(0.25f),
+    att_ctrl_config_t c                      = {
+                             .dt_s                   = CONTROL_DT_S,
+                             .vertical_time_s        = AIRFRAME_VERTICAL_TIME_S,
+                             .tilt_angle_rad         = AIRFRAME_TILT_ANGLE_DEG * DEG2RAD,
+                             .tilt_max_rate_rads     = AIRFRAME_TILT_MAX_RATE_DEGS * DEG2RAD,
+                             .tilt_max_accel_rads2   = AIRFRAME_TILT_MAX_ACCEL_DEGS2 * DEG2RAD,
+                             .kp_att                 = AIRFRAME_ATT_KP,
+                             .rate_limit_rads        = AIRFRAME_ATT_RATE_LIMIT_DEGS * DEG2RAD,
+                             .kp_rate                = {AIRFRAME_RATE_KP_PY, AIRFRAME_RATE_KP_PY, AIRFRAME_RATE_KP_ROLL},
+                             .ki_rate                = {AIRFRAME_RATE_KI_PY, AIRFRAME_RATE_KI_PY, AIRFRAME_RATE_KI_ROLL},
+                             .rate_int_limit_rad     = AIRFRAME_RATE_INT_LIMIT_DEG * DEG2RAD,
+                             .qbar_ref_pa            = AIRFRAME_ATT_QBAR_REF_PA,
+                             .gain_scale_min         = AIRFRAME_GAIN_SCALE_MIN,
+                             .gain_scale_max         = AIRFRAME_GAIN_SCALE_MAX,
+                             .qbar_floor_pa          = AIRFRAME_QBAR_FLOOR_PA,
+                             .p_lpf_alpha            = AIRFRAME_RATE_P_LPF_ALPHA,
+                             .max_deflection_rad     = AIRFRAME_MAX_DEFLECTION_DEG * DEG2RAD,
+                             .deflection_slew_rads   = AIRFRAME_CANARD_SLEW_DEGS * DEG2RAD,
+                             .abort_debounce_ticks   = (uint16_t)SEC_TO_TICKS(0.016f),
+                             .recover_debounce_ticks = (uint16_t)SEC_TO_TICKS(0.25f),
     };
     for (int i = 0; i < CANARD_COUNT; i++) c.canard_roll_pos_rad[i] = pos_deg[i] * DEG2RAD;
     return c;
@@ -52,15 +51,14 @@ att_ctrl_config_t att_ctrl_config_default(void)
 static void att_ctrl_reset_state(att_ctrl_t *c)
 {
     const att_ctrl_config_t cfg = c->cfg;
-    *c = (att_ctrl_t){ .cfg = cfg, .mix_scale = 1.0f, .gain_scale = 1.0f };
+    *c                          = (att_ctrl_t){.cfg = cfg, .mix_scale = 1.0f, .gain_scale = 1.0f};
 }
 
 void att_ctrl_init(att_ctrl_t *c, const att_ctrl_config_t *cfg)
 {
     c->cfg = *cfg;
     /* 0 would make the debounce compare false before the counter moves, disabling every abort path. */
-    if (c->cfg.abort_debounce_ticks == 0)
-        c->cfg.abort_debounce_ticks = 1;
+    if (c->cfg.abort_debounce_ticks == 0) c->cfg.abort_debounce_ticks = 1;
     att_ctrl_reset_state(c);
 }
 
@@ -94,7 +92,7 @@ static void update_faults(att_ctrl_t *c, bool healthy, const float dir_w[2])
         if (c->abort_count < k->abort_debounce_ticks) c->abort_count++;
         if (c->abort_count >= k->abort_debounce_ticks && c->phase != ATT_CTRL_ABORT) {
             c->resume_phase = c->phase;
-            c->phase = ATT_CTRL_ABORT;
+            c->phase        = ATT_CTRL_ABORT;
         }
         return;
     }
@@ -121,8 +119,7 @@ static void run_sequencer(att_ctrl_t *c, const att_ctrl_input_t *in)
         enter_phase(c, ATT_CTRL_TILT, in->dir_w);
     }
     tilt_sp_step(&c->sp, k->dt_s);
-    if (c->phase == ATT_CTRL_TILT && tilt_sp_done(&c->sp))
-        c->phase = ATT_CTRL_HOLD;
+    if (c->phase == ATT_CTRL_TILT && tilt_sp_done(&c->sp)) c->phase = ATT_CTRL_HOLD;
 }
 
 /* Pitch/yaw rate setpoint from the rotation of the body axis z_w onto the setpoint axis: docs/design.md#tilt-outer-loop */
@@ -135,7 +132,7 @@ static void outer_loop(att_ctrl_t *c, quat_t q, const float z_w[3])
     quat_rotate(quat_conj(q), e_w, e_b);
 
     c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
-    const float n = hypotf(e_b[0], e_b[1]);
+    const float n                                 = hypotf(e_b[0], e_b[1]);
     if (n > 0.0f) {
         const float w = fminf(c->cfg.kp_att * angle, c->cfg.rate_limit_rads);
         c->rate_sp[0] = w * e_b[0] / n;
@@ -147,7 +144,7 @@ static void outer_loop(att_ctrl_t *c, quat_t q, const float z_w[3])
 static void update_gain_schedule(att_ctrl_t *c, float qbar_pa)
 {
     const att_ctrl_config_t *k = &c->cfg;
-    const bool known = isfinite(qbar_pa) && qbar_pa > 0.0f;
+    const bool known           = isfinite(qbar_pa) && qbar_pa > 0.0f;
     c->gain_scale = known ? clampf(k->qbar_ref_pa / qbar_pa, k->gain_scale_min, k->gain_scale_max) : 1.0f;
     c->below_qbar_floor = known && qbar_pa < k->qbar_floor_pa;
 }
@@ -157,9 +154,9 @@ static void rate_loops(att_ctrl_t *c, const float rate_b[3], float u[3])
 {
     const att_ctrl_config_t *k = &c->cfg;
     for (int a = 0; a < 3; a++) {
-        const float err = c->rate_sp[a] - rate_b[a];
-        const float raw = k->kp_rate[a] * c->gain_scale * err;
-        c->filt[a] = k->p_lpf_alpha * raw + (1.0f - k->p_lpf_alpha) * c->filt[a];
+        const float err   = c->rate_sp[a] - rate_b[a];
+        const float raw   = k->kp_rate[a] * c->gain_scale * err;
+        c->filt[a]        = k->p_lpf_alpha * raw + (1.0f - k->p_lpf_alpha) * c->filt[a];
         const bool deeper = c->mix_scale < 1.0f && err * (c->filt[a] + c->integ[a]) > 0.0f;
         if (!deeper)
             c->integ[a] = clampf(c->integ[a] + k->ki_rate[a] * c->gain_scale * err * k->dt_s,
@@ -184,14 +181,14 @@ void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[
         return;
     }
 
-    const bool att_ok  = in->q_valid && quat_finite(in->q);
-    const bool gyro_ok = in->rate_fresh && isfinite(in->rate_b[0]) &&
-                         isfinite(in->rate_b[1]) && isfinite(in->rate_b[2]);
+    const bool att_ok = in->q_valid && quat_finite(in->q);
+    const bool gyro_ok =
+        in->rate_fresh && isfinite(in->rate_b[0]) && isfinite(in->rate_b[1]) && isfinite(in->rate_b[2]);
 
     update_gain_schedule(c, in->qbar_pa);
 
     static const float z_b[3] = {0.0f, 0.0f, 1.0f};
-    float z_w[3] = {0.0f, 0.0f, 1.0f};
+    float z_w[3]              = {0.0f, 0.0f, 1.0f};
     if (att_ok) {
         quat_rotate(in->q, z_b, z_w);
         tilt_vec_from_axis(z_w, c->tilt_meas);

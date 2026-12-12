@@ -7,10 +7,10 @@
 
 typedef enum
 {
-    SD_LOG_MOUNTING = 0,    /* card not mounted yet */
-    SD_LOG_RUNNING,         /* log file open, records are written */
-    SD_LOG_MOUNT_FAILED,    /* no log this run */
-    SD_LOG_OPEN_FAILED,     /* no log this run */
+    SD_LOG_MOUNTING = 0, /* card not mounted yet */
+    SD_LOG_RUNNING,      /* log file open, records are written */
+    SD_LOG_MOUNT_FAILED, /* no log this run */
+    SD_LOG_OPEN_FAILED,  /* no log this run */
 } sd_log_state_t;
 
 /* Stamp the drop/error counters, seal and queue r without blocking; a full queue drops it. */

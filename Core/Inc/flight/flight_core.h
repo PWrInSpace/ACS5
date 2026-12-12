@@ -19,42 +19,42 @@
 #define FLIGHT_CORE_BARO_POLL_TICKS HZ_TO_TICKS(100.0f)
 /* Matches the MMC5983MA's continuous-measurement rate; polling faster only
  * spends an SPI status transaction to be told the sample has not changed. */
-#define FLIGHT_CORE_MAG_POLL_TICKS  HZ_TO_TICKS(100.0f)
+#define FLIGHT_CORE_MAG_POLL_TICKS HZ_TO_TICKS(100.0f)
 
 typedef struct
 {
-    bool     imu_ok;              /* false: accel/gyro are a held stale sample */
-    float    accel_mps2[3];       /* body frame, after the board remap */
-    float    gyro_rads[3];
-    bool     mag_ok;
-    float    mag_ut[3];
-    bool     baro_new;            /* a sample published this tick: the three fields below */
-    float    baro_pressure_pa;
-    float    baro_temp_c;
-    float    baro_dt_s;           /* interval since the previous published sample; 0 = unknown */
-    uint32_t baro_age_us;         /* age of the last published sample; UINT32_MAX = none yet */
+    bool imu_ok;         /* false: accel/gyro are a held stale sample */
+    float accel_mps2[3]; /* body frame, after the board remap */
+    float gyro_rads[3];
+    bool mag_ok;
+    float mag_ut[3];
+    bool baro_new; /* a sample published this tick: the three fields below */
+    float baro_pressure_pa;
+    float baro_temp_c;
+    float baro_dt_s;      /* interval since the previous published sample; 0 = unknown */
+    uint32_t baro_age_us; /* age of the last published sample; UINT32_MAX = none yet */
 } flight_core_input_t;
 
 typedef struct
 {
-    float fin_cmd_rad[CANARD_COUNT];         /* canard i deflection, docs/aero_format.md sign */
-    bool  lock_open;              /* canard lock command */
-    bool  baro_valid;             /* last baro sample recent enough to use */
+    float fin_cmd_rad[CANARD_COUNT]; /* canard i deflection, docs/aero_format.md sign */
+    bool lock_open;                  /* canard lock command */
+    bool baro_valid;                 /* last baro sample recent enough to use */
 } flight_core_output_t;
 
 typedef struct
 {
-    attitude_t   est;
-    flight_sm_t  sm;
-    ctrl_arm_t   arm;
-    att_ctrl_t   ctrl;
+    attitude_t est;
+    flight_sm_t sm;
+    ctrl_arm_t arm;
+    att_ctrl_t ctrl;
     baro_datum_t datum;
-    float baro_alt_m;             /* above the pad datum, last accepted sample */
+    float baro_alt_m; /* above the pad datum, last accepted sample */
     float baro_pressure_pa;
     float baro_temp_c;
-    float qbar_pa;                /* 0 = unknown */
-    quat_t pad_q;                 /* attitude on the last STANDBY tick */
-    float dir_w[2];               /* maneuver direction latched at launch detection */
+    float qbar_pa;  /* 0 = unknown */
+    quat_t pad_q;   /* attitude on the last STANDBY tick */
+    float dir_w[2]; /* maneuver direction latched at launch detection */
 } flight_core_t;
 
 /* Default configs of every module. */

@@ -12,9 +12,9 @@
 /* Link to the GNSS module, distinct from whether it has a fix. */
 typedef enum
 {
-    GNSS_LINK_STARTING = 0,   /* the task has not configured the module yet */
-    GNSS_LINK_OK,             /* configured and receiving; see fix_valid for the fix */
-    GNSS_LINK_FAILED,         /* configuration is failing; the task keeps retrying */
+    GNSS_LINK_STARTING = 0, /* the task has not configured the module yet */
+    GNSS_LINK_OK,           /* configured and receiving; see fix_valid for the fix */
+    GNSS_LINK_FAILED,       /* configuration is failing; the task keeps retrying */
 } gnss_link_t;
 
 /* Latest GNSS snapshot: last NAV-PVT, pad-relative NED, link status, error count.
@@ -42,7 +42,7 @@ typedef struct
 
     /* Position relative to the pad datum, latched from the first fix_valid fix; meaningful
      * only when fix_valid. */
-    float    ned_m[3];
+    float ned_m[3];
 } gnss_fix_t;
 
 typedef struct __UART_HandleTypeDef UART_HandleTypeDef;

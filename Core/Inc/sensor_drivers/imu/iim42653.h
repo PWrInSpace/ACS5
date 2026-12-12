@@ -19,12 +19,12 @@
 
 typedef struct
 {
-    float    accel_mps2[3];       /* X, Y, Z - body frame, m/s^2 */
-    float    gyro_rads[3];        /* X, Y, Z - body frame, rad/s */
-    float    accel_raw_mps2[3];   /* as the chip reported it, before cfg.axes */
-    float    gyro_raw_rads[3];
-    bool     accel_clipped;   /* an accel axis sat at full scale */
-    bool     gyro_clipped[3]; /* per raw (chip) gyro axis, before cfg.axes */
+    float accel_mps2[3];     /* X, Y, Z - body frame, m/s^2 */
+    float gyro_rads[3];      /* X, Y, Z - body frame, rad/s */
+    float accel_raw_mps2[3]; /* as the chip reported it, before cfg.axes */
+    float gyro_raw_rads[3];
+    bool accel_clipped;   /* an accel axis sat at full scale */
+    bool gyro_clipped[3]; /* per raw (chip) gyro axis, before cfg.axes */
 } iim42653_sample_t;
 
 /* ======================
@@ -97,36 +97,35 @@ enum
     IIM42653_REG_ACCEL_CONFIG_STATIC4 = 0x05,
 };
 
-
 /* Register bit values / masks - Bank 0 */
 enum
 {
-    IIM42653_REG_SOFT_RESET_EN            = 0x01, /* DEVICE_CONFIG */
-    IIM42653_REG_SPI_SLEW_DEFAULT         = 0x05, /* DRIVE_CONFIG */
-    IIM42653_REG_INT_ACTIVE_HIGH_PP_PULSE = 0x03, /* INT_CONFIG */
-    IIM42653_REG_FIFO_BYPASS              = 0x00, /* FIFO_CONFIG */
-    IIM42653_REG_DATA_RDY_INT             = 0x08, /* INT_STATUS */
-    IIM42653_REG_INTF0_BIGENDIAN_SPI_ONLY = 0x33, /* INTF_CONFIG0 */
-    IIM42653_REG_CLKSEL_MASK              = 0x03, /* INTF_CONFIG1 */
-    IIM42653_REG_CLKSEL_PLL_AUTO          = 0x01, /* INTF_CONFIG1 */
-    IIM42653_REG_PWR_OFF                  = 0x00, /* PWR_MGMT0 */
-    IIM42653_REG_PWR_GYRO_ACCEL_LN        = 0x0F, /* PWR_MGMT0 */
-    IIM42653_REG_PWR_SENSOR_MASK          = 0x0F, /* PWR_MGMT0 */
-    IIM42653_REG_GYRO_CFG1_FILTER_MASK    = 0xEC, /* GYRO_CONFIG1 */
-    IIM42653_REG_ACCEL_CFG1_FILT_ORD_MASK = 0x18, /* ACCEL_CONFIG1 */
-    IIM42653_REG_TMST_EN_1US              = 0x21, /* TMST_CONFIG */
-    IIM42653_REG_INT_CFG0_DRDY_CLEAR_ON_STATUS = 0x00, /* INT_CONFIG0 */
-    IIM42653_REG_INT_ASYNC_RESET_BIT      = 1U << 4, /* INT_CONFIG1 */
-    IIM42653_REG_UI_DRDY_INT1_EN          = 0x08, /* INT_SOURCE0 */
-    IIM42653_REG_WHO_AM_I_VALUE           = 0x44, /* WHO_AM_I */
+    IIM42653_REG_SOFT_RESET_EN                 = 0x01,    /* DEVICE_CONFIG */
+    IIM42653_REG_SPI_SLEW_DEFAULT              = 0x05,    /* DRIVE_CONFIG */
+    IIM42653_REG_INT_ACTIVE_HIGH_PP_PULSE      = 0x03,    /* INT_CONFIG */
+    IIM42653_REG_FIFO_BYPASS                   = 0x00,    /* FIFO_CONFIG */
+    IIM42653_REG_DATA_RDY_INT                  = 0x08,    /* INT_STATUS */
+    IIM42653_REG_INTF0_BIGENDIAN_SPI_ONLY      = 0x33,    /* INTF_CONFIG0 */
+    IIM42653_REG_CLKSEL_MASK                   = 0x03,    /* INTF_CONFIG1 */
+    IIM42653_REG_CLKSEL_PLL_AUTO               = 0x01,    /* INTF_CONFIG1 */
+    IIM42653_REG_PWR_OFF                       = 0x00,    /* PWR_MGMT0 */
+    IIM42653_REG_PWR_GYRO_ACCEL_LN             = 0x0F,    /* PWR_MGMT0 */
+    IIM42653_REG_PWR_SENSOR_MASK               = 0x0F,    /* PWR_MGMT0 */
+    IIM42653_REG_GYRO_CFG1_FILTER_MASK         = 0xEC,    /* GYRO_CONFIG1 */
+    IIM42653_REG_ACCEL_CFG1_FILT_ORD_MASK      = 0x18,    /* ACCEL_CONFIG1 */
+    IIM42653_REG_TMST_EN_1US                   = 0x21,    /* TMST_CONFIG */
+    IIM42653_REG_INT_CFG0_DRDY_CLEAR_ON_STATUS = 0x00,    /* INT_CONFIG0 */
+    IIM42653_REG_INT_ASYNC_RESET_BIT           = 1U << 4, /* INT_CONFIG1 */
+    IIM42653_REG_UI_DRDY_INT1_EN               = 0x08,    /* INT_SOURCE0 */
+    IIM42653_REG_WHO_AM_I_VALUE                = 0x44,    /* WHO_AM_I */
 };
 
 /* Register bit values / masks - Bank 1 */
 enum
 {
-    IIM42653_REG_GYRO_AAF_DIS   = 0x02, /* GYRO_CONFIG_STATIC2 */
-    IIM42653_REG_GYRO_NF_DIS    = 0x01, /* GYRO_CONFIG_STATIC2 */
-    IIM42653_REG_I3C_EN_MASK    = 0x1F, /* INTF_CONFIG6 */
+    IIM42653_REG_GYRO_AAF_DIS = 0x02, /* GYRO_CONFIG_STATIC2 */
+    IIM42653_REG_GYRO_NF_DIS  = 0x01, /* GYRO_CONFIG_STATIC2 */
+    IIM42653_REG_I3C_EN_MASK  = 0x1F, /* INTF_CONFIG6 */
 };
 
 /* Register bit values / masks - Bank 2 */
@@ -137,7 +136,7 @@ enum
 
 enum
 {
-    IIM42653_BURST_LEN = 17,  /* TEMP(2) + ACCEL(6) + GYRO(6) + TMST(2) + INT_STATUS(1) */
+    IIM42653_BURST_LEN = 17, /* TEMP(2) + ACCEL(6) + GYRO(6) + TMST(2) + INT_STATUS(1) */
 };
 
 /* ============
@@ -237,9 +236,9 @@ typedef enum
  * so copy a whole row of the datasheet AAF table (section 5.3). */
 typedef struct
 {
-    uint8_t  delt;
+    uint8_t delt;
     uint16_t deltsqr;
-    uint8_t  bitshift;
+    uint8_t bitshift;
 } iim42653_aaf_bw_t;
 
 /* ====================
@@ -248,18 +247,18 @@ typedef struct
 
 typedef struct
 {
-    iim42653_gyro_fsr_t          gyro_fsr;
-    iim42653_gyro_odr_t          gyro_odr;
-    iim42653_accel_fsr_t         accel_fsr;
-    iim42653_accel_odr_t         accel_odr;
-    iim42653_filter_order_t      gyro_filter_order;
-    iim42653_filter_order_t      accel_filter_order;
-    iim42653_filter_bw_t         gyro_filter_bw;
-    iim42653_filter_bw_t         accel_filter_bw;
-    iim42653_temp_filter_bw_t    temp_filter_bw;
-    iim42653_aaf_bw_t            gyro_aaf;
-    iim42653_aaf_bw_t            accel_aaf;
-    axes_remap_t                 axes;  /* sensor to body; configure() rejects a reflection */
+    iim42653_gyro_fsr_t gyro_fsr;
+    iim42653_gyro_odr_t gyro_odr;
+    iim42653_accel_fsr_t accel_fsr;
+    iim42653_accel_odr_t accel_odr;
+    iim42653_filter_order_t gyro_filter_order;
+    iim42653_filter_order_t accel_filter_order;
+    iim42653_filter_bw_t gyro_filter_bw;
+    iim42653_filter_bw_t accel_filter_bw;
+    iim42653_temp_filter_bw_t temp_filter_bw;
+    iim42653_aaf_bw_t gyro_aaf;
+    iim42653_aaf_bw_t accel_aaf;
+    axes_remap_t axes; /* sensor to body; configure() rejects a reflection */
 } iim42653_config_t;
 
 /* Rocket defaults: +/-2000 dps and +/-32 g at 1 kHz, 2nd-order ODR/8 UI filters,
@@ -276,9 +275,9 @@ typedef struct
     spi_dev_t dev;
 
     iim42653_config_t config;
-    uint8_t           current_bank; /* cached selected register bank */
-    bool              initialized;
-    bool              configured;   /* read() needs cfg.axes, which only configure() installs */
+    uint8_t current_bank; /* cached selected register bank */
+    bool initialized;
+    bool configured; /* read() needs cfg.axes, which only configure() installs */
 
     /* Scale factors: raw * scale = SI unit */
     float accel_scale; /* LSB -> m/s^2 */
@@ -290,15 +289,15 @@ typedef struct
 #define IIM42653_STARTUP_MS    50U
 
 /* Select bank 0 and command a soft reset; wait IIM42653_SOFT_RESET_MS before init_after_reset(). */
-WARN_UNUSED bool iim42653_reset(iim42653_t *self, SPI_HandleTypeDef *spi,
-                                GPIO_TypeDef *cs_port, uint16_t cs_pin);
+WARN_UNUSED bool iim42653_reset(iim42653_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port,
+                                uint16_t cs_pin);
 
 /* WHO_AM_I check and SPI/clock interface setup; false on comm failure or wrong ID. */
 WARN_UNUSED bool iim42653_init_after_reset(iim42653_t *self);
 
 /* reset(), the soft-reset wait (blocking), init_after_reset(). */
-WARN_UNUSED bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
-                               GPIO_TypeDef *cs_port, uint16_t cs_pin);
+WARN_UNUSED bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port,
+                               uint16_t cs_pin);
 
 /* Configure ODR, FSR, filters, interrupts. Call after init(), before read(); sensors are
  * powered on at the end of this call and give valid data IIM42653_STARTUP_MS later. */
@@ -307,4 +306,3 @@ WARN_UNUSED bool iim42653_configure(iim42653_t *self, const iim42653_config_t *c
 /* Burst-read temperature, accel, gyro and INT_STATUS; false on SPI error, invalid
  * data, or no new sample since the last read. Converts to SI units. */
 WARN_UNUSED bool iim42653_read(iim42653_t *self, iim42653_sample_t *sample);
-

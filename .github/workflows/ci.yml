@@ -31,6 +31,22 @@ jobs:
       - name: Mypy
         run: uv run --directory tools/aero mypy src tests ../decode_log.py ../../test/host
 
+  c-checks:
+    runs-on: ubuntu-24.04
+    env:
+      SOURCES: >-
+        Core/Src/filter/*.c Core/Src/flight/*.c Core/Src/control/*.c Core/Src/log/*.c
+        Core/Src/utils/*.c Core/Src/sensor_drivers/**/*.c Core/Src/tasks/*.c Core/Src/buzzer/*.c
+        Core/Inc/filter/*.h Core/Inc/flight/*.h Core/Inc/control/*.h Core/Inc/log/*.h
+        Core/Inc/utils/*.h Core/Inc/config/*.h Core/Inc/sensor_drivers/**/*.h Core/Inc/tasks/*.h
+        Core/Inc/buzzer/*.h test/host/*.c test/host/*.h test/host/sim/*.c test/host/sim/*.h
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format cppcheck
+      - name: clang-format
+        run: git ls-files $SOURCES | xargs clang-format --dry-run --Werror
+
   firmware:
     runs-on: ubuntu-24.04
     strategy:

@@ -22,8 +22,7 @@ static void store_and_reset(uint32_t kind)
 }
 
 /* Reached only from the HardFault_Handler asm branch, which LTO cannot see. */
-__attribute__((used, externally_visible))
-void fault_record_hardfault(const uint32_t *frame)
+__attribute__((used, externally_visible)) void fault_record_hardfault(const uint32_t *frame)
 {
     s_record.lr   = frame[5];
     s_record.pc   = frame[6];
@@ -57,23 +56,20 @@ bool fault_record_take(fault_record_t *out)
     RCC->RSR |= RCC_RSR_RMVF;
 
     if (s_record.magic != FAULT_RECORD_MAGIC) {
-        if (!watchdog)
-            return false;
-        *out = (fault_record_t){ .kind = FAULT_RECORD_WATCHDOG };
+        if (!watchdog) return false;
+        *out = (fault_record_t){.kind = FAULT_RECORD_WATCHDOG};
         return true;
     }
-    *out = *(const fault_record_t *)&s_record;
+    *out           = *(const fault_record_t *)&s_record;
     s_record.magic = 0u;
     /* The record is read after a reset; a file pointer outside flash is not to be trusted. */
-    if ((uint32_t)out->file < FLASH_BANK1_BASE || (uint32_t)out->file >= FLASH_END)
-        out->file = NULL;
+    if ((uint32_t)out->file < FLASH_BANK1_BASE || (uint32_t)out->file >= FLASH_END) out->file = NULL;
     return true;
 }
 
 const char *fault_record_kind_name(uint32_t kind)
 {
-    switch (kind)
-    {
+    switch (kind) {
         case FAULT_RECORD_HARDFAULT:     return "HARDFAULT";
         case FAULT_RECORD_ERROR_HANDLER: return "ERROR_HANDLER";
         case FAULT_RECORD_ASSERT:        return "ASSERT";

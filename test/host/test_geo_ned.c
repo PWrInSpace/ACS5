@@ -10,21 +10,24 @@
 
 #define A_WGS84  6378137.0
 #define E2_WGS84 0.00669437999014
-#define DEG      (3.14159265358979323846 / 180.0)   /* pi is not in strict C11 math.h */
+#define DEG      (3.14159265358979323846 / 180.0) /* pi is not in strict C11 math.h */
 
 // Metres per degree of latitude / longitude at a given latitude (degrees).
-static double ref_m_per_deg_lat(double lat_deg) {
+static double ref_m_per_deg_lat(double lat_deg)
+{
     double s = sin(lat_deg * DEG), w = 1.0 - E2_WGS84 * s * s;
     return A_WGS84 * (1.0 - E2_WGS84) / (w * sqrt(w)) * DEG;
 }
-static double ref_m_per_deg_lon(double lat_deg) {
+static double ref_m_per_deg_lon(double lat_deg)
+{
     double s = sin(lat_deg * DEG), w = 1.0 - E2_WGS84 * s * s;
     return A_WGS84 / sqrt(w) * cos(lat_deg * DEG) * DEG;
 }
 
 static int32_t deg_1e7(double deg) { return (int32_t)llround(deg * 1e7); }
 
-static void test_datum_set_stores_position_and_scales(void) {
+static void test_datum_set_stores_position_and_scales(void)
+{
     geo_ned_datum_t d;
     memset(&d, 0, sizeof d);
     geo_ned_datum_set(&d, deg_1e7(52.1), deg_1e7(17.2), 83000);
@@ -35,7 +38,8 @@ static void test_datum_set_stores_position_and_scales(void) {
     CHECK(fabs(d.m_per_deg_lon - ref_m_per_deg_lon(52.1)) < 0.05);
 }
 
-static void test_scale_changes_with_latitude(void) {
+static void test_scale_changes_with_latitude(void)
+{
     // Longitude degree shrinks and latitude degree grows towards the poles.
     const double lats[] = {0.0, 10.0, 52.0, 70.0, 89.0, -33.0, -80.0};
     for (size_t i = 0; i < sizeof lats / sizeof lats[0]; i++) {
@@ -48,11 +52,12 @@ static void test_scale_changes_with_latitude(void) {
     geo_ned_datum_t eq, hi;
     geo_ned_datum_set(&eq, 0, 0, 0);
     geo_ned_datum_set(&hi, deg_1e7(60.0), 0, 0);
-    CHECK(hi.m_per_deg_lon < 0.55f * eq.m_per_deg_lon);   // cos(60 deg) = 0.5
+    CHECK(hi.m_per_deg_lon < 0.55f * eq.m_per_deg_lon); // cos(60 deg) = 0.5
     CHECK(hi.m_per_deg_lat > eq.m_per_deg_lat);
 }
 
-static void test_same_position_is_zero(void) {
+static void test_same_position_is_zero(void)
+{
     geo_ned_datum_t d;
     geo_ned_datum_set(&d, deg_1e7(51.5), deg_1e7(-0.12), 35000);
     float n[3] = {9, 9, 9};
@@ -60,7 +65,8 @@ static void test_same_position_is_zero(void) {
     CHECK(n[0] == 0.0f && n[1] == 0.0f && n[2] == 0.0f);
 }
 
-static void test_axis_signs(void) {
+static void test_axis_signs(void)
+{
     // North is +N, east is +E, and Down is positive downward: a climb is -D.
     geo_ned_datum_t d;
     geo_ned_datum_set(&d, deg_1e7(45.0), deg_1e7(10.0), 0);
@@ -76,13 +82,14 @@ static void test_axis_signs(void) {
     geo_ned_from_geodetic(&d, deg_1e7(45.0), deg_1e7(9.999), 0, n);
     CHECK(n[1] < 0.0f);
 
-    geo_ned_from_geodetic(&d, deg_1e7(45.0), deg_1e7(10.0), 1000, n);       // +1 m up
+    geo_ned_from_geodetic(&d, deg_1e7(45.0), deg_1e7(10.0), 1000, n); // +1 m up
     CHECK_NEAR(n[2], -(1.0f), 1e-6f);
-    geo_ned_from_geodetic(&d, deg_1e7(45.0), deg_1e7(10.0), -2500, n);      // 2.5 m down
+    geo_ned_from_geodetic(&d, deg_1e7(45.0), deg_1e7(10.0), -2500, n); // 2.5 m down
     CHECK_NEAR(n[2], 2.5f, 1e-6f);
 }
 
-static void test_known_distances_at_the_equator(void) {
+static void test_known_distances_at_the_equator(void)
+{
     // 1e-5 degree is 100 units of 1e-7 degree: about 1.1057 m north (a degree of
     // meridian at the equator is 110 574 m) and 1.1132 m east.
     geo_ned_datum_t d;
@@ -93,51 +100,54 @@ static void test_known_distances_at_the_equator(void) {
     CHECK_NEAR(n[1], 1.11319f, 1e-4f);
 }
 
-static void test_matches_reference_over_flight_scale_distances(void) {
+static void test_matches_reference_over_flight_scale_distances(void)
+{
     // A few km from several datums: agrees with the double reference to < 1 cm/km.
     const double lats[] = {-45.0, 0.0, 38.0, 52.1};
     const double lons[] = {-120.0, -0.1, 17.2, 150.0};
     for (size_t i = 0; i < sizeof lats / sizeof lats[0]; i++) {
         geo_ned_datum_t d;
         geo_ned_datum_set(&d, deg_1e7(lats[i]), deg_1e7(lons[i]), 100000);
-        const double dlat = 0.03, dlon = -0.045;          // about 3 km north, 3 km west
+        const double dlat = 0.03, dlon = -0.045; // about 3 km north, 3 km west
         float n[3];
-        geo_ned_from_geodetic(&d, deg_1e7(lats[i] + dlat), deg_1e7(lons[i] + dlon),
-                              100000 + 3000000, n);
+        geo_ned_from_geodetic(&d, deg_1e7(lats[i] + dlat), deg_1e7(lons[i] + dlon), 100000 + 3000000, n);
         CHECK(fabs(n[0] - dlat * ref_m_per_deg_lat(lats[i])) < 0.05);
         CHECK(fabs(n[1] - dlon * ref_m_per_deg_lon(lats[i])) < 0.05);
         CHECK_NEAR(n[2], -(3000.0f), 1e-3f);
     }
 }
 
-static void test_difference_is_taken_in_integers(void) {
+static void test_difference_is_taken_in_integers(void)
+{
     // 1e-7 degree apart: below float-latitude resolution, resolved by the integer difference.
     geo_ned_datum_t d;
     geo_ned_datum_set(&d, 519999999, 170000000, 0);
     float n[3];
-    geo_ned_from_geodetic(&d, 520000000, 170000000, 0, n);   // 1e-7 degree, about 1.1 cm
+    geo_ned_from_geodetic(&d, 520000000, 170000000, 0, n); // 1e-7 degree, about 1.1 cm
     CHECK(n[0] > 0.010f && n[0] < 0.013f);
 }
 
-static void test_extreme_coordinates_do_not_overflow(void) {
+static void test_extreme_coordinates_do_not_overflow(void)
+{
     // Antipodal difference exceeds INT32_MAX units of 1e-7 degree: no 32-bit wrap.
     float n[3];
     geo_ned_datum_t d;
 
     geo_ned_datum_set(&d, 900000000, 1800000000, 0);
     geo_ned_from_geodetic(&d, -900000000, 1800000000, 0, n);
-    CHECK(isfinite(n[0]) && n[0] < -1.9e7f);          // about 180 degrees of latitude south
+    CHECK(isfinite(n[0]) && n[0] < -1.9e7f); // about 180 degrees of latitude south
 
     geo_ned_datum_set(&d, 0, 1800000000, 0);
     geo_ned_from_geodetic(&d, 0, -1800000000, 0, n);
-    CHECK(fabs(n[1] - (-360.0 * ref_m_per_deg_lon(0.0))) < 5.0);   // -360 degrees of longitude
+    CHECK(fabs(n[1] - (-360.0 * ref_m_per_deg_lon(0.0))) < 5.0); // -360 degrees of longitude
 
     geo_ned_datum_set(&d, 0, -1800000000, 0);
     geo_ned_from_geodetic(&d, 0, 1800000000, 0, n);
     CHECK(fabs(n[1] - (360.0 * ref_m_per_deg_lon(0.0))) < 5.0);
 }
 
-int main(void) {
+int main(void)
+{
     test_datum_set_stores_position_and_scales();
     test_scale_changes_with_latitude();
     test_same_position_is_zero();

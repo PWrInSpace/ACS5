@@ -18,7 +18,7 @@ static void test_mul_identity(void)
 
 static void test_rotate_90_about_z(void)
 {
-    quat_t q = axis_angle(0, 0, 1, PI_F / 2.0f);
+    quat_t q   = axis_angle(0, 0, 1, PI_F / 2.0f);
     float v[3] = {1, 0, 0}, out[3];
     quat_rotate(q, v, out);
     CHECK_NEAR(out[0], 0, 1e-5f);
@@ -30,7 +30,7 @@ static void test_conj_inverts_rotation(void)
 {
     /* conj is the inverse only for |q| = 1, so the axis must be exactly unit:
      * (2/3, 1/3, 2/3) is, to float precision. */
-    quat_t q = axis_angle(2.0f / 3.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.1f);
+    quat_t q  = axis_angle(2.0f / 3.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.1f);
     quat_t qq = quat_mul(q, quat_conj(q));
     CHECK_NEAR(qq.w, 1, 1e-5f);
     CHECK_NEAR(qq.x, 0, 1e-5f);
@@ -47,8 +47,8 @@ static void test_twist_pure_roll(void)
 static void test_twist_ignores_swing(void)
 {
     const float z_axis[3] = {0, 0, 1};
-    quat_t twist = axis_angle(0, 0, 1, 0.5f);
-    quat_t swing = axis_angle(1, 0, 0, 0.3f);
+    quat_t twist          = axis_angle(0, 0, 1, 0.5f);
+    quat_t swing          = axis_angle(1, 0, 0, 0.3f);
     CHECK_NEAR(quat_twist_angle(quat_mul(swing, twist), z_axis), 0.5f, 1e-4f);
 
     /* A 180 deg swing (tumble) leaves the twist readable. */
@@ -60,15 +60,15 @@ static void test_twist_survives_double_cover(void)
 {
     /* The estimator may emit -q for the same rotation; the logged roll twist must not depend on the sign. */
     const float z_axis[3] = {0, 0, 1};
-    quat_t q  = quat_mul(axis_angle(1, 0, 0, 0.3f), axis_angle(0, 0, 1, 0.5f));
-    quat_t nq = {-q.w, -q.x, -q.y, -q.z};
+    quat_t q              = quat_mul(axis_angle(1, 0, 0, 0.3f), axis_angle(0, 0, 1, 0.5f));
+    quat_t nq             = {-q.w, -q.x, -q.y, -q.z};
     CHECK_NEAR(quat_twist_angle(q, z_axis), quat_twist_angle(nq, z_axis), 1e-6f);
 }
 
 static void test_normalize(void)
 {
     quat_t q = quat_normalize((quat_t){2.0f, 0.0f, 0.0f, 2.0f});
-    float n = sqrtf(q.w*q.w + q.x*q.x + q.y*q.y + q.z*q.z);
+    float n  = sqrtf(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
     CHECK_NEAR(n, 1.0f, 1e-6f);
     CHECK_NEAR(q.w, 0.7071068f, 1e-5f);
     CHECK_NEAR(q.z, 0.7071068f, 1e-5f);

@@ -13,10 +13,10 @@ typedef struct
 {
     TIM_HandleTypeDef *htim;
     servo_t75_config_t cfg;
-    bool               initialized;
-    bool               armed;
-    uint16_t           target_us[SERVO_T75_FIN_COUNT];
-    uint16_t           current_us[SERVO_T75_FIN_COUNT];
+    bool initialized;
+    bool armed;
+    uint16_t target_us[SERVO_T75_FIN_COUNT];
+    uint16_t current_us[SERVO_T75_FIN_COUNT];
 } servo_bank_t75_t;
 
 /* htim is the CubeMX-generated &htim3 */

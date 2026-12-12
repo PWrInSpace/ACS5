@@ -12,8 +12,8 @@
 
 typedef struct
 {
-    float    field_ut[3];      /* X,Y,Z in uT, body frame */
-    float    field_raw_ut[3];  /* as the chip reported it, before cfg.axes */
+    float field_ut[3];     /* X,Y,Z in uT, body frame */
+    float field_raw_ut[3]; /* as the chip reported it, before cfg.axes */
 } mmc5983ma_sample_t;
 
 /* =========================
@@ -43,9 +43,9 @@ typedef enum
 typedef struct
 {
     mmc5983ma_bandwidth_t bandwidth;
-    mmc5983ma_cm_freq_t   cm_freq;
-    bool                  auto_set_reset;
-    axes_remap_t          axes;   /* sensor to body; configure() rejects a reflection */
+    mmc5983ma_cm_freq_t cm_freq;
+    bool auto_set_reset;
+    axes_remap_t axes; /* sensor to body; configure() rejects a reflection */
 } mmc5983ma_config_t;
 
 mmc5983ma_config_t mmc5983ma_config_rocket_default(void);
@@ -59,12 +59,12 @@ typedef struct
     spi_dev_t dev;
 
     axes_remap_t axes;
-    bool     initialized;
-    bool     configured;   /* read() needs cfg.axes, which only configure() installs */
-    uint8_t  product_id;   /* last ID read by init(); 0x30 when the part answers */
+    bool initialized;
+    bool configured;    /* read() needs cfg.axes, which only configure() installs */
+    uint8_t product_id; /* last ID read by init(); 0x30 when the part answers */
 } mmc5983ma_t;
 
-WARN_UNUSED bool mmc5983ma_init(mmc5983ma_t *self, SPI_HandleTypeDef *spi,
-                                GPIO_TypeDef *cs_port, uint16_t cs_pin);
+WARN_UNUSED bool mmc5983ma_init(mmc5983ma_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port,
+                                uint16_t cs_pin);
 WARN_UNUSED bool mmc5983ma_configure(mmc5983ma_t *self, const mmc5983ma_config_t *cfg);
 WARN_UNUSED bool mmc5983ma_read(mmc5983ma_t *self, mmc5983ma_sample_t *sample);

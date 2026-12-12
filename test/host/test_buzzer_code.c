@@ -7,11 +7,10 @@
 static unsigned beeps_in_period(uint8_t code, uint32_t start_ms)
 {
     unsigned n = 0;
-    bool prev = false;
+    bool prev  = false;
     for (uint32_t t = start_ms; t < start_ms + BUZZER_CODE_PERIOD_MS; t++) {
         bool on = buzzer_code_tone_on(code, t);
-        if (on && !prev)
-            n++;
+        if (on && !prev) n++;
         prev = on;
     }
     return n;

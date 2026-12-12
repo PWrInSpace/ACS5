@@ -18,15 +18,16 @@ static ctrl_arm_t fresh_gate(void)
 /* Powered flight with every arming condition met. */
 static ctrl_arm_input_t ready(void)
 {
-    return (ctrl_arm_input_t){ .flight_state = FLIGHT_STATE_ACCELERATION,
-                               .launch_confirmed = true, .alt_m = 31.0f,
-                               .baro_datum_set = true };
+    return (ctrl_arm_input_t){.flight_state     = FLIGHT_STATE_ACCELERATION,
+                              .launch_confirmed = true,
+                              .alt_m            = 31.0f,
+                              .baro_datum_set   = true};
 }
 
 static ctrl_arm_input_t ready_in(flight_state_t st)
 {
     ctrl_arm_input_t in = ready();
-    in.flight_state = st;
+    in.flight_state     = st;
     return in;
 }
 
@@ -34,8 +35,7 @@ static ctrl_arm_input_t ready_in(flight_state_t st)
 static bool run(ctrl_arm_t *a, ctrl_arm_input_t in, int ticks)
 {
     bool armed = false;
-    for (int i = 0; i < ticks; i++)
-        armed = ctrl_arm_step(a, &in);
+    for (int i = 0; i < ticks; i++) armed = ctrl_arm_step(a, &in);
     return armed;
 }
 
@@ -45,13 +45,13 @@ static void test_false_launch_opens_the_lock_without_arming(void)
     ctrl_arm_t a = fresh_gate();
     CHECK(!ctrl_arm_lock_open(&a));
 
-    const ctrl_arm_input_t pad = { .flight_state = FLIGHT_STATE_STANDBY, .alt_m = 0.0f,
-                                   .baro_datum_set = true };
+    const ctrl_arm_input_t pad = {
+        .flight_state = FLIGHT_STATE_STANDBY, .alt_m = 0.0f, .baro_datum_set = true};
     CHECK(!run(&a, pad, (int)SEC_TO_TICKS(1.0f)));
     CHECK(!ctrl_arm_lock_open(&a));
 
     ctrl_arm_input_t jolt = pad;
-    jolt.flight_state = FLIGHT_STATE_ACCELERATION;
+    jolt.flight_state     = FLIGHT_STATE_ACCELERATION;
     CHECK(!run(&a, jolt, 1));
     CHECK(ctrl_arm_lock_open(&a));
     CHECK(!run(&a, jolt, (int)SEC_TO_TICKS(1.0f)));
@@ -65,9 +65,9 @@ static void test_false_launch_opens_the_lock_without_arming(void)
 
 static void test_never_arms_in_standby(void)
 {
-    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = ready_in(FLIGHT_STATE_STANDBY);
-    in.alt_m = 5000.0f;
+    in.alt_m            = 5000.0f;
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
     CHECK(!ctrl_arm_lock_open(&a));
     CHECK(a.state == CTRL_ARM_PREARM);
@@ -76,7 +76,7 @@ static void test_never_arms_in_standby(void)
 /* Arms on the first tick launch confirmation arrives, the other conditions long met. */
 static void test_waits_for_launch_confirmation(void)
 {
-    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = ready();
     in.launch_confirmed = false;
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
@@ -87,9 +87,9 @@ static void test_waits_for_launch_confirmation(void)
 
 static void test_respects_the_altitude_floor(void)
 {
-    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = ready();
-    in.alt_m = nextafterf(a.cfg.min_altitude_m, 0.0f);
+    in.alt_m            = nextafterf(a.cfg.min_altitude_m, 0.0f);
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
     in.alt_m = a.cfg.min_altitude_m;
     CHECK(run(&a, in, 1));
@@ -97,9 +97,9 @@ static void test_respects_the_altitude_floor(void)
 
 static void test_nan_altitude_never_arms(void)
 {
-    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = ready();
-    in.alt_m = nanf("");
+    in.alt_m            = nanf("");
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
     CHECK(a.state == CTRL_ARM_PREARM);
 }
@@ -107,9 +107,9 @@ static void test_nan_altitude_never_arms(void)
 /* Without a ground datum the altitude is not AGL, so the gate stays closed. */
 static void test_requires_a_baro_datum(void)
 {
-    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = ready();
-    in.baro_datum_set = false;
+    in.baro_datum_set   = false;
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
     CHECK(run(&a, ready(), 1));
 }
@@ -125,7 +125,7 @@ static void test_waits_for_the_canard_lock_to_clear(void)
 /* A false launch that closed the lock restarts the travel time at the next launch detection. */
 static void test_lock_travel_restarts_after_a_false_launch(void)
 {
-    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_t a          = fresh_gate();
     ctrl_arm_input_t jolt = ready();
     jolt.launch_confirmed = false;
     CHECK(!run(&a, jolt, (int)SEC_TO_TICKS(2.0f)));
@@ -138,9 +138,9 @@ static void test_lock_travel_restarts_after_a_false_launch(void)
 /* A floor first crossed after burnout still arms, in FREE_FLIGHT. */
 static void test_arms_in_free_flight_when_the_floor_is_late(void)
 {
-    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = ready();
-    in.alt_m = 10.0f;
+    in.alt_m            = 10.0f;
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
     in.flight_state = FLIGHT_STATE_FREE_FLIGHT;
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(1.0f)));
@@ -172,7 +172,7 @@ static void test_altitude_dip_after_arming_does_not_disarm(void)
     CHECK(run(&a, ready(), (int)SEC_TO_TICKS(1.0f)));
 
     ctrl_arm_input_t low = ready();
-    low.alt_m = 5.0f;
+    low.alt_m            = 5.0f;
     CHECK(run(&a, low, 1));
     low.flight_state = FLIGHT_STATE_FREE_FLIGHT;
     CHECK(run(&a, low, 1));

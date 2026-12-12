@@ -4,7 +4,7 @@
 
 void tilt_sp_init(tilt_sp_t *t, const float start[2])
 {
-    *t = (tilt_sp_t){ .s = {start[0], start[1]}, .from = {start[0], start[1]} };
+    *t           = (tilt_sp_t){.s = {start[0], start[1]}, .from = {start[0], start[1]}};
     t->path.done = true;
 }
 
@@ -31,10 +31,7 @@ void tilt_sp_step(tilt_sp_t *t, float dt_s)
     t->s[1] = t->from[1] + t->dir[1] * t->path.theta;
 }
 
-bool tilt_sp_done(const tilt_sp_t *t)
-{
-    return t->path.done;
-}
+bool tilt_sp_done(const tilt_sp_t *t) { return t->path.done; }
 
 void tilt_vec_from_axis(const float axis_w[3], float out[2])
 {
@@ -44,17 +41,17 @@ void tilt_vec_from_axis(const float axis_w[3], float out[2])
         return;
     }
     const float k = atan2f(h, axis_w[2]) / h;
-    out[0] = axis_w[0] * k;
-    out[1] = axis_w[1] * k;
+    out[0]        = axis_w[0] * k;
+    out[1]        = axis_w[1] * k;
 }
 
 void tilt_axis_from_vec(const float s[2], float axis_w[3])
 {
     const float tilt = hypotf(s[0], s[1]);
     const float k    = (tilt > 0.0f) ? sinf(tilt) / tilt : 1.0f;
-    axis_w[0] = s[0] * k;
-    axis_w[1] = s[1] * k;
-    axis_w[2] = cosf(tilt);
+    axis_w[0]        = s[0] * k;
+    axis_w[1]        = s[1] * k;
+    axis_w[2]        = cosf(tilt);
 }
 
 void maneuver_dir_w(quat_t q, float body_az_rad, float out[2])

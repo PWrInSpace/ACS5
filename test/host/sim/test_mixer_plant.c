@@ -19,10 +19,7 @@ static aero_model_t model;
 static plant_config_t cfg;
 static plant_t p;
 
-static void setup(void)
-{
-    synthetic_model(&model, &cfg);
-}
+static void setup(void) { synthetic_model(&model, &cfg); }
 
 /* moment_b after one plant step from straight, non-rotating flight at 100 m/s after burnout, canards at mixer_x(u). */
 static void moment_for(const float u[3], double m[3])
@@ -37,10 +34,10 @@ static void moment_for(const float u[3], double m[3])
     for (int i = 0; i < 4; i++) delta[i] = d[i];
 
     plant_init(&p, &cfg);
-    p.on_rail = false;
-    p.t_s = 3.0;
-    p.pos_w[2] = 500.0;
-    p.vel_w[2] = 100.0;
+    p.on_rail          = false;
+    p.t_s              = 3.0;
+    p.pos_w[2]         = 500.0;
+    p.vel_w[2]         = 100.0;
     const bool stepped = plant_step(&p, &cfg, delta, H_S, err, sizeof err);
     if (!stepped) fprintf(stderr, "plant_step failed: %s\n", err);
     CHECK(stepped);

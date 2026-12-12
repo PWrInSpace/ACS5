@@ -21,8 +21,8 @@ static attitude_input_t level_input(void)
 static void test_gravity_init_level(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg = 4;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
     CHECK(!est.q_valid);
@@ -44,8 +44,8 @@ static void test_gravity_init_level(void)
 static void test_inhibited_corrections_leave_the_estimate_to_the_gyro(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg = 4;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
 
@@ -57,8 +57,8 @@ static void test_inhibited_corrections_leave_the_estimate_to_the_gyro(void)
     attitude_euler(&est, before);
 
     /* 1 g tilted 30 deg off body Z, inside the magnitude window; zero gyro. */
-    in.accel_mps2[0]        = GRAVITY * 0.5f;
-    in.accel_mps2[2]        = GRAVITY * 0.866f;
+    in.accel_mps2[0]         = GRAVITY * 0.5f;
+    in.accel_mps2[2]         = GRAVITY * 0.866f;
     in.corrections_inhibited = true;
     for (int i = 0; i < (int)SEC_TO_TICKS(2.0f); i++) attitude_update(&est, &in);
 
@@ -71,8 +71,8 @@ static void test_inhibited_corrections_leave_the_estimate_to_the_gyro(void)
 static void test_gyro_integration_90deg(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg = 4;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
 
@@ -92,15 +92,15 @@ static void test_gyro_integration_90deg(void)
 static void test_nan_inputs_do_not_poison(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg = 4;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
 
     attitude_input_t in = level_input();
     for (int i = 0; i < 8; i++) attitude_update(&est, &in);
 
-    in.gyro_rads[0] = NAN;
+    in.gyro_rads[0]  = NAN;
     in.accel_mps2[1] = NAN;
     for (int i = 0; i < 100; i++) attitude_update(&est, &in);
 
@@ -110,29 +110,29 @@ static void test_nan_inputs_do_not_poison(void)
 static void test_reset_clears_kinematics(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg = 4;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
 
     attitude_input_t in = level_input();
-    in.baro_alt_m = 120.0f;
-    in.baro_valid = true;
+    in.baro_alt_m       = 120.0f;
+    in.baro_valid       = true;
     for (int i = 0; i < 200; i++) attitude_update(&est, &in);
 
-    est.vel[2] = 5.0f;                    /* fake accumulated drift */
+    est.vel[2] = 5.0f; /* fake accumulated drift */
     CHECK(est.q_valid);
     attitude_reset(&est);
     CHECK(est.vel[2] == 0.0f);
-    CHECK_NEAR(est.pos[2], 120.0f, 1.0f);   /* reseeded from baro */
-    CHECK(est.q_valid);                  /* soft reset preserves attitude */
+    CHECK_NEAR(est.pos[2], 120.0f, 1.0f); /* reseeded from baro */
+    CHECK(est.q_valid);                   /* soft reset preserves attitude */
 }
 
 static void test_imu_dropout_drops_q_valid(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg = 4;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
 
@@ -141,7 +141,7 @@ static void test_imu_dropout_drops_q_valid(void)
     CHECK(est.q_valid);
 
     /* Short dropout: state held, attitude still trusted. */
-    in.imu_valid = false;
+    in.imu_valid    = false;
     quat_t q_before = est.q;
     for (int i = 0; i < 10; i++) attitude_update(&est, &in);
     CHECK(est.q_valid);
@@ -157,8 +157,8 @@ static void test_imu_dropout_drops_q_valid(void)
 static void test_imu_stall_in_flight_recovers_validity(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg = 4;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
 
@@ -169,8 +169,8 @@ static void test_imu_stall_in_flight_recovers_validity(void)
 
     /* Coast: corrections inhibited, then the IMU stops answering. */
     in.corrections_inhibited = true;
-    in.imu_valid = false;
-    int limit_ticks = (int)(cfg.imu_max_stale_s / cfg.dt_s) + 10;
+    in.imu_valid             = false;
+    int limit_ticks          = (int)(cfg.imu_max_stale_s / cfg.dt_s) + 10;
     for (int i = 0; i < limit_ticks; i++) attitude_update(&est, &in);
     CHECK(!est.q_valid);
 
@@ -188,8 +188,8 @@ static void test_imu_stall_in_flight_recovers_validity(void)
 static quat_t truth_step(quat_t q, const float w_body[3], float dt)
 {
     quat_t d = quat_mul(q, (quat_t){0.0f, w_body[0], w_body[1], w_body[2]});
-    return quat_normalize((quat_t){q.w + 0.5f*d.w*dt, q.x + 0.5f*d.x*dt,
-                                   q.y + 0.5f*d.y*dt, q.z + 0.5f*d.z*dt});
+    return quat_normalize(
+        (quat_t){q.w + 0.5f * d.w * dt, q.x + 0.5f * d.x * dt, q.y + 0.5f * d.y * dt, q.z + 0.5f * d.z * dt});
 }
 
 static void body_gravity(quat_t q, float out[3])
@@ -213,7 +213,7 @@ static float attitude_error_deg(quat_t est, quat_t truth)
 
 static void seed_level(attitude_t *est, attitude_input_t *in, attitude_config_t *cfg)
 {
-    *in = level_input();
+    *in                  = level_input();
     in->collecting_calib = true;
     for (int i = 0; i < cfg->n_calib + 4; i++) attitude_update(est, in);
     in->collecting_calib = false;
@@ -224,16 +224,15 @@ static void seed_level(attitude_t *est, attitude_input_t *in, attitude_config_t 
 static attitude_config_t bench_config(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg   = 4;
-    cfg.n_calib = 8;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
+    cfg.n_calib           = 8;
     return cfg;
 }
 
 /* Angle between estimate and truth after holding a constant body rate; bias_z
  * is added to the reported gyro rate only. */
-static float rotation_error_deg(const float w_body[3], float secs, bool mag_on,
-                                float bias_z)
+static float rotation_error_deg(const float w_body[3], float secs, bool mag_on, float bias_z)
 {
     attitude_config_t cfg = bench_config();
     attitude_t est;
@@ -244,7 +243,7 @@ static float rotation_error_deg(const float w_body[3], float secs, bool mag_on,
     in.mag_valid = mag_on;
 
     quat_t truth = quat_identity();
-    int n = (int)(secs / cfg.dt_s);
+    int n        = (int)(secs / cfg.dt_s);
     for (int i = 0; i < n; i++) {
         truth = truth_step(truth, w_body, cfg.dt_s);
         float a[3], m[3];
@@ -309,7 +308,7 @@ static void test_mag_bounds_heading_drift(void)
         for (int i = 0; i < (int)(30.0f / cfg.dt_s); i++) attitude_update(&est, &in);
 
         const float axis[3] = {0.0f, 0.0f, 1.0f};
-        drift[mag_on] = fabsf(quat_twist_angle(est.q, axis)) * RAD2DEG;
+        drift[mag_on]       = fabsf(quat_twist_angle(est.q, axis)) * RAD2DEG;
     }
 
     CHECK_LT(drift[1], 5.0f);
@@ -329,16 +328,16 @@ static void test_coning_does_not_leak_into_roll(void)
 
     quat_t truth = quat_identity();
     for (int i = 0; i < (int)(4.0f / cfg.dt_s); i++) {
-        float t = (float)i * cfg.dt_s;
+        float t    = (float)i * cfg.dt_s;
         float w[3] = {0.35f * cosf(2.0f * t), 0.35f * sinf(2.0f * t), 1.5f};
-        truth = truth_step(truth, w, cfg.dt_s);
+        truth      = truth_step(truth, w, cfg.dt_s);
         for (int k = 0; k < 3; k++) in.gyro_rads[k] = w[k];
         attitude_update(&est, &in);
     }
 
     const float axis[3] = {0.0f, 0.0f, 1.0f};
-    float twist_est   = quat_twist_angle(est.q, axis) * RAD2DEG;
-    float twist_truth = quat_twist_angle(truth, axis) * RAD2DEG;
+    float twist_est     = quat_twist_angle(est.q, axis) * RAD2DEG;
+    float twist_truth   = quat_twist_angle(truth, axis) * RAD2DEG;
     CHECK_NEAR(twist_est, twist_truth, 2.0f);
 }
 
@@ -355,11 +354,11 @@ static float nose_tilt_deg(const attitude_t *est)
 static void test_pad_gyro_bias_is_removed_before_flight(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
+    cfg.n_calib           = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
-    const float bias[3] = {-0.0015f, -0.0014f, 0.0008f};   /* rad/s */
+    const float bias[3] = {-0.0015f, -0.0014f, 0.0008f}; /* rad/s */
     attitude_input_t in = level_input();
     for (int i = 0; i < 3; i++) in.gyro_rads[i] = bias[i];
     in.zupt_active = true;
@@ -378,19 +377,18 @@ static void test_pad_gyro_bias_is_removed_before_flight(void)
     float drift = fabsf(nose_tilt_deg(&est) - tilt_launch);
     printf("  pad bias 0.09 deg/s -> 20 s gyro-only tilt drift %.3f deg\n", drift);
     CHECK_LT(drift, 0.1f);
-    for (int i = 0; i < 3; i++)
-        CHECK_NEAR(est.ang_vel[i], 0.0f, 1e-4f);
+    for (int i = 0; i < 3; i++) CHECK_NEAR(est.ang_vel[i], 0.0f, 1e-4f);
 }
 
 /* The standby reset every 24 s keeps the accel bias, which converges over about 100 s. */
 static void test_accel_bias_survives_standby_resets(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
+    cfg.n_calib           = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
-    const float bias = 0.05f;   /* m/s^2 along the vertical, appearing after calibration */
+    const float bias    = 0.05f; /* m/s^2 along the vertical, appearing after calibration */
     attitude_input_t in = level_input();
     attitude_update(&est, &in);
     CHECK(est.calib.done);
@@ -410,16 +408,16 @@ static void test_accel_bias_survives_standby_resets(void)
 static void test_pad_bump_does_not_corrupt_gyro_bias(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
+    cfg.n_calib           = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
     attitude_input_t in = level_input();
-    in.gyro_rads[0] = -0.0015f;
-    in.zupt_active  = true;
+    in.gyro_rads[0]     = -0.0015f;
+    in.zupt_active      = true;
     for (int k = 0; k < (int)SEC_TO_TICKS(30.0f); k++) attitude_update(&est, &in);
 
-    in.gyro_rads[0] = 0.52f;                         /* 30 deg/s for 1 s */
+    in.gyro_rads[0] = 0.52f; /* 30 deg/s for 1 s */
     for (int k = 0; k < (int)SEC_TO_TICKS(1.0f); k++) attitude_update(&est, &in);
     in.gyro_rads[0] = -0.0015f;
     for (int k = 0; k < (int)SEC_TO_TICKS(10.0f); k++) attitude_update(&est, &in);
@@ -431,13 +429,13 @@ static void test_pad_bump_does_not_corrupt_gyro_bias(void)
 static void test_gyro_bias_recovers_from_motion_at_power_up(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
+    cfg.n_calib           = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
     attitude_input_t in = level_input();
-    in.zupt_active  = true;
-    in.gyro_rads[0] = 0.2f;                          /* ~11 deg/s while carried */
+    in.zupt_active      = true;
+    in.gyro_rads[0]     = 0.2f; /* ~11 deg/s while carried */
     for (int k = 0; k < (int)SEC_TO_TICKS(0.5f); k++) attitude_update(&est, &in);
 
     in.gyro_rads[0] = -0.0015f;
@@ -450,15 +448,15 @@ static void test_gyro_bias_recovers_from_motion_at_power_up(void)
 static void test_slow_rail_raise_is_not_learned_as_bias(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
+    cfg.n_calib           = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
-    const float bias_x = -0.0015f;
-    const float rate   = 1.5f * DEG2RAD;
+    const float bias_x  = -0.0015f;
+    const float rate    = 1.5f * DEG2RAD;
     attitude_input_t in = level_input();
-    in.zupt_active  = true;
-    in.gyro_rads[0] = bias_x;
+    in.zupt_active      = true;
+    in.gyro_rads[0]     = bias_x;
     for (int k = 0; k < (int)SEC_TO_TICKS(10.0f); k++) attitude_update(&est, &in);
 
     /* Rotate about body X: gravity in the body frame turns the other way. */
@@ -478,8 +476,8 @@ static void test_slow_rail_raise_is_not_learned_as_bias(void)
 static void test_rate_fresh_tracks_imu_validity(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
-    cfg.n_avg = 4;
+    cfg.n_calib           = 1;
+    cfg.n_avg             = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
     attitude_input_t in = level_input();
@@ -490,7 +488,7 @@ static void test_rate_fresh_tracks_imu_validity(void)
     attitude_update(&est, &in);
     CHECK(!est.rate_fresh);
 
-    in.imu_valid = true;
+    in.imu_valid    = true;
     in.gyro_rads[1] = NAN;
     attitude_update(&est, &in);
     CHECK(!est.rate_fresh);
@@ -500,19 +498,19 @@ static void test_rate_fresh_tracks_imu_validity(void)
 static void test_standby_reset_keeps_still_run(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.n_calib = 1;
+    cfg.n_calib           = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
     attitude_input_t in = level_input();
-    in.zupt_active = true;
-    unsigned seed = 12345u;
+    in.zupt_active      = true;
+    unsigned seed       = 12345u;
     for (int k = 0; k < (int)SEC_TO_TICKS(10.0f); k++) {
         if (k == (int)SEC_TO_TICKS(5.0f)) attitude_reset(&est);
         /* ~1 mg of sample noise: one sample alone tilts ~0.06 deg, the 20-sample mean far less. */
         for (int i = 0; i < 3; i++) {
-            seed = seed * 1103515245u + 12345u;
-            float n = ((float)((seed >> 16) & 0x7FFF) / 32767.0f - 0.5f) * 0.035f;
+            seed             = seed * 1103515245u + 12345u;
+            float n          = ((float)((seed >> 16) & 0x7FFF) / 32767.0f - 0.5f) * 0.035f;
             in.accel_mps2[i] = (i == 2 ? GRAVITY : 0.0f) + n;
         }
         attitude_update(&est, &in);

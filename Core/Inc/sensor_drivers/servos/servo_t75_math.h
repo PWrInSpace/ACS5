@@ -9,24 +9,25 @@
 
 typedef struct
 {
-    uint16_t neutral_us[SERVO_T75_FIN_COUNT];      // per-servo neutral
+    uint16_t neutral_us[SERVO_T75_FIN_COUNT]; // per-servo neutral
     uint16_t min_us[SERVO_T75_FIN_COUNT];
     uint16_t max_us[SERVO_T75_FIN_COUNT];
-    int8_t   direction_sign[SERVO_T75_FIN_COUNT];  // +1 or -1
-    float    us_per_deg;
-    float    max_angle_deg;
-    float    slew_us_per_ms;
+    int8_t direction_sign[SERVO_T75_FIN_COUNT]; // +1 or -1
+    float us_per_deg;
+    float max_angle_deg;
+    float slew_us_per_ms;
 } servo_t75_config_t;
 
 /* Canard bank: airframe.h signs, deflection limit and slew rate. */
 servo_t75_config_t servo_t75_config_rocket_default(void);
 
-typedef struct {
+typedef struct
+{
     uint16_t neutral_us;
     uint16_t min_us;
     uint16_t max_us;
-    int8_t   direction_sign; /* +1 or -1 */
-    float    us_per_deg;
+    int8_t direction_sign; /* +1 or -1 */
+    float us_per_deg;
 } servo_t75_limits_t;
 
 /* Clamp deg to +/-max_angle_deg, apply direction, then clamp the result to

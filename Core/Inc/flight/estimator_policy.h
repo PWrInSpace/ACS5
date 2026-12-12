@@ -8,9 +8,9 @@
 
 typedef struct
 {
-    bool corrections_inhibited;  /* accel/mag do not measure gravity/heading */
-    bool collecting_calib;       /* pad gravity calibration still running */
-    bool zupt_active;            /* vehicle is on the pad */
+    bool corrections_inhibited; /* accel/mag do not measure gravity/heading */
+    bool collecting_calib;      /* pad gravity calibration still running */
+    bool zupt_active;           /* vehicle is on the pad */
 } estimator_gates_t;
 
 estimator_gates_t estimator_gates(flight_state_t state, bool calib_done);

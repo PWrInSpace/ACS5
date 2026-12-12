@@ -7,9 +7,12 @@ static void test_unpack_places_the_low_bits(void)
 {
     /* X = 0x12345 | Y = 0x20000 (zero field) | Z = 0x3FFFF */
     const uint8_t buf[7] = {
-        0x48, 0xD1,              /* X[17:2] */
-        0x80, 0x00,              /* Y[17:2] */
-        0xFF, 0xFF,              /* Z[17:2] */
+        0x48,
+        0xD1, /* X[17:2] */
+        0x80,
+        0x00, /* Y[17:2] */
+        0xFF,
+        0xFF, /* Z[17:2] */
         (0x1 << 6) | (0x0 << 4) | (0x3 << 2),
     };
     uint32_t raw[3];
@@ -22,7 +25,7 @@ static void test_unpack_places_the_low_bits(void)
 static void test_counts_to_microtesla(void)
 {
     CHECK_NEAR(mmc5983ma_raw_to_ut(131072u), 0.0f, 1e-6f);
-    CHECK_NEAR(mmc5983ma_raw_to_ut(131072u + 16384u), 100.0f, 1e-3f);   /* 1 G */
+    CHECK_NEAR(mmc5983ma_raw_to_ut(131072u + 16384u), 100.0f, 1e-3f); /* 1 G */
     CHECK_NEAR(mmc5983ma_raw_to_ut(131072u - 8192u), -50.0f, 1e-3f);
 }
 

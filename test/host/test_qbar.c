@@ -14,15 +14,14 @@ static void test_sea_level_isa(void)
 
 static void test_uses_full_velocity_vector(void)
 {
-    const float v[3] = {30.0f, 40.0f, 0.0f};
+    const float v[3]  = {30.0f, 40.0f, 0.0f};
     const float vz[3] = {0.0f, 0.0f, 50.0f};
-    CHECK_NEAR(qbar_from_baro(true, 90000.0f, 5.0f, v),
-               qbar_from_baro(true, 90000.0f, 5.0f, vz), 1e-3f);
+    CHECK_NEAR(qbar_from_baro(true, 90000.0f, 5.0f, v), qbar_from_baro(true, 90000.0f, 5.0f, vz), 1e-3f);
 }
 
 static void test_unknown_inputs_give_zero(void)
 {
-    const float v[3] = {0.0f, 0.0f, 80.0f};
+    const float v[3]     = {0.0f, 0.0f, 80.0f};
     const float v_nan[3] = {0.0f, 0.0f, NAN};
     CHECK(qbar_from_baro(false, 101325.0f, 15.0f, v) == 0.0f);
     CHECK(qbar_from_baro(true, NAN, 15.0f, v) == 0.0f);

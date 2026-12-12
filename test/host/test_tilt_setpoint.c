@@ -29,7 +29,7 @@ static void test_axis_vec_round_trip(void)
             float s[2], back[3];
 
             tilt_vec_from_axis(a, s);
-            CHECK_NEAR(s[0], tilt * cosf(az), 1e-6f);   /* points where the nose leans */
+            CHECK_NEAR(s[0], tilt * cosf(az), 1e-6f); /* points where the nose leans */
             CHECK_NEAR(s[1], tilt * sinf(az), 1e-6f);
 
             tilt_axis_from_vec(s, back);
@@ -40,7 +40,7 @@ static void test_axis_vec_round_trip(void)
     }
 
     const float up[3] = {0.0f, 0.0f, 1.0f};
-    float s[2] = {1.0f, 1.0f};
+    float s[2]        = {1.0f, 1.0f};
     tilt_vec_from_axis(up, s);
     CHECK(s[0] == 0.0f && s[1] == 0.0f);
 }
@@ -66,7 +66,7 @@ static void test_goto_reaches_target_in_time(void)
     tilt_sp_goto(&t, target, MAX_RATE, MAX_ACC);
     CHECK(!tilt_sp_done(&t));
 
-    int   ticks    = 0;
+    int ticks      = 0;
     float prev_mag = 0.0f;
     while (!tilt_sp_done(&t) && ticks < (int)SEC_TO_TICKS(5.0f)) {
         tilt_sp_step(&t, DT);
@@ -85,8 +85,8 @@ static void test_goto_reaches_target_in_time(void)
 
 static void test_retarget_mid_path_without_jump(void)
 {
-    const float zero[2]  = {0.0f, 0.0f};
-    const float first[2] = {TILT * cosf(30.0f * DEG2RAD), TILT * sinf(30.0f * DEG2RAD)};
+    const float zero[2]      = {0.0f, 0.0f};
+    const float first[2]     = {TILT * cosf(30.0f * DEG2RAD), TILT * sinf(30.0f * DEG2RAD)};
     const float seconds[][2] = {
         {0.0f, 0.0f},
         {TILT * cosf(120.0f * DEG2RAD), TILT * sinf(120.0f * DEG2RAD)},

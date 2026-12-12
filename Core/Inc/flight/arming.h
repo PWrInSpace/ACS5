@@ -21,7 +21,7 @@ typedef struct
 {
     uint32_t lock_travel_ticks; /* canard lock needs this long to clear before
                                    the servos may push against it */
-    float    min_altitude_m;    /* AGL floor; a ground interlock, not a trigger */
+    float min_altitude_m;       /* AGL floor; a ground interlock, not a trigger */
 } ctrl_arm_config_t;
 
 ctrl_arm_config_t ctrl_arm_config_default(void);
@@ -29,16 +29,16 @@ ctrl_arm_config_t ctrl_arm_config_default(void);
 typedef struct
 {
     flight_state_t flight_state;
-    bool           launch_confirmed; /* flight_sm_t.launch_confirmed */
-    float          alt_m;          /* AGL, meaningless without the datum */
-    bool           baro_datum_set; /* ground reference captured */
+    bool launch_confirmed; /* flight_sm_t.launch_confirmed */
+    float alt_m;           /* AGL, meaningless without the datum */
+    bool baro_datum_set;   /* ground reference captured */
 } ctrl_arm_input_t;
 
 typedef struct
 {
     ctrl_arm_config_t cfg;
-    ctrl_arm_state_t  state;
-    uint32_t          lock_open_ticks; /* ticks the lock has been open, this one included; 0 in STANDBY */
+    ctrl_arm_state_t state;
+    uint32_t lock_open_ticks; /* ticks the lock has been open, this one included; 0 in STANDBY */
 } ctrl_arm_t;
 
 void ctrl_arm_init(ctrl_arm_t *a, const ctrl_arm_config_t *cfg);

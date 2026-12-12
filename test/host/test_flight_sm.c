@@ -14,14 +14,16 @@
 #define BARO_DT_FAST 0.0106f
 
 /* Step the SM n ticks with constant inputs; returns last transition flag. */
-static bool step_n(flight_sm_t *sm, int n, float az, float alt, float baro_alt,
-                   bool baro_fresh, float dt)
+static bool step_n(flight_sm_t *sm, int n, float az, float alt, float baro_alt, bool baro_fresh, float dt)
 {
     bool t = false;
     for (int i = 0; i < n; i++) {
         flight_sm_input_t in = {
-            .az_mps2 = az, .alt_m = alt, .baro_alt_m = baro_alt,
-            .baro_fresh = baro_fresh, .baro_dt_s = dt,
+            .az_mps2    = az,
+            .alt_m      = alt,
+            .baro_alt_m = baro_alt,
+            .baro_fresh = baro_fresh,
+            .baro_dt_s  = dt,
         };
         t = flight_sm_step(sm, &in);
     }
@@ -33,7 +35,7 @@ static bool step_n(flight_sm_t *sm, int n, float az, float alt, float baro_alt,
 static float ramp(flight_sm_t *sm, float alt, float rate_mps, float secs, float baro_dt)
 {
     const int every = (int)lroundf(baro_dt / CONTROL_DT_S);
-    const int n = (int)lroundf(secs / CONTROL_DT_S);
+    const int n     = (int)lroundf(secs / CONTROL_DT_S);
     for (int i = 1; i <= n; i++) {
         alt += rate_mps * CONTROL_DT_S;
         step_n(sm, 1, 0.0f, alt, alt, i % every == 0, (float)every * CONTROL_DT_S);
@@ -107,9 +109,9 @@ static void test_launch_debounce_resets(void)
     flight_sm_t sm;
     flight_sm_init(&sm, &cfg);
     step_n(&sm, cfg.launch_debounce - 1, 20.0f, 0, 0, false, BARO_DT_SLOW);
-    step_n(&sm, 1, 5.0f, 0, 0, false, BARO_DT_SLOW);   /* dip below threshold */
+    step_n(&sm, 1, 5.0f, 0, 0, false, BARO_DT_SLOW); /* dip below threshold */
     step_n(&sm, cfg.launch_debounce - 1, 20.0f, 0, 0, false, BARO_DT_SLOW);
-    CHECK(sm.state == FLIGHT_STATE_STANDBY);          /* counter restarted */
+    CHECK(sm.state == FLIGHT_STATE_STANDBY); /* counter restarted */
 }
 
 static void test_nan_baro_sample_is_ignored(float dt)
@@ -157,8 +159,11 @@ static void test_vel_is_cadence_independent(void)
 /* One control tick with a fresh baro sample. */
 static void tick_baro(flight_sm_t *sm, float az, float baro_alt)
 {
-    flight_sm_input_t in = { .az_mps2 = az, .alt_m = baro_alt, .baro_alt_m = baro_alt,
-                             .baro_fresh = true, .baro_dt_s = CONTROL_DT_S };
+    flight_sm_input_t in = {.az_mps2    = az,
+                            .alt_m      = baro_alt,
+                            .baro_alt_m = baro_alt,
+                            .baro_fresh = true,
+                            .baro_dt_s  = CONTROL_DT_S};
     flight_sm_step(sm, &in);
 }
 
@@ -250,11 +255,11 @@ static void test_imu_loss_after_confirm_reaches_free_flight(void)
     flight_sm_config_t cfg = flight_sm_config_default();
     flight_sm_t sm;
     flight_sm_init(&sm, &cfg);
-    flight_sm_input_t lost = { .az_mps2 = 20.0f, .imu_lost = true, .alt_m = 50.0f, .baro_alt_m = 50.0f };
+    flight_sm_input_t lost = {.az_mps2 = 20.0f, .imu_lost = true, .alt_m = 50.0f, .baro_alt_m = 50.0f};
 
     step_n(&sm, cfg.launch_debounce, 20.0f, 0, 0, false, CONTROL_DT_S);
     flight_sm_step(&sm, &lost);
-    CHECK(sm.state == FLIGHT_STATE_ACCELERATION);   /* before the confirm tick */
+    CHECK(sm.state == FLIGHT_STATE_ACCELERATION); /* before the confirm tick */
 
     step_n(&sm, (int)cfg.launch_confirm_ticks, 20.0f, 0, 0, false, CONTROL_DT_S);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
@@ -271,8 +276,7 @@ static void test_burnout_seeds_baro_velocity(void)
     flight_sm_init(&sm, &cfg);
     launch_and_boost(&sm, CONTROL_DT_S);
     for (int i = 0; i < cfg.burnout_debounce; i++) {
-        flight_sm_input_t in = { .az_mps2 = 0.5f, .alt_m = 150.0f, .baro_alt_m = 150.0f,
-                                 .vel_z_mps = 77.6f };
+        flight_sm_input_t in = {.az_mps2 = 0.5f, .alt_m = 150.0f, .baro_alt_m = 150.0f, .vel_z_mps = 77.6f};
         flight_sm_step(&sm, &in);
     }
     CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
@@ -286,8 +290,8 @@ static void test_nan_velocity_at_burnout_seeds_zero(void)
     flight_sm_init(&sm, &cfg);
     launch_and_boost(&sm, CONTROL_DT_S);
     for (int i = 0; i < cfg.burnout_debounce; i++) {
-        flight_sm_input_t in = { .az_mps2 = 0.5f, .alt_m = 150.0f, .baro_alt_m = 150.0f,
-                                 .vel_z_mps = nanf("") };
+        flight_sm_input_t in = {
+            .az_mps2 = 0.5f, .alt_m = 150.0f, .baro_alt_m = 150.0f, .vel_z_mps = nanf("")};
         flight_sm_step(&sm, &in);
     }
     CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
@@ -475,7 +479,7 @@ static void test_fast_descent_stays_falling(void)
     flight_sm_t sm;
     flight_sm_init(&sm, &cfg);
     float alt = coast_to_peak(&sm, BARO_DT_SLOW);
-    alt = ramp(&sm, alt, -33.3f, 0.7f, BARO_DT_SLOW);
+    alt       = ramp(&sm, alt, -33.3f, 0.7f, BARO_DT_SLOW);
     CHECK(sm.state == FLIGHT_STATE_FALLING);
 
     ramp(&sm, alt, -20.0f, 10.0f, BARO_DT_SLOW);

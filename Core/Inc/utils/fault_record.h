@@ -9,18 +9,18 @@ typedef enum
     FAULT_RECORD_HARDFAULT     = 1,
     FAULT_RECORD_ERROR_HANDLER = 2,
     FAULT_RECORD_ASSERT        = 3,
-    FAULT_RECORD_WATCHDOG      = 4,   /* from the reset flags; no other field is set */
+    FAULT_RECORD_WATCHDOG      = 4, /* from the reset flags; no other field is set */
 } fault_record_kind_t;
 
 typedef struct
 {
     uint32_t magic;
-    uint32_t kind;          /* fault_record_kind_t */
-    uint32_t pc;            /* HardFault: stacked PC */
-    uint32_t lr;            /* HardFault: stacked LR; otherwise the caller */
+    uint32_t kind; /* fault_record_kind_t */
+    uint32_t pc;   /* HardFault: stacked PC */
+    uint32_t lr;   /* HardFault: stacked LR; otherwise the caller */
     uint32_t cfsr, hfsr, bfar, mmfar;
-    const char *file;       /* assert: source file (a flash string, valid after reset) */
-    uint32_t line;          /* assert: source line */
+    const char *file; /* assert: source file (a flash string, valid after reset) */
+    uint32_t line;    /* assert: source line */
 } fault_record_t;
 
 /* Record a HardFault from its exception stack frame, then reset. */

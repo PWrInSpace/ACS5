@@ -5,20 +5,20 @@
 
 #include <math.h>
 
-#define Ki_acc          0.00002f
-#define Kp_accel        0.5f
-#define Kp_mag          0.25f
-#define Ki              0.005f
-#define BARO_VEL_ALPHA  0.02f
+#define Ki_acc         0.00002f
+#define Kp_accel       0.5f
+#define Kp_mag         0.25f
+#define Ki             0.005f
+#define BARO_VEL_ALPHA 0.02f
 
 attitude_config_t attitude_config_default(void)
 {
     return (attitude_config_t){
-        .dt_s            = CONTROL_DT_S,
-        .baro_tau_s      = 0.5f,
-        .imu_max_stale_s = 0.1f,
-        .n_avg           = ATTITUDE_N_AVG,
-        .n_calib         = (int)SEC_TO_TICKS(20.0f),
+        .dt_s                = CONTROL_DT_S,
+        .baro_tau_s          = 0.5f,
+        .imu_max_stale_s     = 0.1f,
+        .n_avg               = ATTITUDE_N_AVG,
+        .n_calib             = (int)SEC_TO_TICKS(20.0f),
         .gyro_bias_tau_s     = 5.0f,
         .still_rate_max_rads = 5.0f * DEG2RAD,
         .still_tilt_rad      = 0.1f * DEG2RAD,
@@ -29,36 +29,35 @@ attitude_config_t attitude_config_default(void)
 
 void attitude_init(attitude_t *est, const attitude_config_t *cfg)
 {
-    *est = (attitude_t){0};
-    est->cfg         = *cfg;
+    *est     = (attitude_t){0};
+    est->cfg = *cfg;
     if (est->cfg.n_avg < 1) est->cfg.n_avg = 1;
     if (est->cfg.n_avg > ATTITUDE_N_AVG) est->cfg.n_avg = ATTITUDE_N_AVG;
     if (est->cfg.n_calib < 1) est->cfg.n_calib = 1;
-    est->baro_alpha  = cfg->baro_tau_s / (cfg->baro_tau_s + cfg->dt_s);
-    est->q           = quat_identity();
-    est->last_good_q = quat_identity();
-    est->calib.mag_mean = GRAVITY;
-    est->still_need_ticks = (uint32_t)(est->cfg.still_time_s / est->cfg.dt_s + 0.5f);
+    est->baro_alpha          = cfg->baro_tau_s / (cfg->baro_tau_s + cfg->dt_s);
+    est->q                   = quat_identity();
+    est->last_good_q         = quat_identity();
+    est->calib.mag_mean      = GRAVITY;
+    est->still_need_ticks    = (uint32_t)(est->cfg.still_time_s / est->cfg.dt_s + 0.5f);
     est->mahony.ref_mag_h[0] = 1.0f;
 }
 
 static quat_t quat_from_gravity(const float body_grav[3])
 {
     float mag = vec3_norm(body_grav);
-    if (mag < ACCEL_TRUST_MIN || mag > ACCEL_TRUST_MAX)
-        return quat_identity();
+    if (mag < ACCEL_TRUST_MIN || mag > ACCEL_TRUST_MAX) return quat_identity();
 
-    float bx = body_grav[0]/mag, by = body_grav[1]/mag, bz = body_grav[2]/mag;
+    float bx = body_grav[0] / mag, by = body_grav[1] / mag, bz = body_grav[2] / mag;
     float ax = by, ay = -bx;
-    float axis_mag = sqrtf(ax*ax + ay*ay);
+    float axis_mag = sqrtf(ax * ax + ay * ay);
     float angle    = acosf(clampf(bz, -1.0f, 1.0f));
 
-    if (axis_mag < 1e-6f)
-        return (bz > 0.0f) ? quat_identity() : (quat_t){0,1,0,0};
+    if (axis_mag < 1e-6f) return (bz > 0.0f) ? quat_identity() : (quat_t){0, 1, 0, 0};
 
-    ax /= axis_mag; ay /= axis_mag;
+    ax /= axis_mag;
+    ay /= axis_mag;
     float s = sinf(angle * 0.5f), c = cosf(angle * 0.5f);
-    return quat_normalize((quat_t){c, ax*s, ay*s, 0.0f});
+    return quat_normalize((quat_t){c, ax * s, ay * s, 0.0f});
 }
 
 static bool calib_push(attitude_t *est, const float a[3])
@@ -69,8 +68,7 @@ static bool calib_push(attitude_t *est, const float a[3])
     est->calib.sum[2] += (double)a[2];
     if (++est->calib.count >= est->cfg.n_calib) {
         float inv = 1.0f / (float)est->cfg.n_calib;
-        for (int i = 0; i < 3; i++)
-            est->calib.mean[i] = (float)est->calib.sum[i] * inv;
+        for (int i = 0; i < 3; i++) est->calib.mean[i] = (float)est->calib.sum[i] * inv;
         est->calib.mag_mean = vec3_norm(est->calib.mean);
         if (est->calib.mag_mean < 0.1f) est->calib.mag_mean = GRAVITY;
         est->calib.done = true;
@@ -81,19 +79,16 @@ static bool calib_push(attitude_t *est, const float a[3])
 void attitude_reset(attitude_t *est)
 {
     est->vel[0] = est->vel[1] = est->vel[2] = 0.0f;
-    est->pos[0] = 0.0f;
-    est->pos[1] = 0.0f;
-    if (est->last_good_baro_alt_valid)
-        est->pos[2] = est->last_good_baro_alt;
+    est->pos[0]                             = 0.0f;
+    est->pos[1]                             = 0.0f;
+    if (est->last_good_baro_alt_valid) est->pos[2] = est->last_good_baro_alt;
 
     for (int i = 0; i < 3; i++)
-        for (int j = 0; j < ATTITUDE_N_AVG; j++)
-            est->buf[i][j] = 0.0f;
+        for (int j = 0; j < ATTITUDE_N_AVG; j++) est->buf[i][j] = 0.0f;
     est->buf_idx         = 0;
     est->buf_count       = 0;
     est->imu_stale_ticks = 0;
-    for (int i = 0; i < 3; i++)
-        est->last_good_acc_original[i] = 0.0f;
+    for (int i = 0; i < 3; i++) est->last_good_acc_original[i] = 0.0f;
 
     est->ang_vel[0] = est->ang_vel[1] = est->ang_vel[2] = 0.0f;
     /* Learned state survives: the accel bias converges over about 100 s, longer than the reset period. */
@@ -105,15 +100,13 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
 {
     const attitude_config_t *c = &est->cfg;
     /* Right after attitude_reset the ring holds a few samples, too noisy to judge. */
-    if (est->buf_count < c->n_avg)
-        return est->still_ticks >= est->still_need_ticks;
+    if (est->buf_count < c->n_avg) return est->still_ticks >= est->still_need_ticks;
 
     const float g_ref = est->calib.done ? est->calib.mag_mean : GRAVITY;
     const float mag   = vec3_norm(acc);
 
     bool quiet = mag > 0.0f && fabsf(mag - g_ref) <= c->still_mag_tol * g_ref;
-    for (int i = 0; i < 3; i++)
-        quiet = quiet && fabsf(gyro[i]) <= c->still_rate_max_rads;
+    for (int i = 0; i < 3; i++) quiet = quiet && fabsf(gyro[i]) <= c->still_rate_max_rads;
 
     float u[3] = {0};
     if (mag > 0.0f)
@@ -128,7 +121,7 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
     if (!quiet || !est->still_anchor_valid) {
         for (int i = 0; i < 3; i++) est->still_anchor[i] = u[i];
         est->still_anchor_valid = mag > 0.0f;
-        est->still_ticks = 0;
+        est->still_ticks        = 0;
         return false;
     }
     if (est->still_ticks < UINT32_MAX) est->still_ticks++;
@@ -142,10 +135,9 @@ static void gyro_bias_update(attitude_t *est, const attitude_input_t *in, const 
     if (!pad_is_still(est, in->gyro_rads, acc)) return;
 
     if (est->gyro_bias_n < UINT32_MAX) est->gyro_bias_n++;
-    float alpha = fmaxf(1.0f / (float)est->gyro_bias_n,
-                        est->cfg.dt_s / fmaxf(est->cfg.gyro_bias_tau_s, est->cfg.dt_s));
-    for (int i = 0; i < 3; i++)
-        est->gyro_bias[i] += alpha * (in->gyro_rads[i] - est->gyro_bias[i]);
+    float alpha =
+        fmaxf(1.0f / (float)est->gyro_bias_n, est->cfg.dt_s / fmaxf(est->cfg.gyro_bias_tau_s, est->cfg.dt_s));
+    for (int i = 0; i < 3; i++) est->gyro_bias[i] += alpha * (in->gyro_rads[i] - est->gyro_bias[i]);
 }
 
 bool attitude_imu_lost(const attitude_t *est)
@@ -155,42 +147,40 @@ bool attitude_imu_lost(const attitude_t *est)
 
 /* Mahony attitude update: accel (+ optional mag) feedback correction, then body rates
  * integrated into q. avg[] and in->mag_ut are body frame; g* is the bias-free gyro. */
-static void mahony_step(attitude_t *est, const attitude_input_t *in, const float avg[3],
-                        float gx, float gy, float gz)
+static void mahony_step(attitude_t *est, const attitude_input_t *in, const float avg[3], float gx, float gy,
+                        float gz)
 {
-    mahony_t      *m           = &est->mahony;
-    quat_t        *q           = &est->q;
-    quat_t        *last_good_q = &est->last_good_q;
-    const bool     q_valid     = est->q_valid;
-    const float   *mag_ut      = in->mag_ut;
-    const bool     mag_valid   = in->mag_valid;
-    const bool     calib_done  = est->calib.done;
+    mahony_t *m           = &est->mahony;
+    quat_t *q             = &est->q;
+    quat_t *last_good_q   = &est->last_good_q;
+    const bool q_valid    = est->q_valid;
+    const float *mag_ut   = in->mag_ut;
+    const bool mag_valid  = in->mag_valid;
+    const bool calib_done = est->calib.done;
     /* boost and coast: suppresses both corrections, gyro only */
-    const bool     corrections_inhibited = in->corrections_inhibited;
-    const float    dt          = est->cfg.dt_s;
-    float safe_dt = fmaxf(dt, 1e-6f);
+    const bool corrections_inhibited = in->corrections_inhibited;
+    const float dt                   = est->cfg.dt_s;
+    float safe_dt                    = fmaxf(dt, 1e-6f);
     float ex = 0.0f, ey = 0.0f, ez = 0.0f;
 
     float accel_mag = vec3_norm(avg);
     /* A decelerating airframe can read about 1 g of drag, so the flight phase gates the
      * corrections; the magnitude window only catches a faulty sensor. */
-    bool  accel_trustworthy = !corrections_inhibited &&
-                              (accel_mag >= ACCEL_TRUST_MIN &&
-                               accel_mag <= ACCEL_TRUST_MAX);
+    bool accel_trustworthy =
+        !corrections_inhibited && (accel_mag >= ACCEL_TRUST_MIN && accel_mag <= ACCEL_TRUST_MAX);
 
     if (q_valid) {
         if (accel_trustworthy) {
-            float vx = 2.0f*(q->x*q->z - q->w*q->y);
-            float vy = 2.0f*(q->w*q->x + q->y*q->z);
-            float vz = q->w*q->w - q->x*q->x
-                     - q->y*q->y + q->z*q->z;
+            float vx = 2.0f * (q->x * q->z - q->w * q->y);
+            float vy = 2.0f * (q->w * q->x + q->y * q->z);
+            float vz = q->w * q->w - q->x * q->x - q->y * q->y + q->z * q->z;
 
             float inv_mag = 1.0f / accel_mag;
-            float ax_n = avg[0]*inv_mag, ay_n = avg[1]*inv_mag, az_n = avg[2]*inv_mag;
+            float ax_n = avg[0] * inv_mag, ay_n = avg[1] * inv_mag, az_n = avg[2] * inv_mag;
 
-            ex += ay_n*vz - az_n*vy;
-            ey += az_n*vx - ax_n*vz;
-            ez += ax_n*vy - ay_n*vx;
+            ex += ay_n * vz - az_n * vy;
+            ey += az_n * vx - ax_n * vz;
+            ez += ax_n * vy - ay_n * vx;
         }
 
         if (accel_trustworthy && mag_valid) {
@@ -199,8 +189,7 @@ static void mahony_step(attitude_t *est, const attitude_input_t *in, const float
             float mz = mag_ut[2];
 
             float mag_body_mag = vec3_norm(mag_ut);
-            bool  mag_ok = isfinite(mx) && isfinite(my) && isfinite(mz)
-                           && mag_body_mag > 1.0f;
+            bool mag_ok        = isfinite(mx) && isfinite(my) && isfinite(mz) && mag_body_mag > 1.0f;
 
             if (mag_ok) {
                 float m_b[3] = {mx, my, mz};
@@ -208,23 +197,24 @@ static void mahony_step(attitude_t *est, const attitude_input_t *in, const float
                 quat_rotate(*q, m_b, m_w);
 
                 float hx = m_w[0], hy = m_w[1];
-                float h_mag = sqrtf(hx*hx + hy*hy);
+                float h_mag = sqrtf(hx * hx + hy * hy);
 
                 if (h_mag > 0.5f) {
-                    hx /= h_mag; hy /= h_mag;
+                    hx /= h_mag;
+                    hy /= h_mag;
 
                     if (!m->mag_ref_inited && calib_done) {
-                        m->ref_mag_h[0] = hx;
-                        m->ref_mag_h[1] = hy;
+                        m->ref_mag_h[0]   = hx;
+                        m->ref_mag_h[1]   = hy;
                         m->mag_ref_inited = true;
                     }
 
                     if (m->mag_ref_inited) {
                         /* measured x expected, as in the accel term; reversed, it is
                          * positive feedback on heading. */
-                        float yaw_err_world = hx*m->ref_mag_h[1] - hy*m->ref_mag_h[0];
-                        float err_w[3] = {0.0f, 0.0f, yaw_err_world};
-                        float err_b[3] = {0};
+                        float yaw_err_world = hx * m->ref_mag_h[1] - hy * m->ref_mag_h[0];
+                        float err_w[3]      = {0.0f, 0.0f, yaw_err_world};
+                        float err_b[3]      = {0};
                         quat_rotate(quat_conj(*q), err_w, err_b);
 
                         ex += Kp_mag / Kp_accel * err_b[0];
@@ -238,30 +228,26 @@ static void mahony_step(attitude_t *est, const attitude_input_t *in, const float
         m->integral[0] += Ki * ex * safe_dt;
         m->integral[1] += Ki * ey * safe_dt;
         m->integral[2] += Ki * ez * safe_dt;
-        for (int i = 0; i < 3; i++)
-            m->integral[i] = clampf(m->integral[i], -0.1f, 0.1f);
+        for (int i = 0; i < 3; i++) m->integral[i] = clampf(m->integral[i], -0.1f, 0.1f);
     }
 
     float gxc = gx + Kp_accel * ex + m->integral[0];
     float gyc = gy + Kp_accel * ey + m->integral[1];
     float gzc = gz + Kp_accel * ez + m->integral[2];
 
-    if (!q_valid)
-        return;
+    if (!q_valid) return;
 
-    quat_t q_dot = quat_mul(*q, (quat_t){0.0f, gxc, gyc, gzc});
-    quat_t q_cand = {
-        q->w + 0.5f * q_dot.w * dt,
-        q->x + 0.5f * q_dot.x * dt,
-        q->y + 0.5f * q_dot.y * dt,
-        q->z + 0.5f * q_dot.z * dt
-    };
-    float q_norm_sq = q_cand.w*q_cand.w + q_cand.x*q_cand.x +
-                      q_cand.y*q_cand.y + q_cand.z*q_cand.z;
+    quat_t q_dot    = quat_mul(*q, (quat_t){0.0f, gxc, gyc, gzc});
+    quat_t q_cand   = {q->w + 0.5f * q_dot.w * dt, q->x + 0.5f * q_dot.x * dt, q->y + 0.5f * q_dot.y * dt,
+                       q->z + 0.5f * q_dot.z * dt};
+    float q_norm_sq = q_cand.w * q_cand.w + q_cand.x * q_cand.x + q_cand.y * q_cand.y + q_cand.z * q_cand.z;
     if (q_norm_sq > 1e-6f && isfinite(q_norm_sq)) {
         quat_t q_n = quat_normalize(q_cand);
-        if (isfinite(q_n.w)) { *q = q_n; *last_good_q = *q; }
-        else                 *q = *last_good_q;
+        if (isfinite(q_n.w)) {
+            *q           = q_n;
+            *last_good_q = *q;
+        } else
+            *q = *last_good_q;
     } else {
         *q = *last_good_q;
     }
@@ -269,7 +255,7 @@ static void mahony_step(attitude_t *est, const attitude_input_t *in, const float
 
 void attitude_update(attitude_t *est, const attitude_input_t *in)
 {
-    const float dt = est->cfg.dt_s;
+    const float dt  = est->cfg.dt_s;
     const int n_avg = est->cfg.n_avg;
 
     if (!isfinite(dt) || dt <= 0.0001f) return;
@@ -277,8 +263,7 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     if (!in->imu_valid) {
         est->rate_fresh = false;
         est->imu_stale_ticks++;
-        if (attitude_imu_lost(est))
-            est->q_valid = false;
+        if (attitude_imu_lost(est)) est->q_valid = false;
         return;
     }
     est->imu_stale_ticks = 0;
@@ -299,13 +284,13 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
 
     float raw_a[3] = {raw_ax, raw_ay, raw_az};
     for (int i = 0; i < 3; i++) {
-        est->buf[i][est->buf_idx] = raw_a[i];
+        est->buf[i][est->buf_idx]      = raw_a[i];
         est->last_good_acc_original[i] = raw_a[i];
     }
     if (++est->buf_idx >= n_avg) est->buf_idx = 0;
     if (est->buf_count < n_avg) est->buf_count++;
 
-    float avg[3] = {0};
+    float avg[3]    = {0};
     float inv_count = 1.0f / (float)est->buf_count;
     for (int i = 0; i < 3; i++) {
         for (int j = 0; j < est->buf_count; j++) avg[i] += est->buf[i][j];
@@ -316,19 +301,19 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     est->acc_original[2] = avg[2];
 
     float gx, gy, gz;
-    est->rate_fresh = isfinite(in->gyro_rads[0]) && isfinite(in->gyro_rads[1]) &&
-                      isfinite(in->gyro_rads[2]);
+    est->rate_fresh = isfinite(in->gyro_rads[0]) && isfinite(in->gyro_rads[1]) && isfinite(in->gyro_rads[2]);
     if (est->rate_fresh) {
         gyro_bias_update(est, in, avg);
         gx = in->gyro_rads[0] - est->gyro_bias[0];
         gy = in->gyro_rads[1] - est->gyro_bias[1];
         gz = in->gyro_rads[2] - est->gyro_bias[2];
     } else {
-        gx = est->ang_vel[0]; gy = est->ang_vel[1]; gz = est->ang_vel[2];
+        gx = est->ang_vel[0];
+        gy = est->ang_vel[1];
+        gz = est->ang_vel[2];
     }
 
-    if (in->collecting_calib)
-        calib_push(est, avg);
+    if (in->collecting_calib) calib_push(est, avg);
 
     if (!est->q_valid) {
         /* In flight, validity returns on the held quaternion, not a gravity reseed:
@@ -354,27 +339,22 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
 
     mahony_step(est, in, avg, gx, gy, gz);
 
-    float accel_mag = vec3_norm(avg);
-    bool  accel_trustworthy = (accel_mag >= ACCEL_TRUST_MIN &&
-                               accel_mag <= ACCEL_TRUST_MAX);
+    float accel_mag        = vec3_norm(avg);
+    bool accel_trustworthy = (accel_mag >= ACCEL_TRUST_MIN && accel_mag <= ACCEL_TRUST_MAX);
 
     float accel_world[3] = {0};
     quat_rotate(est->q, avg, accel_world);
 
     float grav_to_remove = est->calib.done ? est->calib.mag_mean : GRAVITY;
     accel_world[2] -= grav_to_remove;
-    for (int i = 0; i < 3; i++)
-        accel_world[i] -= est->acc_bias_w[i];
+    for (int i = 0; i < 3; i++) accel_world[i] -= est->acc_bias_w[i];
 
     const float MAX_ACCEL = 200.0f * 9.81f;
-    for (int i = 0; i < 3; i++)
-        est->acc[i] = clampf(accel_world[i], -MAX_ACCEL, MAX_ACCEL);
+    for (int i = 0; i < 3; i++) est->acc[i] = clampf(accel_world[i], -MAX_ACCEL, MAX_ACCEL);
 
     if (in->zupt_active && est->q_valid && accel_trustworthy) {
-        for (int i = 0; i < 3; i++)
-            est->acc_bias_w[i] += Ki_acc * est->acc[i];
-        for (int i = 0; i < 3; i++)
-            est->acc_bias_w[i] = clampf(est->acc_bias_w[i], -1.0f, 1.0f);
+        for (int i = 0; i < 3; i++) est->acc_bias_w[i] += Ki_acc * est->acc[i];
+        for (int i = 0; i < 3; i++) est->acc_bias_w[i] = clampf(est->acc_bias_w[i], -1.0f, 1.0f);
     }
 
     if (!est->baro_inited && in->baro_valid) {
@@ -382,8 +362,7 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
         est->baro_inited = true;
     }
 
-    for (int i = 0; i < 3; i++)
-        est->vel[i] += est->acc[i] * dt;
+    for (int i = 0; i < 3; i++) est->vel[i] += est->acc[i] * dt;
 
     if (in->zupt_active) {
         est->vel[0] = 0.0f;
@@ -393,26 +372,26 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     }
 
     if (est->baro_inited && in->baro_vel_valid && isfinite(in->baro_vel_z)) {
-        est->vel[2] = (1.0f - BARO_VEL_ALPHA) * est->vel[2]
-                    + BARO_VEL_ALPHA          * in->baro_vel_z;
+        est->vel[2] = (1.0f - BARO_VEL_ALPHA) * est->vel[2] + BARO_VEL_ALPHA * in->baro_vel_z;
     }
 
     est->pos[0] += est->vel[0] * dt;
     est->pos[1] += est->vel[1] * dt;
 
     float imu_pos_z = est->pos[2] + est->vel[2] * dt;
-    est->pos[2] = (est->baro_inited && in->baro_valid)
-                ? alpha * imu_pos_z + (1.0f - alpha) * baro_alt
-                : imu_pos_z;
+    est->pos[2] =
+        (est->baro_inited && in->baro_valid) ? alpha * imu_pos_z + (1.0f - alpha) * baro_alt : imu_pos_z;
 
-    est->ang_vel[0] = gx; est->ang_vel[1] = gy; est->ang_vel[2] = gz;
+    est->ang_vel[0] = gx;
+    est->ang_vel[1] = gy;
+    est->ang_vel[2] = gz;
 }
 
 void attitude_euler(const attitude_t *est, float out[3])
 {
-    out[0] = atan2f(2.0f*(est->q.w*est->q.x + est->q.y*est->q.z),
-                    1.0f - 2.0f*(est->q.x*est->q.x + est->q.y*est->q.y));
-    out[1] = asinf(clampf(2.0f*(est->q.w*est->q.y - est->q.z*est->q.x), -1.0f, 1.0f));
-    out[2] = atan2f(2.0f*(est->q.w*est->q.z + est->q.x*est->q.y),
-                    1.0f - 2.0f*(est->q.y*est->q.y + est->q.z*est->q.z));
+    out[0] = atan2f(2.0f * (est->q.w * est->q.x + est->q.y * est->q.z),
+                    1.0f - 2.0f * (est->q.x * est->q.x + est->q.y * est->q.y));
+    out[1] = asinf(clampf(2.0f * (est->q.w * est->q.y - est->q.z * est->q.x), -1.0f, 1.0f));
+    out[2] = atan2f(2.0f * (est->q.w * est->q.z + est->q.x * est->q.y),
+                    1.0f - 2.0f * (est->q.y * est->q.y + est->q.z * est->q.z));
 }

@@ -7,26 +7,33 @@
 #include "flight/flight_core.h"
 #include "plant.h"
 
-typedef struct {
+typedef struct
+{
     double gyro_noise_rads, accel_noise_mps2, baro_noise_pa, mag_noise_ut;
     double mag_field_w_ut[3];
     uint32_t seed;
 } sensors_config_t;
 
-typedef enum { SENSORS_BARO_CONVERT_D1, SENSORS_BARO_WAIT_D1, SENSORS_BARO_WAIT_D2 } sensors_baro_state_t;
+typedef enum
+{
+    SENSORS_BARO_CONVERT_D1,
+    SENSORS_BARO_WAIT_D1,
+    SENSORS_BARO_WAIT_D2
+} sensors_baro_state_t;
 
-typedef struct {
+typedef struct
+{
     sensors_config_t cfg;
     uint32_t rng;
-    float mag_ut[3];             /* last magnetometer sample */
+    float mag_ut[3]; /* last magnetometer sample */
     /* MS5611 driver cycle */
     sensors_baro_state_t baro_state;
     unsigned baro_temp_countdown;
-    float baro_d1_pa;            /* pressure of the last D1 conversion */
-    uint32_t baro_d1_tick;       /* tick that D1 was read on */
+    float baro_d1_pa;      /* pressure of the last D1 conversion */
+    uint32_t baro_d1_tick; /* tick that D1 was read on */
     float baro_temp_c;
     bool baro_published;
-    uint32_t baro_pub_tick;      /* D1 read tick of the last published sample */
+    uint32_t baro_pub_tick; /* D1 read tick of the last published sample */
     float baro_pub_pa, baro_pub_temp_c, baro_pub_dt_s;
 } sensors_t;
 

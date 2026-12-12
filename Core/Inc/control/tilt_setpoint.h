@@ -10,10 +10,10 @@
 
 typedef struct
 {
-    float s[2];        /* current tilt setpoint */
-    float from[2];     /* start of the current straight path */
-    float dir[2];      /* unit direction of the path; {0,0} for a zero-length path */
-    trapezoid_t path;  /* distance travelled along dir [rad] */
+    float s[2];       /* current tilt setpoint */
+    float from[2];    /* start of the current straight path */
+    float dir[2];     /* unit direction of the path; {0,0} for a zero-length path */
+    trapezoid_t path; /* distance travelled along dir [rad] */
 } tilt_sp_t;
 
 /* Holds s at start, with no path pending. */

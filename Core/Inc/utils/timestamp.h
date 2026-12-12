@@ -15,17 +15,8 @@ extern counter64_t g_cycle_counter;
 
 void timestamp_init(void);
 
-static inline uint32_t timestamp_cycles(void)
-{
-    return DWT->CYCCNT;
-}
+static inline uint32_t timestamp_cycles(void) { return DWT->CYCCNT; }
 
-static inline uint64_t timestamp_cycles64(void)
-{
-    return counter64_extend(&g_cycle_counter, DWT->CYCCNT);
-}
+static inline uint64_t timestamp_cycles64(void) { return counter64_extend(&g_cycle_counter, DWT->CYCCNT); }
 
-static inline uint32_t timestamp_us(void)
-{
-    return (uint32_t)(timestamp_cycles64() / CYCLES_PER_US);
-}
+static inline uint32_t timestamp_us(void) { return (uint32_t)(timestamp_cycles64() / CYCLES_PER_US); }

@@ -11,9 +11,9 @@
 
 typedef struct
 {
-    float    fin_deg[SERVO_BENCH_FIN_COUNT];
+    float fin_deg[SERVO_BENCH_FIN_COUNT];
     uint16_t lock_us;
-    int8_t   active_fin;   /* 0..3, or -1 during the lock segment */
+    int8_t active_fin; /* 0..3, or -1 during the lock segment */
 } servo_bench_cmd_t;
 
 /* Length of one full cycle; servo_bench_cmd_at repeats with this period. */

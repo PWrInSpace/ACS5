@@ -1,20 +1,20 @@
 /* PWM buzzer driver (CMT-8504). */
 
 #include "buzzer/buzzer.h"
-#include "tim.h"            /* CubeMX-generated TIM15 handle (htim15) */
-#include "cmsis_os2.h"      /* osDelay */
+#include "tim.h"       /* CubeMX-generated TIM15 handle (htim15) */
+#include "cmsis_os2.h" /* osDelay */
 
 #include <stdbool.h>
 
-static TIM_HandleTypeDef *_htim    = NULL;
-static bool               _running = false;
+static TIM_HandleTypeDef *_htim = NULL;
+static bool _running            = false;
 
 static void _apply_freq(uint32_t freq_hz)
 {
     if (freq_hz == 0) freq_hz = 1;
 
-    uint32_t psc  = 0;
-    uint32_t arr  = (BUZZER_TIMER_CLOCK_HZ / freq_hz) - 1UL;
+    uint32_t psc = 0;
+    uint32_t arr = (BUZZER_TIMER_CLOCK_HZ / freq_hz) - 1UL;
 
     /* Smallest prescaler that fits ARR in 16 bits. */
     while (arr > 65535UL) {
@@ -22,7 +22,7 @@ static void _apply_freq(uint32_t freq_hz)
         arr = (BUZZER_TIMER_CLOCK_HZ / ((psc + 1UL) * freq_hz)) - 1UL;
     }
 
-    uint32_t ccr1 = arr / 2UL;   /* 50 % duty: maximum magnetic drive */
+    uint32_t ccr1 = arr / 2UL; /* 50 % duty: maximum magnetic drive */
 
     __HAL_TIM_SET_PRESCALER(_htim, psc);
     __HAL_TIM_SET_AUTORELOAD(_htim, arr);
@@ -51,28 +51,24 @@ void Buzzer_Off(void)
     _running = false;
 }
 
-#define NOTE_GAP_MS   10u   /* separates repeated same-pitch notes */
+#define NOTE_GAP_MS 10u /* separates repeated same-pitch notes */
 
 void Buzzer_PlayMelody(const BuzzerNote_t *melody, uint16_t len)
 {
     if (_htim == NULL || melody == NULL || len == 0) return;
 
-    for (uint16_t i = 0; i < len; i++)
-    {
+    for (uint16_t i = 0; i < len; i++) {
         uint32_t freq = melody[i].freq_hz;
         uint32_t dur  = melody[i].duration_ms;
 
         /* The gap is taken out of the note's duration. */
         uint32_t tone_dur = (dur > NOTE_GAP_MS) ? (dur - NOTE_GAP_MS) : dur;
 
-        if (freq == 0)
-        {
+        if (freq == 0) {
             /* REST: stay silent for the full note duration */
             Buzzer_Off();
             osDelay(dur);
-        }
-        else
-        {
+        } else {
             _apply_freq(freq);
             Buzzer_On();
             osDelay(tone_dur);

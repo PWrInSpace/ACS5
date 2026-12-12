@@ -20,15 +20,15 @@
 #define UBX_ID_CFG_VALSET 0x8Au
 
 #define UBX_NAV_PVT_LEN 92u
-#define UBX_ACK_LEN      2u
+#define UBX_ACK_LEN     2u
 
 /* Frame layout: sync1 sync2 class id len_lo len_hi | payload | ck_a ck_b */
 #define UBX_OFS_SYNC1    0u
 #define UBX_OFS_SYNC2    1u
 #define UBX_OFS_CLASS    2u
 #define UBX_OFS_ID       3u
-#define UBX_OFS_LEN      4u   /* 16-bit little-endian payload length */
-#define UBX_OFS_PAYLOAD  6u   /* the checksum follows the payload */
+#define UBX_OFS_LEN      4u /* 16-bit little-endian payload length */
+#define UBX_OFS_PAYLOAD  6u /* the checksum follows the payload */
 #define UBX_CHECKSUM_LEN 2u
 
 /* Framing overhead: everything but the payload. */
@@ -54,19 +54,19 @@ typedef struct
 {
     uint32_t frames_ok;
     uint32_t checksum_errors;
-    uint32_t resyncs;        /* hunts restarted after a malformed frame */
+    uint32_t resyncs; /* hunts restarted after a malformed frame */
     uint32_t oversized;
 } ubx_stats_t;
 
 typedef struct
 {
-    ubx_state_t state;       /* frame-parsing state machine position */
-    uint8_t  msg_class;
-    uint8_t  msg_id;
-    uint16_t len;            /* declared payload length of the frame in progress */
-    uint16_t idx;            /* payload bytes consumed so far */
-    uint8_t  ck_a, ck_b;
-    uint8_t  payload[UBX_MAX_PAYLOAD];
+    ubx_state_t state; /* frame-parsing state machine position */
+    uint8_t msg_class;
+    uint8_t msg_id;
+    uint16_t len; /* declared payload length of the frame in progress */
+    uint16_t idx; /* payload bytes consumed so far */
+    uint8_t ck_a, ck_b;
+    uint8_t payload[UBX_MAX_PAYLOAD];
 
     ubx_stats_t stats;
 } ubx_parser_t;
@@ -82,8 +82,7 @@ bool ubx_parse_byte(ubx_parser_t *p, uint8_t b);
 
 /* Writes a complete frame into out (sync through checksum) and returns its
  * total length, or 0 if out_cap cannot hold it. */
-uint16_t ubx_frame_build(uint8_t *out, uint16_t out_cap,
-                         uint8_t msg_class, uint8_t msg_id,
+uint16_t ubx_frame_build(uint8_t *out, uint16_t out_cap, uint8_t msg_class, uint8_t msg_id,
                          const uint8_t *payload, uint16_t payload_len);
 
 /* ------------------------------------------------------------------ NAV-PVT */
@@ -103,19 +102,18 @@ typedef enum
 typedef struct
 {
     ubx_fix_type_t fix_type;
-    bool     fix_ok;
-    uint8_t  num_sv;           /* satellites used in the solution */
+    bool fix_ok;
+    uint8_t num_sv; /* satellites used in the solution */
 
-    int32_t  lon_1e7;
-    int32_t  lat_1e7;
-    int32_t  height_mm;        /* above the WGS-84 ellipsoid */
-    int32_t  h_msl_mm;         /* above mean sea level (geoid) */
+    int32_t lon_1e7;
+    int32_t lat_1e7;
+    int32_t height_mm; /* above the WGS-84 ellipsoid */
+    int32_t h_msl_mm;  /* above mean sea level (geoid) */
 
     /* North, East, Down. Down is POSITIVE DOWNWARD.*/
-    float    vel_ned_mps[3];
-    bool     invalid_llh;      /* flags3 bit 0: lat, lon, height and hMSL are invalid */
+    float vel_ned_mps[3];
+    bool invalid_llh; /* flags3 bit 0: lat, lon, height and hMSL are invalid */
 } ubx_nav_pvt_t;
-
 
 bool ubx_decode_nav_pvt(const uint8_t *payload, uint16_t len, ubx_nav_pvt_t *out);
 

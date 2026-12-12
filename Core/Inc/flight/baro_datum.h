@@ -5,8 +5,8 @@
 
 typedef struct
 {
-    float pad_pa;   /* reference pressure; standard atmosphere until set */
-    bool  set;      /* a pad sample has been taken as the datum */
+    float pad_pa; /* reference pressure; standard atmosphere until set */
+    bool set;     /* a pad sample has been taken as the datum */
 } baro_datum_t;
 
 /* Datum at the standard atmosphere, not yet set. */

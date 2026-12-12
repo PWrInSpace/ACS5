@@ -7,25 +7,28 @@
 
 #include "sensor_drivers/baro/ms5611_math.h"
 
-static void test_datasheet_golden(void) {
+static void test_datasheet_golden(void)
+{
     // MS5611 datasheet worked example.
     const uint16_t c[6] = {40127, 36924, 23317, 23282, 33464, 28312};
     float p = 0, t = 0;
     ms5611_compensate(9085466, 8569150, c, &p, &t);
-    CHECK_NEAR(t, 20.07f, 0.02f);      // 20.07 degC
-    CHECK_NEAR(p, 100009.0f, 1.0f);    // 100009 Pa
+    CHECK_NEAR(t, 20.07f, 0.02f);   // 20.07 degC
+    CHECK_NEAR(p, 100009.0f, 1.0f); // 100009 Pa
 }
 
 // Roughly the pad pressure at a 500 m ASL site, away from the 101325 Pa standard.
 #define PAD_QNH_PA 95460.0f
 
-static void test_altitude_self_consistency(void) {
+static void test_altitude_self_consistency(void)
+{
     // Pressure equal to the QNH reference must yield 0 m, at any reference.
     CHECK_NEAR(ms5611_pressure_to_altitude(101325.0f, 101325.0f), 0.0f, 1e-3f);
     CHECK_NEAR(ms5611_pressure_to_altitude(PAD_QNH_PA, PAD_QNH_PA), 0.0f, 1e-3f);
 }
 
-static void test_altitude_rises_as_pressure_falls(void) {
+static void test_altitude_rises_as_pressure_falls(void)
+{
     // Against a pad datum, climbing must produce a strictly increasing altitude.
     float prev = ms5611_pressure_to_altitude(PAD_QNH_PA, PAD_QNH_PA);
     for (float p = PAD_QNH_PA - 500.0f; p > PAD_QNH_PA - 12000.0f; p -= 500.0f) {
@@ -33,36 +36,43 @@ static void test_altitude_rises_as_pressure_falls(void) {
         CHECK(h > prev);
         prev = h;
     }
-    CHECK(prev > 900.0f);   // ~12 kPa below the pad is well over 900 m
+    CHECK(prev > 900.0f); // ~12 kPa below the pad is well over 900 m
 }
 
-static void test_pad_datum_differs_from_datum_delta(void) {
+static void test_pad_datum_differs_from_datum_delta(void)
+{
     // h is not linear in the reference: QNH = pad differs from subtracting two
     // standard-datum altitudes by exactly (pad/101325)^0.190284.
     const float factor = powf(PAD_QNH_PA / 101325.0f, 0.190284f);
     for (float p = PAD_QNH_PA - 1000.0f; p > PAD_QNH_PA - 12000.0f; p -= 1000.0f) {
         float agl_new = ms5611_pressure_to_altitude(p, PAD_QNH_PA);
-        float agl_old = ms5611_pressure_to_altitude(p, 101325.0f)
-                      - ms5611_pressure_to_altitude(PAD_QNH_PA, 101325.0f);
+        float agl_old =
+            ms5611_pressure_to_altitude(p, 101325.0f) - ms5611_pressure_to_altitude(PAD_QNH_PA, 101325.0f);
         CHECK(agl_new > agl_old);
         CHECK_NEAR(agl_old, agl_new * factor, 1e-2f);
     }
 }
 
-static void test_interval_bounds(void) {
-    static const struct { uint32_t now_us, prev_us; float expected_s; } cases[] = {
-        { 1000000u,        0u, 0.0f  },   // no previous sample: interval unknown
-        { 1060000u,  1000000u, 0.06f },   // 60 ms
-        { 1004000u,  1000000u, 0.0f  },   // 4 ms, below the 5 ms floor
-        { 1600000u,  1000000u, 0.0f  },   // 600 ms, above the 500 ms ceiling
-        {  100000u, 14200000u, 0.0f  },   // DWT wrap: thousands of seconds, above the ceiling
+static void test_interval_bounds(void)
+{
+    static const struct
+    {
+        uint32_t now_us, prev_us;
+        float expected_s;
+    } cases[] = {
+        {1000000u, 0u, 0.0f},        // no previous sample: interval unknown
+        {1060000u, 1000000u, 0.06f}, // 60 ms
+        {1004000u, 1000000u, 0.0f},  // 4 ms, below the 5 ms floor
+        {1600000u, 1000000u, 0.0f},  // 600 ms, above the 500 ms ceiling
+        {100000u, 14200000u, 0.0f},  // DWT wrap: thousands of seconds, above the ceiling
     };
     for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++)
         CHECK_NEAR(ms5611_interval_s(cases[k].now_us, cases[k].prev_us), cases[k].expected_s, 1e-6f);
 }
 
 /* A dead or absent part reads all-zero (MISO low) or all-one PROM; the zero PROM even passes CRC-4. */
-static void test_dead_part_prom_is_rejected(void) {
+static void test_dead_part_prom_is_rejected(void)
+{
     const uint16_t zeros[8] = {0};
     const uint16_t ones[8]  = {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF};
     CHECK(ms5611_verify_crc4(zeros));
@@ -75,7 +85,8 @@ static void test_dead_part_prom_is_rejected(void) {
     CHECK(!ms5611_prom_plausible(one_bad));
 }
 
-int main(void) {
+int main(void)
+{
     test_datasheet_golden();
     test_altitude_self_consistency();
     test_altitude_rises_as_pressure_falls();

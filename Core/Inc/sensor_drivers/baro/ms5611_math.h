@@ -10,8 +10,8 @@
 
 /* Datasheet compensation with 2nd-order correction; c = PROM C1..C6. int64_t
  * throughout: the datasheet intermediates reach ~58 bits. */
-void ms5611_compensate(uint32_t d1, uint32_t d2, const uint16_t c[6],
-                       float *pressure_pa, float *temperature_c);
+void ms5611_compensate(uint32_t d1, uint32_t d2, const uint16_t c[6], float *pressure_pa,
+                       float *temperature_c);
 
 /* CRC-4 over PROM per AN520. prom is 8 words (addresses 0..7). */
 bool ms5611_verify_crc4(const uint16_t prom[8]);

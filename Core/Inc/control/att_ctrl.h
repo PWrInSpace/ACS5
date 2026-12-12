@@ -10,86 +10,88 @@
 
 typedef enum
 {
-    ATT_CTRL_IDLE     = 0,  /* disarmed */
-    ATT_CTRL_VERTICAL = 1,  /* setpoint to vertical */
-    ATT_CTRL_TILT     = 2,  /* setpoint to tilt_angle_rad along dir_w */
-    ATT_CTRL_HOLD     = 3,  /* tilt held until burnout */
-    ATT_CTRL_RETURN   = 4,  /* setpoint back to vertical until disarmed */
-    ATT_CTRL_ABORT    = 5,  /* data fault: canards to neutral, resumes when healthy */
-} att_ctrl_phase_t;         /* logged, do not renumber */
+    ATT_CTRL_IDLE     = 0, /* disarmed */
+    ATT_CTRL_VERTICAL = 1, /* setpoint to vertical */
+    ATT_CTRL_TILT     = 2, /* setpoint to tilt_angle_rad along dir_w */
+    ATT_CTRL_HOLD     = 3, /* tilt held until burnout */
+    ATT_CTRL_RETURN   = 4, /* setpoint back to vertical until disarmed */
+    ATT_CTRL_ABORT    = 5, /* data fault: canards to neutral, resumes when healthy */
+} att_ctrl_phase_t;        /* logged, do not renumber */
 
 /* Short printable name of a phase; "UNKNOWN" for out-of-range values. */
 const char *att_ctrl_phase_name(att_ctrl_phase_t p);
 
 typedef struct
 {
-    float dt_s;                     /* tick period; must be finite and > 0, unchecked */
+    float dt_s; /* tick period; must be finite and > 0, unchecked */
 
     /* maneuver: docs/design.md#maneuver-sequence */
-    float vertical_time_s;          /* armed time before the pitch-over starts */
+    float vertical_time_s; /* armed time before the pitch-over starts */
     float tilt_angle_rad;
-    float tilt_max_rate_rads;       /* setpoint path trapezoid */
+    float tilt_max_rate_rads; /* setpoint path trapezoid */
     float tilt_max_accel_rads2;
 
     /* outer loop: docs/design.md#tilt-outer-loop */
-    float kp_att;                   /* rate setpoint per tilt error, [1/s] */
-    float rate_limit_rads;          /* norm clamp of the pitch/yaw rate setpoint */
+    float kp_att;          /* rate setpoint per tilt error, [1/s] */
+    float rate_limit_rads; /* norm clamp of the pitch/yaw rate setpoint */
 
     /* rate loops, per body axis X (pitch), Y (yaw), Z (roll): docs/design.md#rate-loops-and-integrator */
-    float kp_rate[3];               /* [rad per rad/s] */
-    float ki_rate[3];               /* [rad per (rad/s * s)] */
-    float rate_int_limit_rad;       /* per-axis integrator clamp, deflection units */
+    float kp_rate[3];         /* [rad per rad/s] */
+    float ki_rate[3];         /* [rad per (rad/s * s)] */
+    float rate_int_limit_rad; /* per-axis integrator clamp, deflection units */
     /* Gains scaled by qbar_ref/qbar, clamped: docs/design.md#scheduling-on-dynamic-pressure */
     float qbar_ref_pa;
     float gain_scale_min, gain_scale_max;
-    float qbar_floor_pa;            /* below: P paths dropped, integrators held (docs/design.md#low-dynamic-pressure-hold) */
-    float p_lpf_alpha;              /* low-pass on the P path */
-    float max_deflection_rad;       /* canard hard limit, enforced by the mixer */
-    float deflection_slew_rads;     /* per-canard slew limit */
+    float
+        qbar_floor_pa; /* below: P paths dropped, integrators held (docs/design.md#low-dynamic-pressure-hold) */
+    float p_lpf_alpha;          /* low-pass on the P path */
+    float max_deflection_rad;   /* canard hard limit, enforced by the mixer */
+    float deflection_slew_rads; /* per-canard slew limit */
 
-    uint16_t abort_debounce_ticks;  /* consecutive faulted ticks before ABORT; att_ctrl_init clamps 0 up to 1 */
+    uint16_t
+        abort_debounce_ticks; /* consecutive faulted ticks before ABORT; att_ctrl_init clamps 0 up to 1 */
     uint16_t recover_debounce_ticks; /* consecutive healthy ticks before ABORT resumes */
 
-    float canard_roll_pos_rad[CANARD_COUNT];   /* phi_i of canard i, from +X_b toward +Y_b */
+    float canard_roll_pos_rad[CANARD_COUNT]; /* phi_i of canard i, from +X_b toward +Y_b */
 } att_ctrl_config_t;
 
 att_ctrl_config_t att_ctrl_config_default(void);
 
 typedef struct
 {
-    quat_t q;            /* attitude, body -> world */
-    bool   q_valid;      /* estimator gravity-init complete */
-    float  rate_b[3];    /* body gyro, rad/s */
-    bool   rate_fresh;   /* rate_b measured this tick; false holds the canards */
+    quat_t q;        /* attitude, body -> world */
+    bool q_valid;    /* estimator gravity-init complete */
+    float rate_b[3]; /* body gyro, rad/s */
+    bool rate_fresh; /* rate_b measured this tick; false holds the canards */
     /* Dynamic pressure, Pa. <= 0 or non-finite means none: scale 1, no floor. */
-    float  qbar_pa;
+    float qbar_pa;
     /* From the arming gate. false clears all state; one-way per flight, unenforced here. */
-    bool   armed;
-    bool   burnout;
+    bool armed;
+    bool burnout;
     /* Latched maneuver direction, world horizontal; normalised here. Non-finite or zero: tilt target vertical. */
-    float  dir_w[2];
+    float dir_w[2];
 } att_ctrl_input_t;
 
 typedef struct
 {
     att_ctrl_config_t cfg;
-    att_ctrl_phase_t  phase;
-    att_ctrl_phase_t  resume_phase;  /* where a recovered ABORT goes back to */
+    att_ctrl_phase_t phase;
+    att_ctrl_phase_t resume_phase; /* where a recovered ABORT goes back to */
 
-    tilt_sp_t sp;                    /* tilt setpoint */
-    float tilt_meas[2];              /* measured tilt vector, last good quaternion */
-    float rate_sp[3];                /* outer-loop output, post-clamp, rad/s */
+    tilt_sp_t sp;       /* tilt setpoint */
+    float tilt_meas[2]; /* measured tilt vector, last good quaternion */
+    float rate_sp[3];   /* outer-loop output, post-clamp, rad/s */
 
-    float filt[3];                   /* low-passed P path */
-    float integ[3];                  /* rate integrators, deflection units */
-    float fin_cmd[CANARD_COUNT];                /* slew-limited canard deflections, rad */
-    float mix_scale;                 /* mixer scale of the last mixed tick (1 = unsaturated) */
-    float gain_scale;                /* applied rate-loop multiplier */
-    bool  below_qbar_floor;          /* P paths dropped, integrators held */
+    float filt[3];               /* low-passed P path */
+    float integ[3];              /* rate integrators, deflection units */
+    float fin_cmd[CANARD_COUNT]; /* slew-limited canard deflections, rad */
+    float mix_scale;             /* mixer scale of the last mixed tick (1 = unsaturated) */
+    float gain_scale;            /* applied rate-loop multiplier */
+    bool below_qbar_floor;       /* P paths dropped, integrators held */
 
-    uint32_t armed_ticks;            /* since the arming tick, ABORT included */
-    uint16_t abort_count;            /* consecutive faulted ticks, saturating at abort_debounce_ticks */
-    uint16_t recover_count;          /* consecutive healthy ticks while in ABORT */
+    uint32_t armed_ticks;   /* since the arming tick, ABORT included */
+    uint16_t abort_count;   /* consecutive faulted ticks, saturating at abort_debounce_ticks */
+    uint16_t recover_count; /* consecutive healthy ticks while in ABORT */
 } att_ctrl_t;
 
 void att_ctrl_init(att_ctrl_t *c, const att_ctrl_config_t *cfg);

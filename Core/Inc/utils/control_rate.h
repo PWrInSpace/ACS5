@@ -9,5 +9,5 @@
 #define CONTROL_DT_S    ((float)CONTROL_TICK_MS / 1000.0f)
 
 /* Rounded to nearest rather than truncated toward zero. */
-#define SEC_TO_TICKS(s)  ((uint32_t)((s) * CONTROL_LOOP_HZ + 0.5f))
-#define HZ_TO_TICKS(hz)  ((uint32_t)(CONTROL_LOOP_HZ / (hz) + 0.5f))
+#define SEC_TO_TICKS(s) ((uint32_t)((s) * CONTROL_LOOP_HZ + 0.5f))
+#define HZ_TO_TICKS(hz) ((uint32_t)(CONTROL_LOOP_HZ / (hz) + 0.5f))

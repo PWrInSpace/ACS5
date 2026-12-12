@@ -5,12 +5,12 @@
 /* Rate- and acceleration-limited setpoint ramp from theta to target, ending at rest. */
 typedef struct
 {
-    float target;      /* rad */
-    float max_rate;    /* rad/s */
-    float max_accel;   /* rad/s^2 */
-    float theta;       /* current setpoint, rad; 0 after init */
-    float rate;        /* current setpoint rate, rad/s */
-    bool  done;
+    float target;    /* rad */
+    float max_rate;  /* rad/s */
+    float max_accel; /* rad/s^2 */
+    float theta;     /* current setpoint, rad; 0 after init */
+    float rate;      /* current setpoint rate, rad/s */
+    bool done;
 } trapezoid_t;
 
 void trapezoid_init(trapezoid_t *p, float target, float max_rate, float max_accel);

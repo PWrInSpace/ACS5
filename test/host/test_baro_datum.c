@@ -10,7 +10,7 @@
 static void test_first_pad_sample_is_withheld(void)
 {
     baro_datum_t d = baro_datum_init();
-    float alt = 0.0f;
+    float alt      = 0.0f;
     CHECK(!baro_datum_update(&d, PAD_PA, true, &alt));
     CHECK(d.set);
     CHECK_NEAR(d.pad_pa, PAD_PA, 1e-3f);
@@ -19,7 +19,7 @@ static void test_first_pad_sample_is_withheld(void)
 static void test_later_pad_samples_publish_and_track(void)
 {
     baro_datum_t d = baro_datum_init();
-    float alt = 0.0f;
+    float alt      = 0.0f;
     (void)baro_datum_update(&d, PAD_PA, true, &alt);
     CHECK(baro_datum_update(&d, PAD_PA, true, &alt));
     CHECK_NEAR(alt, 0.0f, 1e-3f);
@@ -31,7 +31,7 @@ static void test_later_pad_samples_publish_and_track(void)
 static void test_flight_freezes_datum(void)
 {
     baro_datum_t d = baro_datum_init();
-    float alt = 0.0f;
+    float alt      = 0.0f;
     (void)baro_datum_update(&d, PAD_PA, true, &alt);
     const float p = PAD_PA - 1500.0f;
     CHECK(baro_datum_update(&d, p, false, &alt));
@@ -43,7 +43,7 @@ static void test_flight_freezes_datum(void)
 static void test_no_pad_sample_uses_standard_atmosphere(void)
 {
     baro_datum_t d = baro_datum_init();
-    float alt = 0.0f;
+    float alt      = 0.0f;
     CHECK(baro_datum_update(&d, PAD_PA, false, &alt));
     CHECK_NEAR(alt, ms5611_pressure_to_altitude(PAD_PA, 101325.0f), 1e-3f);
     CHECK(!d.set);

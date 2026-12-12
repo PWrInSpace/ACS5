@@ -9,9 +9,9 @@ void timestamp_init(void)
     if (SystemCoreClock != CPU_HZ) Error_Handler();
 
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-    DWT->LAR    = 0xC5ACCE55;          /* unlock DWT on Cortex-M7 */
+    DWT->LAR    = 0xC5ACCE55; /* unlock DWT on Cortex-M7 */
     DWT->CYCCNT = 0;
-    DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 
     g_cycle_counter = (counter64_t){0};
 }

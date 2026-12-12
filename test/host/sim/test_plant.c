@@ -12,13 +12,13 @@
 #include "sim_math.h"
 #include "synthetic_model.h"
 
-#define H_S 0.0005
+#define H_S             0.0005
 #define FLIGHT_HEIGHT_M 500.0
 
 static const double ZERO_DELTA[4] = {0.0};
-static const double X_AXIS[3] = {1.0, 0.0, 0.0};
-static const double Z_AXIS[3] = {0.0, 0.0, 1.0};
-static const dquat_t Q_IDENTITY = {1.0, 0.0, 0.0, 0.0};
+static const double X_AXIS[3]     = {1.0, 0.0, 0.0};
+static const double Z_AXIS[3]     = {0.0, 0.0, 1.0};
+static const dquat_t Q_IDENTITY   = {1.0, 0.0, 0.0, 0.0};
 
 static aero_model_t model;
 static plant_config_t cfg;
@@ -33,23 +33,21 @@ static void setup(void)
 
 static void zero_aero(void)
 {
-    for (size_t i = 0; i < model.n_aero; i++)
-        model.aero[i] = (aero_row_t){.mach = model.aero[i].mach};
+    for (size_t i = 0; i < model.n_aero; i++) model.aero[i] = (aero_row_t){.mach = model.aero[i].mach};
 }
 
 static void zero_thrust(void)
 {
-    for (size_t i = 0; i < model.n_mass; i++)
-        model.mass[i].thrust_n = 0.0;
+    for (size_t i = 0; i < model.n_mass; i++) model.mass[i].thrust_n = 0.0;
 }
 
 /* Off the rail after burnout, FLIGHT_HEIGHT_M above the site: velocity vel_w, attitude q, no rotation. */
 static void in_flight(const double vel_w[3], dquat_t q)
 {
-    p.on_rail = false;
-    p.t_s = 3.0;
+    p.on_rail  = false;
+    p.t_s      = 3.0;
     p.pos_w[0] = p.pos_w[1] = 0.0;
-    p.pos_w[2] = FLIGHT_HEIGHT_M;
+    p.pos_w[2]              = FLIGHT_HEIGHT_M;
     memcpy(p.vel_w, vel_w, sizeof p.vel_w);
     p.q = q;
     memset(p.w_b, 0, sizeof p.w_b);
@@ -110,7 +108,7 @@ static void test_init_attitude(void)
     CHECK_NEAR(x_w[1], sin(deg(30.0)), 1e-12);
     CHECK_NEAR(x_w[2], 0.0, 1e-12);
 
-    cfg.rail_tilt_deg = 10.0;
+    cfg.rail_tilt_deg    = 10.0;
     cfg.rail_azimuth_deg = 30.0;
     plant_init(&p, &cfg);
     dquat_rotate(p.q, Z_AXIS, z_w);
@@ -127,9 +125,9 @@ static void test_rest_diagnostics(void)
 {
     double up_b[3];
     setup();
-    cfg.rail_tilt_deg = 10.0;
+    cfg.rail_tilt_deg    = 10.0;
     cfg.rail_azimuth_deg = 30.0;
-    cfg.pad_roll_deg = 20.0;
+    cfg.pad_roll_deg     = 20.0;
     plant_init(&p, &cfg);
     dquat_rotate(dquat_conj(p.q), Z_AXIS, up_b);
     CHECK_NEAR(up_b[2], cos(deg(10.0)), 1e-12);
@@ -152,20 +150,19 @@ static void test_free_fall(void)
     CHECK(step(ZERO_DELTA, 2000));
     CHECK_NEAR(p.t_s, 1.0, 1e-12);
     CHECK_NEAR(p.vel_w[2], -ATMOS_G0_MS2, 1e-9);
-    for (int i = 0; i < 3; i++)
-        CHECK_NEAR(p.diag.specific_force_b[i], 0.0, 1e-12);
+    for (int i = 0; i < 3; i++) CHECK_NEAR(p.diag.specific_force_b[i], 0.0, 1e-12);
 }
 
 static void test_rail_motion(void)
 {
     double e[3], sf_w[3], cross[3];
     setup();
-    cfg.rail_tilt_deg = 10.0;
-    cfg.rail_azimuth_deg = 30.0;
-    cfg.pad_roll_deg = 20.0;
-    cfg.wind_w[0] = 4.0;
-    cfg.wind_w[1] = -3.0;
-    cfg.thrust_misalign_deg = 1.0;
+    cfg.rail_tilt_deg          = 10.0;
+    cfg.rail_azimuth_deg       = 30.0;
+    cfg.pad_roll_deg           = 20.0;
+    cfg.wind_w[0]              = 4.0;
+    cfg.wind_w[1]              = -3.0;
+    cfg.thrust_misalign_deg    = 1.0;
     cfg.thrust_misalign_az_deg = 60.0;
     plant_init(&p, &cfg);
     const dquat_t q0 = p.q;
@@ -184,8 +181,7 @@ static void test_rail_motion(void)
     const double along = dvec3_dot(p.pos_w, e);
     CHECK(along > 0.0);
     CHECK_LT(atan2(dvec3_norm(cross), along), 1e-9);
-    for (int i = 0; i < 3; i++)
-        CHECK(p.w_b[i] == 0.0);
+    for (int i = 0; i < 3; i++) CHECK(p.w_b[i] == 0.0);
     CHECK_NEAR(p.q.w, q0.w, 1e-15);
     CHECK_NEAR(p.q.x, q0.x, 1e-15);
     CHECK_NEAR(p.q.y, q0.y, 1e-15);
@@ -200,8 +196,7 @@ static void test_rail_holds_without_thrust(void)
     cfg.rail_tilt_deg = 10.0;
     plant_init(&p, &cfg);
     CHECK(step(ZERO_DELTA, 200));
-    for (int i = 0; i < 3; i++)
-        CHECK(p.pos_w[i] == 0.0 && p.vel_w[i] == 0.0);
+    for (int i = 0; i < 3; i++) CHECK(p.pos_w[i] == 0.0 && p.vel_w[i] == 0.0);
     dquat_rotate(p.q, p.diag.specific_force_b, sf_w);
     CHECK_NEAR(sf_w[0], 0.0, 1e-12);
     CHECK_NEAR(sf_w[1], 0.0, 1e-12);
@@ -214,8 +209,7 @@ static void test_rail_exit(void)
     double before = 0.0;
     for (int n = 0; p.on_rail && n < 10000; n++) {
         before = p.pos_w[2];
-        if (!step(ZERO_DELTA, 1))
-            break;
+        if (!step(ZERO_DELTA, 1)) break;
     }
     CHECK(!p.on_rail);
     CHECK_LT(before, model.rail_length_m);
@@ -227,7 +221,7 @@ static void test_rail_exit(void)
 static double restoring_moment(double *alpha_rad)
 {
     const double vel_w[3] = {0.0, 0.0, 100.0};
-    const dquat_t q = dquat_from_axis_angle(X_AXIS, deg(5.0));
+    const dquat_t q       = dquat_from_axis_angle(X_AXIS, deg(5.0));
     double v_b[3], k_b[3];
     in_flight(vel_w, q);
     CHECK(step(ZERO_DELTA, 1));
@@ -242,11 +236,11 @@ static void test_weathercock(void)
     setup();
     const aero_row_t *r = &model.aero[0];
     const double x_cg = model.mass[1].x_cg_m, a = deg(5.0);
-    const double qbar_s = 0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0
-                          * model.ref_area_m2;
-    const double want = qbar_s * ((r->tail_x_cp_m - x_cg) * r->tail_cna * a
-                                  - (x_cg - r->nose_x_cp_m) * r->nose_cna * a
-                                  - (x_cg - model.canard_x_cp_m) * 2.0 * r->canard_fin_cna * sin(a));
+    const double qbar_s =
+        0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0 * model.ref_area_m2;
+    const double want =
+        qbar_s * ((r->tail_x_cp_m - x_cg) * r->tail_cna * a - (x_cg - r->nose_x_cp_m) * r->nose_cna * a -
+                  (x_cg - model.canard_x_cp_m) * 2.0 * r->canard_fin_cna * sin(a));
     double alpha;
     const double m = restoring_moment(&alpha);
     CHECK(m > 0.0);
@@ -257,12 +251,11 @@ static void test_weathercock(void)
 static void test_canard_crossflow(void)
 {
     setup();
-    for (size_t i = 0; i < model.n_aero; i++)
-        model.aero[i].nose_cna = model.aero[i].tail_cna = 0.0;
-    const double qbar_s = 0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0
-                          * model.ref_area_m2;
+    for (size_t i = 0; i < model.n_aero; i++) model.aero[i].nose_cna = model.aero[i].tail_cna = 0.0;
+    const double qbar_s =
+        0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0 * model.ref_area_m2;
     const double lever = model.mass[1].x_cg_m - model.canard_x_cp_m;
-    const double want = -lever * 2.0 * model.aero[0].canard_fin_cna * sin(deg(5.0)) * qbar_s;
+    const double want  = -lever * 2.0 * model.aero[0].canard_fin_cna * sin(deg(5.0)) * qbar_s;
     double alpha;
     CHECK_NEAR(restoring_moment(&alpha), want, 1e-9 * fabs(want));
 }
@@ -275,14 +268,14 @@ static void test_pitch_damping(void)
     p.w_b[1] = rate;
     CHECK(step(ZERO_DELTA, 1));
     const aero_row_t *r = &model.aero[0];
-    const double x_cg = model.mass[1].x_cg_m;
-    const double qbar_s = 0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0
-                          * model.ref_area_m2;
+    const double x_cg   = model.mass[1].x_cg_m;
+    const double qbar_s =
+        0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0 * model.ref_area_m2;
     const double l_n = x_cg - r->nose_x_cp_m, l_t = r->tail_x_cp_m - x_cg;
-    const double l_c = x_cg - model.canard_x_cp_m;
-    const double want = -qbar_s * (l_n * r->nose_cna * atan2(l_n * rate, 100.0)
-                                   + l_t * r->tail_cna * atan2(l_t * rate, 100.0)
-                                   + 2.0 * r->canard_fin_cna * l_c * l_c * rate / 100.0);
+    const double l_c  = x_cg - model.canard_x_cp_m;
+    const double want = -qbar_s * (l_n * r->nose_cna * atan2(l_n * rate, 100.0) +
+                                   l_t * r->tail_cna * atan2(l_t * rate, 100.0) +
+                                   2.0 * r->canard_fin_cna * l_c * l_c * rate / 100.0);
     CHECK(p.diag.moment_b[1] < 0.0);
     CHECK_NEAR(p.diag.moment_b[1], want, 1e-9 * fabs(want));
     CHECK_NEAR(p.diag.moment_b[0], 0.0, 1e-9 * fabs(want));
@@ -294,10 +287,10 @@ static void test_roll(void)
     setup();
     const double vel_w[3] = {0.0, 0.0, 100.0};
     const double delta[4] = {0.05, 0.05, 0.05, 0.05};
-    const atmos_t air = air_at(model.site_altitude_m + FLIGHT_HEIGHT_M);
-    const double qbar = 0.5 * air.rho_kgm3 * 100.0 * 100.0;
+    const atmos_t air     = air_at(model.site_altitude_m + FLIGHT_HEIGHT_M);
+    const double qbar     = 0.5 * air.rho_kgm3 * 100.0 * 100.0;
     const double s = model.ref_area_m2, d = model.ref_diameter_m;
-    const aero_row_t *r = &model.aero[0];
+    const aero_row_t *r    = &model.aero[0];
     const double l_canards = 4.0 * qbar * s * d * r->canard_roll_forcing * 0.05;
 
     in_flight(vel_w, Q_IDENTITY);
@@ -314,8 +307,8 @@ static void test_roll(void)
     in_flight(vel_w, Q_IDENTITY);
     p.w_b[2] = 2.0;
     CHECK(step(ZERO_DELTA, 1));
-    const double want = qbar * s * d * 0.01
-                        + 0.5 * air.rho_kgm3 * 100.0 * s * d * d * (r->tail_clp + r->canard_clp) * 2.0;
+    const double want =
+        qbar * s * d * 0.01 + 0.5 * air.rho_kgm3 * 100.0 * s * d * d * (r->tail_clp + r->canard_clp) * 2.0;
     CHECK_NEAR(p.diag.moment_b[2], want, 1e-9 * fabs(want));
 }
 
@@ -324,8 +317,7 @@ static void moment_with(const double sign[4], double magnitude, double out[3])
 {
     const double vel_w[3] = {0.0, 0.0, 100.0};
     double delta[4];
-    for (int i = 0; i < 4; i++)
-        delta[i] = sign[i] * magnitude;
+    for (int i = 0; i < 4; i++) delta[i] = sign[i] * magnitude;
     in_flight(vel_w, Q_IDENTITY);
     CHECK(step(delta, 1));
     memcpy(out, p.diag.moment_b, sizeof p.diag.moment_b);
@@ -338,14 +330,12 @@ static void test_canard_limits(void)
     setup();
     moment_with(sign, 0.5, beyond);
     moment_with(sign, deg(15.0), at);
-    for (int i = 0; i < 3; i++)
-        CHECK_NEAR(beyond[i], at[i], 1e-12 * dvec3_norm(at));
+    for (int i = 0; i < 3; i++) CHECK_NEAR(beyond[i], at[i], 1e-12 * dvec3_norm(at));
 
     model.canard_stall_deg = 45.0;
     moment_with(sign, 0.7, beyond);
     moment_with(sign, deg(30.0), at);
-    for (int i = 0; i < 3; i++)
-        CHECK_NEAR(beyond[i], at[i], 1e-12 * dvec3_norm(at));
+    for (int i = 0; i < 3; i++) CHECK_NEAR(beyond[i], at[i], 1e-12 * dvec3_norm(at));
 }
 
 static void test_thrust_misalignment_moment(void)
@@ -355,13 +345,13 @@ static void test_thrust_misalignment_moment(void)
     double want[3], nose_turn[3];
     setup();
     zero_aero();
-    cfg.thrust_misalign_deg = 0.25;
+    cfg.thrust_misalign_deg    = 0.25;
     cfg.thrust_misalign_az_deg = 60.0;
     in_flight(vel_w, Q_IDENTITY);
     p.t_s = t;
     CHECK(step(ZERO_DELTA, 1));
 
-    const mass_row_t mp = aero_mass_at(&model, t);
+    const mass_row_t mp    = aero_mass_at(&model, t);
     const double nozzle[3] = {0.0, 0.0, mp.x_cg_m - model.length_m};
     const double thrust[3] = {mp.thrust_n * sin(mis) * cos(az), mp.thrust_n * sin(mis) * sin(az),
                               mp.thrust_n * cos(mis)};
@@ -369,8 +359,7 @@ static void test_thrust_misalignment_moment(void)
     const double magnitude = mp.thrust_n * sin(mis) * (model.length_m - mp.x_cg_m);
     CHECK(magnitude > 0.0);
     CHECK_NEAR(dvec3_norm(p.diag.moment_b), magnitude, 1e-9 * magnitude);
-    for (int i = 0; i < 3; i++)
-        CHECK_NEAR(p.diag.moment_b[i], want[i], 1e-9 * magnitude);
+    for (int i = 0; i < 3; i++) CHECK_NEAR(p.diag.moment_b[i], want[i], 1e-9 * magnitude);
     dvec3_cross(p.diag.moment_b, Z_AXIS, nose_turn);
     CHECK_NEAR(dvec3_dot(nose_turn, toward_az), -magnitude, 1e-9 * magnitude);
 }
@@ -389,17 +378,16 @@ static void test_free_spin(void)
     setup();
     zero_aero();
     zero_thrust();
-    p.on_rail = false;
-    p.t_s = 3.0;
-    p.w_b[0] = 0.1;
-    p.w_b[2] = 3.0;
+    p.on_rail        = false;
+    p.t_s            = 3.0;
+    p.w_b[0]         = 0.1;
+    p.w_b[2]         = 3.0;
     const double ixx = model.mass[1].ixx_kgm2, iyy = model.mass[1].iyy_kgm2;
     const double e0 = spin_state(ixx, iyy, h0);
     CHECK(step(ZERO_DELTA, 2000));
     const double e1 = spin_state(ixx, iyy, h1);
     CHECK_NEAR(e1, e0, 1e-6 * e0);
-    for (int i = 0; i < 3; i++)
-        dh[i] = h1[i] - h0[i];
+    for (int i = 0; i < 3; i++) dh[i] = h1[i] - h0[i];
     CHECK_LT(dvec3_norm(dh), 1e-6 * dvec3_norm(h0));
 }
 

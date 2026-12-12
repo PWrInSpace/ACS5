@@ -5,11 +5,12 @@
 
 #include "sensor_drivers/servos/servo_t75_math.h"
 
-typedef struct {
-    servo_t75_config_t cfg;              /* pulse mapping, limits and slew of the flight build */
-    double tau_s;                        /* horn lag time constant */
+typedef struct
+{
+    servo_t75_config_t cfg;                 /* pulse mapping, limits and slew of the flight build */
+    double tau_s;                           /* horn lag time constant */
     uint16_t pulse_us[SERVO_T75_FIN_COUNT]; /* slew-limited pulse of canard i */
-    double pos[SERVO_T75_FIN_COUNT];     /* horn deflection of canard i, rad */
+    double pos[SERVO_T75_FIN_COUNT];        /* horn deflection of canard i, rad */
 } servo_model_t;
 
 /* Pulses at neutral, horns at zero. */

@@ -17,31 +17,24 @@
 /* Write-or-fail macros: return false. IMU_TRY_BANK also restores bank 0, which
  * the rest of the driver assumes on entry. */
 
-#define IMU_TRY(expr)                    \
-    do                                   \
-    {                                    \
-        if (!(expr))                     \
-        {                                \
-            return false;                \
-        }                                \
-    }                                    \
-    while (0)
+#define IMU_TRY(expr)     \
+    do {                  \
+        if (!(expr)) {    \
+            return false; \
+        }                 \
+    } while (0)
 
-#define IMU_TRY_BANK(expr)               \
-    do                                   \
-    {                                    \
-        if (!(expr))                     \
-        {                                \
-            (void)select_bank(self, 0);  \
-            return false;                \
-        }                                \
-    }                                    \
-    while (0)
+#define IMU_TRY_BANK(expr)              \
+    do {                                \
+        if (!(expr)) {                  \
+            (void)select_bank(self, 0); \
+            return false;               \
+        }                               \
+    } while (0)
 
 /* IIM-42653 SPI protocol (Mode 3): an address byte with bit 7 clear to write
  * and set to read, which is what spi_dev implements. */
-#define IIM42653_MAX_SCK_HZ 24000000U   /* datasheet: "maximum frequency of SCLK" */
-
+#define IIM42653_MAX_SCK_HZ 24000000U /* datasheet: "maximum frequency of SCLK" */
 
 static const int16_t INVALID_RAW = -32768;
 
@@ -51,24 +44,17 @@ static void delay_us(uint32_t us)
 {
     const uint32_t start = timestamp_cycles();
     const uint32_t ticks = us * CYCLES_PER_US;
-    while ((timestamp_cycles() - start) < ticks)
-    {
+    while ((timestamp_cycles() - start) < ticks) {
         /* busy wait */
     }
 }
 
-static int16_t parse_be16(const uint8_t *p)
-{
-    return (int16_t)((uint16_t)((uint16_t)p[0] << 8U) | p[1]);
-}
+static int16_t parse_be16(const uint8_t *p) { return (int16_t)((uint16_t)((uint16_t)p[0] << 8U) | p[1]); }
 
 /* 536 Hz: the widest AAF that still rejects rocket vibration at 1 kHz ODR. */
 static const iim42653_aaf_bw_t AAF_BW_536 = {12, 144, 8};
 
-static bool iim42653_aaf_bw_is_enabled(const iim42653_aaf_bw_t *aaf)
-{
-    return aaf->delt != 0;
-}
+static bool iim42653_aaf_bw_is_enabled(const iim42653_aaf_bw_t *aaf) { return aaf->delt != 0; }
 
 iim42653_config_t iim42653_config_rocket_default(void)
 {
@@ -81,26 +67,24 @@ iim42653_config_t iim42653_config_rocket_default(void)
         .accel_filter_order = IIM42653_FILTER_ORDER_SECOND,
         /* ODR/8 rather than ODR/4: anti-aliasing for the 500 Hz loop at +1.1 ms
          * group delay. Why: docs/design.md#imu-ui-filter-bandwidth */
-        .gyro_filter_bw     = IIM42653_FILTER_BW_ODR_DIV_8,
-        .accel_filter_bw    = IIM42653_FILTER_BW_ODR_DIV_8,
-        .temp_filter_bw     = IIM42653_TEMP_FILTER_BW_HZ_40,
-        .gyro_aaf           = AAF_BW_536,
-        .accel_aaf          = AAF_BW_536,
+        .gyro_filter_bw  = IIM42653_FILTER_BW_ODR_DIV_8,
+        .accel_filter_bw = IIM42653_FILTER_BW_ODR_DIV_8,
+        .temp_filter_bw  = IIM42653_TEMP_FILTER_BW_HZ_40,
+        .gyro_aaf        = AAF_BW_536,
+        .accel_aaf       = AAF_BW_536,
         /* The board, not the driver, knows how the package is mounted. */
-        .axes               = AXES_REMAP_UNSET,
+        .axes = AXES_REMAP_UNSET,
     };
     return cfg;
 }
 
 static bool select_bank(iim42653_t *self, uint8_t bank)
 {
-    if (bank == self->current_bank)
-    {
+    if (bank == self->current_bank) {
         return true;
     }
 
-    if (!spi_dev_write_reg(&self->dev, IIM42653_REG_REG_BANK_SEL, bank))
-    {
+    if (!spi_dev_write_reg(&self->dev, IIM42653_REG_REG_BANK_SEL, bank)) {
         return false;
     }
 
@@ -111,19 +95,16 @@ static bool select_bank(iim42653_t *self, uint8_t bank)
 static bool modify_reg(iim42653_t *self, uint8_t reg, uint8_t clear_mask, uint8_t set_mask)
 {
     uint8_t val;
-    if (!spi_dev_read_reg(&self->dev, reg, &val))
-    {
+    if (!spi_dev_read_reg(&self->dev, reg, &val)) {
         return false;
     }
 
     return spi_dev_write_reg(&self->dev, reg, (uint8_t)((val & ~clear_mask) | set_mask));
 }
 
-static bool modify_bank_reg(iim42653_t *self, uint8_t bank, uint8_t reg,
-                            uint8_t clear_mask, uint8_t set_mask)
+static bool modify_bank_reg(iim42653_t *self, uint8_t bank, uint8_t reg, uint8_t clear_mask, uint8_t set_mask)
 {
-    if (!select_bank(self, bank))
-    {
+    if (!select_bank(self, bank)) {
         return false;
     }
 
@@ -134,15 +115,14 @@ static bool modify_bank_reg(iim42653_t *self, uint8_t bank, uint8_t reg,
 
 static float gyro_sensitivity(iim42653_gyro_fsr_t fsr)
 {
-    static const float table[] =
-        {8.2f, 16.4f, 32.8f, 65.5f, 131.0f, 262.0f, 524.3f, 1048.6f};
+    static const float table[] = {8.2f, 16.4f, 32.8f, 65.5f, 131.0f, 262.0f, 524.3f, 1048.6f};
     return table[(uint8_t)fsr >> 5U];
 }
 
 static float accel_sensitivity(iim42653_accel_fsr_t fsr)
 {
     static const float table[] = {1024.0f, 2048.0f, 4096.0f, 8192.0f};
-    const unsigned     idx      = (unsigned)((uint8_t)fsr >> 5U);
+    const unsigned idx         = (unsigned)((uint8_t)fsr >> 5U);
     configASSERT(idx < 4U);
     return (idx < 4U) ? table[idx] : table[0];
 }
@@ -159,22 +139,18 @@ static bool has_invalid(const int16_t data[3])
 }
 
 /* With invalid-code insertion (INTF_CONFIG0 bit 7 = 0) a valid sample spans -32766..+32767. */
-static bool at_full_scale(int16_t v)
-{
-    return v >= 32767 || v <= -32766;
-}
+static bool at_full_scale(int16_t v) { return v >= 32767 || v <= -32766; }
 
-static void convert_inertial(const iim42653_t *self, const int16_t accel[3],
-                             const int16_t gyro[3], iim42653_sample_t *sample)
+static void convert_inertial(const iim42653_t *self, const int16_t accel[3], const int16_t gyro[3],
+                             iim42653_sample_t *sample)
 {
-    for (int i = 0; i < 3; ++i)
-    {
+    for (int i = 0; i < 3; ++i) {
         sample->accel_raw_mps2[i] = (float)accel[i] * self->accel_scale;
         sample->gyro_raw_rads[i]  = (float)gyro[i] * self->gyro_scale;
     }
 
     axes_remap_apply(&self->config.axes, sample->accel_raw_mps2, sample->accel_mps2);
-    axes_remap_apply(&self->config.axes, sample->gyro_raw_rads,  sample->gyro_rads);
+    axes_remap_apply(&self->config.axes, sample->gyro_raw_rads, sample->gyro_rads);
 }
 
 static bool configure_interface(iim42653_t *self)
@@ -186,8 +162,8 @@ static bool configure_interface(iim42653_t *self)
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_INTF_CONFIG0, IIM42653_REG_INTF0_BIGENDIAN_SPI_ONLY));
 
     /* Clock source: PLL auto-select (CLKSEL = 01). */
-    IMU_TRY(modify_reg(self, IIM42653_REG_INTF_CONFIG1, IIM42653_REG_CLKSEL_MASK,
-                       IIM42653_REG_CLKSEL_PLL_AUTO));
+    IMU_TRY(
+        modify_reg(self, IIM42653_REG_INTF_CONFIG1, IIM42653_REG_CLKSEL_MASK, IIM42653_REG_CLKSEL_PLL_AUTO));
 
     /* SPI slew rate. */
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_DRIVE_CONFIG, IIM42653_REG_SPI_SLEW_DEFAULT));
@@ -198,8 +174,7 @@ static bool configure_interface(iim42653_t *self)
     return true;
 }
 
-bool iim42653_reset(iim42653_t *self, SPI_HandleTypeDef *spi,
-                    GPIO_TypeDef *cs_port, uint16_t cs_pin)
+bool iim42653_reset(iim42653_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin)
 {
     spi_dev_init(&self->dev, spi, cs_port, cs_pin, IIM42653_MAX_SCK_HZ);
     self->current_bank = 0U;
@@ -212,11 +187,9 @@ bool iim42653_reset(iim42653_t *self, SPI_HandleTypeDef *spi,
            spi_dev_write_reg(&self->dev, IIM42653_REG_DEVICE_CONFIG, IIM42653_REG_SOFT_RESET_EN);
 }
 
-bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
-                   GPIO_TypeDef *cs_port, uint16_t cs_pin)
+bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin)
 {
-    if (!iim42653_reset(self, spi, cs_port, cs_pin))
-        return false;
+    if (!iim42653_reset(self, spi, cs_port, cs_pin)) return false;
     vTaskDelay(pdMS_TO_TICKS(IIM42653_SOFT_RESET_MS));
     return iim42653_init_after_reset(self);
 }
@@ -224,14 +197,11 @@ bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
 bool iim42653_init_after_reset(iim42653_t *self)
 {
     uint8_t who;
-    if (!spi_dev_read_reg(&self->dev, IIM42653_REG_WHO_AM_I, &who) ||
-        who != IIM42653_REG_WHO_AM_I_VALUE)
-    {
+    if (!spi_dev_read_reg(&self->dev, IIM42653_REG_WHO_AM_I, &who) || who != IIM42653_REG_WHO_AM_I_VALUE) {
         return false;
     }
 
-    if (!configure_interface(self))
-    {
+    if (!configure_interface(self)) {
         return false;
     }
 
@@ -252,17 +222,14 @@ static bool configure_odr_fsr(iim42653_t *self, const iim42653_config_t *cfg)
 
 static bool configure_ui_filters(iim42653_t *self, const iim42653_config_t *cfg)
 {
-    IMU_TRY(modify_reg(self, IIM42653_REG_GYRO_CONFIG1,
-                       IIM42653_REG_GYRO_CFG1_FILTER_MASK,
-                       (uint8_t)(((uint8_t)cfg->temp_filter_bw << 5U)
-                                 | ((uint8_t)cfg->gyro_filter_order << 2U))));
+    IMU_TRY(modify_reg(
+        self, IIM42653_REG_GYRO_CONFIG1, IIM42653_REG_GYRO_CFG1_FILTER_MASK,
+        (uint8_t)(((uint8_t)cfg->temp_filter_bw << 5U) | ((uint8_t)cfg->gyro_filter_order << 2U))));
 
-    IMU_TRY(modify_reg(self, IIM42653_REG_ACCEL_CONFIG1,
-                       IIM42653_REG_ACCEL_CFG1_FILT_ORD_MASK,
+    IMU_TRY(modify_reg(self, IIM42653_REG_ACCEL_CONFIG1, IIM42653_REG_ACCEL_CFG1_FILT_ORD_MASK,
                        (uint8_t)((uint8_t)cfg->accel_filter_order << 3U)));
 
-    const uint8_t filter_bw =
-        (uint8_t)(((uint8_t)cfg->accel_filter_bw << 4U) | (uint8_t)cfg->gyro_filter_bw);
+    const uint8_t filter_bw = (uint8_t)(((uint8_t)cfg->accel_filter_bw << 4U) | (uint8_t)cfg->gyro_filter_bw);
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_GYRO_ACCEL_CONFIG0, filter_bw));
 
     return true;
@@ -273,42 +240,33 @@ static bool configure_aaf(iim42653_t *self, const iim42653_config_t *cfg)
     /* Gyro AAF - Bank 1 */
     IMU_TRY(select_bank(self, 1U));
 
-    if (iim42653_aaf_bw_is_enabled(&cfg->gyro_aaf))
-    {
+    if (iim42653_aaf_bw_is_enabled(&cfg->gyro_aaf)) {
         IMU_TRY_BANK(spi_dev_write_reg(&self->dev, IIM42653_REG_GYRO_CONFIG_STATIC3,
-                               (uint8_t)(cfg->gyro_aaf.delt & 0x3FU)));
+                                       (uint8_t)(cfg->gyro_aaf.delt & 0x3FU)));
         IMU_TRY_BANK(spi_dev_write_reg(&self->dev, IIM42653_REG_GYRO_CONFIG_STATIC4,
-                               (uint8_t)(cfg->gyro_aaf.deltsqr & 0xFFU)));
-        IMU_TRY_BANK(spi_dev_write_reg(&self->dev, IIM42653_REG_GYRO_CONFIG_STATIC5,
-                               (uint8_t)((cfg->gyro_aaf.bitshift << 4U)
-                                         | ((cfg->gyro_aaf.deltsqr >> 8U) & 0x0FU))));
-        IMU_TRY_BANK(modify_reg(self, IIM42653_REG_GYRO_CONFIG_STATIC2,
-                                IIM42653_REG_GYRO_AAF_DIS, 0x00U));
-    }
-    else
-    {
-        IMU_TRY_BANK(modify_reg(self, IIM42653_REG_GYRO_CONFIG_STATIC2,
-                                0x00U, IIM42653_REG_GYRO_AAF_DIS));
+                                       (uint8_t)(cfg->gyro_aaf.deltsqr & 0xFFU)));
+        IMU_TRY_BANK(spi_dev_write_reg(
+            &self->dev, IIM42653_REG_GYRO_CONFIG_STATIC5,
+            (uint8_t)((cfg->gyro_aaf.bitshift << 4U) | ((cfg->gyro_aaf.deltsqr >> 8U) & 0x0FU))));
+        IMU_TRY_BANK(modify_reg(self, IIM42653_REG_GYRO_CONFIG_STATIC2, IIM42653_REG_GYRO_AAF_DIS, 0x00U));
+    } else {
+        IMU_TRY_BANK(modify_reg(self, IIM42653_REG_GYRO_CONFIG_STATIC2, 0x00U, IIM42653_REG_GYRO_AAF_DIS));
     }
     (void)select_bank(self, 0);
 
     /* Accel AAF - Bank 2 */
     IMU_TRY(select_bank(self, 2U));
 
-    if (iim42653_aaf_bw_is_enabled(&cfg->accel_aaf))
-    {
+    if (iim42653_aaf_bw_is_enabled(&cfg->accel_aaf)) {
         IMU_TRY_BANK(spi_dev_write_reg(&self->dev, IIM42653_REG_ACCEL_CONFIG_STATIC2,
-                               (uint8_t)((cfg->accel_aaf.delt & 0x3FU) << 1U)));
+                                       (uint8_t)((cfg->accel_aaf.delt & 0x3FU) << 1U)));
         IMU_TRY_BANK(spi_dev_write_reg(&self->dev, IIM42653_REG_ACCEL_CONFIG_STATIC3,
-                               (uint8_t)(cfg->accel_aaf.deltsqr & 0xFFU)));
-        IMU_TRY_BANK(spi_dev_write_reg(&self->dev, IIM42653_REG_ACCEL_CONFIG_STATIC4,
-                               (uint8_t)((cfg->accel_aaf.bitshift << 4U)
-                                         | ((cfg->accel_aaf.deltsqr >> 8U) & 0x0FU))));
-    }
-    else
-    {
-        IMU_TRY_BANK(modify_reg(self, IIM42653_REG_ACCEL_CONFIG_STATIC2,
-                                0x00U, IIM42653_REG_ACCEL_AAF_DIS));
+                                       (uint8_t)(cfg->accel_aaf.deltsqr & 0xFFU)));
+        IMU_TRY_BANK(spi_dev_write_reg(
+            &self->dev, IIM42653_REG_ACCEL_CONFIG_STATIC4,
+            (uint8_t)((cfg->accel_aaf.bitshift << 4U) | ((cfg->accel_aaf.deltsqr >> 8U) & 0x0FU))));
+    } else {
+        IMU_TRY_BANK(modify_reg(self, IIM42653_REG_ACCEL_CONFIG_STATIC2, 0x00U, IIM42653_REG_ACCEL_AAF_DIS));
     }
     (void)select_bank(self, 0);
 
@@ -319,8 +277,7 @@ static bool configure_aaf(iim42653_t *self, const iim42653_config_t *cfg)
  * only make sure the filter is on. */
 static bool enable_factory_notch(iim42653_t *self)
 {
-    IMU_TRY(modify_bank_reg(self, 1U, IIM42653_REG_GYRO_CONFIG_STATIC2,
-                            IIM42653_REG_GYRO_NF_DIS, 0x00U));
+    IMU_TRY(modify_bank_reg(self, 1U, IIM42653_REG_GYRO_CONFIG_STATIC2, IIM42653_REG_GYRO_NF_DIS, 0x00U));
     return true;
 }
 
@@ -329,7 +286,8 @@ static bool enable_factory_notch(iim42653_t *self)
 static bool configure_interrupts(iim42653_t *self)
 {
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_INT_CONFIG, IIM42653_REG_INT_ACTIVE_HIGH_PP_PULSE));
-    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_INT_CONFIG0, IIM42653_REG_INT_CFG0_DRDY_CLEAR_ON_STATUS));
+    IMU_TRY(
+        spi_dev_write_reg(&self->dev, IIM42653_REG_INT_CONFIG0, IIM42653_REG_INT_CFG0_DRDY_CLEAR_ON_STATUS));
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_INT_SOURCE0, IIM42653_REG_UI_DRDY_INT1_EN));
 
     return true;
@@ -345,13 +303,11 @@ static bool bypass_fifo(iim42653_t *self)
 
 bool iim42653_configure(iim42653_t *self, const iim42653_config_t *cfg)
 {
-    if (!self->initialized)
-    {
+    if (!self->initialized) {
         return false;
     }
 
-    if (!axes_remap_is_rotation(&cfg->axes))
-    {
+    if (!axes_remap_is_rotation(&cfg->axes)) {
         return false;
     }
 
@@ -361,12 +317,12 @@ bool iim42653_configure(iim42653_t *self, const iim42653_config_t *cfg)
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_PWR_MGMT0, IIM42653_REG_PWR_OFF));
     delay_us(300U);
 
-    if (!configure_odr_fsr(self, cfg))      return false;
-    if (!configure_ui_filters(self, cfg))   return false;
-    if (!configure_aaf(self, cfg))          return false;
-    if (!enable_factory_notch(self))        return false;
-    if (!bypass_fifo(self))                 return false;
-    if (!configure_interrupts(self))        return false;
+    if (!configure_odr_fsr(self, cfg)) return false;
+    if (!configure_ui_filters(self, cfg)) return false;
+    if (!configure_aaf(self, cfg)) return false;
+    if (!enable_factory_notch(self)) return false;
+    if (!bypass_fifo(self)) return false;
+    if (!configure_interrupts(self)) return false;
 
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_PWR_MGMT0, IIM42653_REG_PWR_GYRO_ACCEL_LN));
 
@@ -378,39 +334,30 @@ bool iim42653_read(iim42653_t *self, iim42653_sample_t *sample)
 {
     /* Without cfg.axes installed there is no body frame to report a sample in,
      * and a zeroed remap would answer with a plausible-looking {0,0,0}. */
-    if (!self->configured)
-    {
+    if (!self->configured) {
         return false;
     }
 
     uint8_t buf[IIM42653_BURST_LEN];
-    if (!spi_dev_read_regs(&self->dev, IIM42653_REG_TEMP_DATA1, buf, IIM42653_BURST_LEN))
-    {
+    if (!spi_dev_read_regs(&self->dev, IIM42653_REG_TEMP_DATA1, buf, IIM42653_BURST_LEN)) {
         return false;
     }
 
-    const int16_t raw_accel[3] = {
-        parse_be16(&buf[2]), parse_be16(&buf[4]), parse_be16(&buf[6])
-    };
-    const int16_t raw_gyro[3] = {
-        parse_be16(&buf[8]), parse_be16(&buf[10]), parse_be16(&buf[12])
-    };
+    const int16_t raw_accel[3] = {parse_be16(&buf[2]), parse_be16(&buf[4]), parse_be16(&buf[6])};
+    const int16_t raw_gyro[3]  = {parse_be16(&buf[8]), parse_be16(&buf[10]), parse_be16(&buf[12])};
 
-    if ((buf[16] & IIM42653_REG_DATA_RDY_INT) == 0U)
-    {
-        return false;   /* no new sample: the IMU has stalled or reset */
+    if ((buf[16] & IIM42653_REG_DATA_RDY_INT) == 0U) {
+        return false; /* no new sample: the IMU has stalled or reset */
     }
 
-    if (has_invalid(raw_accel) || has_invalid(raw_gyro))
-    {
+    if (has_invalid(raw_accel) || has_invalid(raw_gyro)) {
         return false;
     }
 
     convert_inertial(self, raw_accel, raw_gyro, sample);
-    sample->accel_clipped = at_full_scale(raw_accel[0]) || at_full_scale(raw_accel[1]) ||
-                            at_full_scale(raw_accel[2]);
-    for (int i = 0; i < 3; ++i)
-        sample->gyro_clipped[i] = at_full_scale(raw_gyro[i]);
+    sample->accel_clipped =
+        at_full_scale(raw_accel[0]) || at_full_scale(raw_accel[1]) || at_full_scale(raw_accel[2]);
+    for (int i = 0; i < 3; ++i) sample->gyro_clipped[i] = at_full_scale(raw_gyro[i]);
 
     return true;
 }

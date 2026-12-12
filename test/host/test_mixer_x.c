@@ -7,7 +7,7 @@
 #include "control/mixer_x.h"
 #include "utils/mathx.h"
 
-#define LIMIT 0.2618f   /* 15 deg */
+#define LIMIT 0.2618f /* 15 deg */
 #define TOL   1e-6f
 
 static const float AIRFRAME_POS_DEG[4] = AIRFRAME_CANARD_ROLL_POS_DEG;
@@ -67,8 +67,7 @@ static void test_saturation_scales_uniformly(void)
     CHECK_NEAR(scale, LIMIT / max_abs(free_d), TOL);
     CHECK_NEAR(max_abs(d), LIMIT, TOL);
     for (int i = 0; i < 4; i++)
-        for (int j = 0; j < 4; j++)
-            CHECK_NEAR(d[i] / d[j], free_d[i] / free_d[j], 1e-5f);
+        for (int j = 0; j < 4; j++) CHECK_NEAR(d[i] / d[j], free_d[i] / free_d[j], 1e-5f);
 }
 
 static void test_unsaturated_scale_is_one(void)
@@ -77,8 +76,7 @@ static void test_unsaturated_scale_is_one(void)
     float pos[4], d[4];
     to_rad(AIRFRAME_POS_DEG, pos);
     CHECK(mixer_x(u, pos, LIMIT, d) == 1.0f);
-    for (int i = 0; i < 4; i++)
-        CHECK_NEAR(d[i], u[2] - (u[0] * cosf(pos[i]) + u[1] * sinf(pos[i])), TOL);
+    for (int i = 0; i < 4; i++) CHECK_NEAR(d[i], u[2] - (u[0] * cosf(pos[i]) + u[1] * sinf(pos[i])), TOL);
 }
 
 int main(void)

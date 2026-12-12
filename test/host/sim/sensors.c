@@ -32,12 +32,12 @@ static double gauss(uint32_t *state)
 sensors_config_t sensors_config_default(void)
 {
     return (sensors_config_t){
-        .gyro_noise_rads = 0.06 * SIM_DEG2RAD,
+        .gyro_noise_rads  = 0.06 * SIM_DEG2RAD,
         .accel_noise_mps2 = 0.02,
-        .baro_noise_pa = 1.2,
-        .mag_noise_ut = 0.04,
-        .mag_field_w_ut = {0.0, 20.0, -45.0},
-        .seed = 1,
+        .baro_noise_pa    = 1.2,
+        .mag_noise_ut     = 0.04,
+        .mag_field_w_ut   = {0.0, 20.0, -45.0},
+        .seed             = 1,
     };
 }
 
@@ -53,7 +53,7 @@ void sensors_init(sensors_t *s, const sensors_config_t *cfg)
     x *= 0xC2B2AE35u;
     x ^= x >> 16;
     /* 0 is the fixed point of xorshift32. */
-    s->rng = x != 0u ? x : 0x9E3779B9u;
+    s->rng        = x != 0u ? x : 0x9E3779B9u;
     s->baro_state = SENSORS_BARO_CONVERT_D1;
 }
 
@@ -61,7 +61,7 @@ static void sample_imu(sensors_t *s, const plant_t *p, flight_core_input_t *out)
 {
     for (int i = 0; i < 3; i++) {
         out->accel_mps2[i] = (float)(p->diag.specific_force_b[i] + s->cfg.accel_noise_mps2 * gauss(&s->rng));
-        out->gyro_rads[i] = (float)(p->w_b[i] + s->cfg.gyro_noise_rads * gauss(&s->rng));
+        out->gyro_rads[i]  = (float)(p->w_b[i] + s->cfg.gyro_noise_rads * gauss(&s->rng));
     }
     out->imu_ok = true;
 }
@@ -70,8 +70,7 @@ static void sample_mag(sensors_t *s, const plant_t *p)
 {
     double m_b[3];
     dquat_rotate(dquat_conj(p->q), s->cfg.mag_field_w_ut, m_b);
-    for (int i = 0; i < 3; i++)
-        s->mag_ut[i] = (float)(m_b[i] + s->cfg.mag_noise_ut * gauss(&s->rng));
+    for (int i = 0; i < 3; i++) s->mag_ut[i] = (float)(m_b[i] + s->cfg.mag_noise_ut * gauss(&s->rng));
 }
 
 /* Publishes the last D1 pressure, stamped with its read tick, as ms5611.c compute_and_publish does. */
@@ -79,9 +78,9 @@ static void baro_publish(sensors_t *s)
 {
     s->baro_pub_dt_s = s->baro_published ? (float)(s->baro_d1_tick - s->baro_pub_tick) * CONTROL_DT_S : 0.0f;
     s->baro_pub_tick = s->baro_d1_tick;
-    s->baro_pub_pa = s->baro_d1_pa;
+    s->baro_pub_pa   = s->baro_d1_pa;
     s->baro_pub_temp_c = s->baro_temp_c;
-    s->baro_published = true;
+    s->baro_published  = true;
 }
 
 /* One ms5611_update step; true when it published a sample. */
@@ -91,25 +90,23 @@ static bool poll_baro(sensors_t *s, const plant_t *p, double site_altitude_m, ui
     const bool in_isa = atmos_isa(site_altitude_m + p->pos_w[2], &air);
     /* A 9.04 ms OSR 4096 conversion ends before the next 10 ms poll: every wait completes on that poll. */
     switch (s->baro_state) {
-    case SENSORS_BARO_CONVERT_D1:
-        s->baro_state = SENSORS_BARO_WAIT_D1;
-        return false;
-    case SENSORS_BARO_WAIT_D1:
-        s->baro_d1_pa = in_isa ? (float)(air.p_pa + s->cfg.baro_noise_pa * gauss(&s->rng)) : NAN;
-        s->baro_d1_tick = tick;
-        if (s->baro_temp_countdown == 0u) {
-            s->baro_state = SENSORS_BARO_WAIT_D2;
-            return false;
-        }
-        s->baro_temp_countdown--;
-        baro_publish(s);
-        return true;
-    case SENSORS_BARO_WAIT_D2:
-        s->baro_temp_c = in_isa ? (float)(air.t_k - KELVIN_OFFSET) : NAN;
-        s->baro_temp_countdown = MS5611_TEMP_EVERY_N - 1u;
-        baro_publish(s);
-        s->baro_state = SENSORS_BARO_WAIT_D1;
-        return true;
+        case SENSORS_BARO_CONVERT_D1: s->baro_state = SENSORS_BARO_WAIT_D1; return false;
+        case SENSORS_BARO_WAIT_D1:
+            s->baro_d1_pa   = in_isa ? (float)(air.p_pa + s->cfg.baro_noise_pa * gauss(&s->rng)) : NAN;
+            s->baro_d1_tick = tick;
+            if (s->baro_temp_countdown == 0u) {
+                s->baro_state = SENSORS_BARO_WAIT_D2;
+                return false;
+            }
+            s->baro_temp_countdown--;
+            baro_publish(s);
+            return true;
+        case SENSORS_BARO_WAIT_D2:
+            s->baro_temp_c         = in_isa ? (float)(air.t_k - KELVIN_OFFSET) : NAN;
+            s->baro_temp_countdown = MS5611_TEMP_EVERY_N - 1u;
+            baro_publish(s);
+            s->baro_state = SENSORS_BARO_WAIT_D1;
+            return true;
     }
     return false;
 }
@@ -121,14 +118,13 @@ void sensors_sample(sensors_t *s, const plant_t *p, double site_altitude_m, uint
     sample_imu(s, p, out);
 
     const bool mag_poll = tick % FLIGHT_CORE_MAG_POLL_TICKS == 0u;
-    if (mag_poll)
-        sample_mag(s, p);
+    if (mag_poll) sample_mag(s, p);
     out->mag_ok = mag_poll;
     memcpy(out->mag_ut, s->mag_ut, sizeof out->mag_ut);
 
     out->baro_new = tick % FLIGHT_CORE_BARO_POLL_TICKS == 0u && poll_baro(s, p, site_altitude_m, tick);
     out->baro_pressure_pa = s->baro_pub_pa;
-    out->baro_temp_c = s->baro_pub_temp_c;
-    out->baro_dt_s = s->baro_pub_dt_s;
+    out->baro_temp_c      = s->baro_pub_temp_c;
+    out->baro_dt_s        = s->baro_pub_dt_s;
     out->baro_age_us = s->baro_published ? (tick - s->baro_pub_tick) * CONTROL_TICK_MS * 1000u : UINT32_MAX;
 }

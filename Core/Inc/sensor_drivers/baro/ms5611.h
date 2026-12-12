@@ -16,10 +16,10 @@
  * ======================================================== */
 typedef struct
 {
-    float    pressure_pa;   /* compensated pressure, Pa */
-    float    temperature_c; /* compensated temperature, degC */
-    uint32_t timestamp_us;  /* host us (DWT) at end of conversion */
-    float    dt_s;          /* interval since previous published sample, s; 0 = unknown */
+    float pressure_pa;     /* compensated pressure, Pa */
+    float temperature_c;   /* compensated temperature, degC */
+    uint32_t timestamp_us; /* host us (DWT) at end of conversion */
+    float dt_s;            /* interval since previous published sample, s; 0 = unknown */
 } ms5611_sample_t;
 
 /* ==================
@@ -36,7 +36,7 @@ typedef enum
 
 typedef struct
 {
-    ms5611_osr_t osr;    /* oversampling ratio for both P and T */
+    ms5611_osr_t osr; /* oversampling ratio for both P and T */
 } ms5611_config_t;
 
 ms5611_config_t ms5611_config_rocket_default(void);
@@ -51,28 +51,27 @@ typedef struct
 
     /* Logic state; holds a driver-internal state-machine value (see ms5611.c) */
     uint8_t state;
-    bool    initialized;
-    bool    new_data;
+    bool initialized;
+    bool new_data;
 
     ms5611_osr_t osr;
-    uint32_t     conv_time_us;
+    uint32_t conv_time_us;
 
     uint16_t cal[6];
     uint32_t raw_d1;
     uint32_t raw_d2;
-    uint8_t  temp_countdown;    /* pressure-only cycles left before D2 is due */
+    uint8_t temp_countdown; /* pressure-only cycles left before D2 is due */
 
     uint32_t conv_start_us;
-    uint32_t d1_read_us;        /* when raw_d1 was read: the sample's time */
+    uint32_t d1_read_us; /* when raw_d1 was read: the sample's time */
 
-    uint32_t prev_publish_us;   /* end-of-conversion time of the previous publish, for dt_s */
+    uint32_t prev_publish_us; /* end-of-conversion time of the previous publish, for dt_s */
 
     ms5611_sample_t last_sample;
 } ms5611_t;
 
-WARN_UNUSED bool ms5611_init(ms5611_t *self, SPI_HandleTypeDef *spi,
-                             GPIO_TypeDef *cs_port, uint16_t cs_pin,
+WARN_UNUSED bool ms5611_init(ms5611_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin,
                              const ms5611_config_t *cfg);
-void            ms5611_update(ms5611_t *self);
+void ms5611_update(ms5611_t *self);
 /* Copy out the sample published since the last take; false if there is none. */
-bool            ms5611_take(ms5611_t *self, ms5611_sample_t *out);
+bool ms5611_take(ms5611_t *self, ms5611_sample_t *out);

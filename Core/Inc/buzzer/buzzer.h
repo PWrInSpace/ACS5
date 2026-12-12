@@ -8,12 +8,13 @@
 
 /* -- Public constants -------------------------------------------------------- */
 
-#define BUZZER_RESONANT_FREQ_HZ     2400U          /* CMT-8504 typical resonance */
-#define BUZZER_TIMER_CLOCK_HZ       150000000UL    /* must match the CubeMX APB2 timer clock */
+#define BUZZER_RESONANT_FREQ_HZ 2400U       /* CMT-8504 typical resonance */
+#define BUZZER_TIMER_CLOCK_HZ   150000000UL /* must match the CubeMX APB2 timer clock */
 
 /* -- Note struct for melody playback ----------------------------------------- */
-typedef struct {
-    uint16_t freq_hz;       /* 0 = REST (silence) */
+typedef struct
+{
+    uint16_t freq_hz; /* 0 = REST (silence) */
     uint16_t duration_ms;
 } BuzzerNote_t;
 

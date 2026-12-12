@@ -26,8 +26,8 @@ enum
     AUTO_SR_EN  = 0x20,
     SW_RST      = 0x80,
     CMM_EN      = 0x08,
-    EN_PRD_SET  = 0x80,   /* CTRL2: periodic SET in continuous mode */
-    PRD_SET_25  = 0x10,   /* CTRL2: one SET every 25 measurements */
+    EN_PRD_SET  = 0x80, /* CTRL2: periodic SET in continuous mode */
+    PRD_SET_25  = 0x10, /* CTRL2: one SET every 25 measurements */
 };
 
 /* Datasheet fc(SCK): guaranteed at 10 MHz by characterization, not production-tested.
@@ -42,8 +42,8 @@ bool mmc5983ma_init(mmc5983ma_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_
     spi_dev_write_reg(&self->dev, REG_CTRL1, SW_RST);
     vTaskDelay(pdMS_TO_TICKS(20));
 
-    uint8_t id = 0;
-    bool id_read = spi_dev_read_reg(&self->dev, REG_PRODUCT, &id);
+    uint8_t id       = 0;
+    bool id_read     = spi_dev_read_reg(&self->dev, REG_PRODUCT, &id);
     self->product_id = id;
     if (!id_read || id != 0x30) {
         return false;
@@ -66,25 +66,20 @@ bool mmc5983ma_configure(mmc5983ma_t *self, const mmc5983ma_config_t *cfg)
     if (!self->initialized) return false;
     if (!axes_remap_is_rotation(&cfg->axes)) return false;
 
-    if (!spi_dev_write_reg(&self->dev, REG_CTRL1, (uint8_t)cfg->bandwidth))
-        return false;
+    if (!spi_dev_write_reg(&self->dev, REG_CTRL1, (uint8_t)cfg->bandwidth)) return false;
 
     uint8_t ctrl0 = 0;
     if (cfg->auto_set_reset) ctrl0 |= AUTO_SR_EN;
 
-    if (!spi_dev_write_reg(&self->dev, REG_CTRL0, ctrl0))
-        return false;
+    if (!spi_dev_write_reg(&self->dev, REG_CTRL0, ctrl0)) return false;
 
     /* CTRL2: continuous. Auto_SR_en alone does nothing in continuous mode;
      * periodic SET needs En_prd_set as well. */
     uint8_t ctrl2 = (uint8_t)cfg->cm_freq;
-    if (cfg->cm_freq != MMC5983MA_CM_OFF)
-        ctrl2 |= CMM_EN;
-    if (cfg->auto_set_reset && cfg->cm_freq != MMC5983MA_CM_OFF)
-        ctrl2 |= EN_PRD_SET | PRD_SET_25;
+    if (cfg->cm_freq != MMC5983MA_CM_OFF) ctrl2 |= CMM_EN;
+    if (cfg->auto_set_reset && cfg->cm_freq != MMC5983MA_CM_OFF) ctrl2 |= EN_PRD_SET | PRD_SET_25;
 
-    if (!spi_dev_write_reg(&self->dev, REG_CTRL2, ctrl2))
-        return false;
+    if (!spi_dev_write_reg(&self->dev, REG_CTRL2, ctrl2)) return false;
 
     self->axes       = cfg->axes;
     self->configured = true;
@@ -99,21 +94,16 @@ bool mmc5983ma_read(mmc5983ma_t *self, mmc5983ma_sample_t *sample)
 
     /* Data and STATUS in one burst. Meas_M_Done stays set until written back as 1. */
     uint8_t buf[REG_STATUS - REG_XOUT0 + 1];
-    if (!spi_dev_read_regs(&self->dev, REG_XOUT0, buf, sizeof buf))
-        return false;
-    if ((buf[REG_STATUS - REG_XOUT0] & MEAS_M_DONE) == 0U)
-        return false;
+    if (!spi_dev_read_regs(&self->dev, REG_XOUT0, buf, sizeof buf)) return false;
+    if ((buf[REG_STATUS - REG_XOUT0] & MEAS_M_DONE) == 0U) return false;
     (void)spi_dev_write_reg(&self->dev, REG_STATUS, MEAS_M_DONE);
 
     uint32_t raw[3];
     mmc5983ma_unpack(buf, raw);
-    if (mmc5983ma_saturated(raw))
-        return false;
-    for (int i = 0; i < 3; i++)
-        sample->field_raw_ut[i] = mmc5983ma_raw_to_ut(raw[i]);
+    if (mmc5983ma_saturated(raw)) return false;
+    for (int i = 0; i < 3; i++) sample->field_raw_ut[i] = mmc5983ma_raw_to_ut(raw[i]);
 
     axes_remap_apply(&self->axes, sample->field_raw_ut, sample->field_ut);
-
 
     return true;
 }
@@ -126,6 +116,6 @@ mmc5983ma_config_t mmc5983ma_config_rocket_default(void)
         .cm_freq        = MMC5983MA_CM_100HZ,
         .auto_set_reset = true,
         /* The board, not the driver, knows how the package is mounted. */
-        .axes           = AXES_REMAP_UNSET,
+        .axes = AXES_REMAP_UNSET,
     };
 }

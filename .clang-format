@@ -1,0 +1,32 @@
+# Project C sources only; CubeMX-generated files and Drivers/Middlewares are excluded
+# by the file list in CI (see .github/workflows/ci.yml).
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 110
+UseTab: Never
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  AfterStruct: true
+  AfterEnum: true
+  AfterUnion: true
+  AfterControlStatement: Never
+  AfterCaseLabel: false
+  BeforeElse: false
+  SplitEmptyFunction: false
+IndentCaseLabels: true
+PointerAlignment: Right
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+AlignConsecutiveAssignments: Consecutive
+AlignConsecutiveDeclarations: None
+AlignConsecutiveMacros: Consecutive
+AlignTrailingComments: true
+AlignEscapedNewlines: Left
+SortIncludes: Never
+ReflowComments: false
+SpaceAfterCStyleCast: false
+AlignConsecutiveShortCaseStatements:
+  Enabled: true

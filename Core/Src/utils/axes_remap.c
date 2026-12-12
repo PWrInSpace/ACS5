@@ -3,7 +3,7 @@
 bool axes_remap_is_rotation(const axes_remap_t *r)
 {
     bool seen[3] = {false, false, false};
-    int  parity  = 1;
+    int parity   = 1;
 
     for (int i = 0; i < 3; i++) {
         int8_t a = r->map[i];
@@ -23,8 +23,6 @@ bool axes_remap_is_rotation(const axes_remap_t *r)
 void axes_remap_apply(const axes_remap_t *r, const float in[3], float out[3])
 {
     float t[3];
-    for (int i = 0; i < 3; i++)
-        t[i] = (float)r->sign[i] * in[r->map[i]];
-    for (int i = 0; i < 3; i++)
-        out[i] = t[i];
+    for (int i = 0; i < 3; i++) t[i] = (float)r->sign[i] * in[r->map[i]];
+    for (int i = 0; i < 3; i++) out[i] = t[i];
 }

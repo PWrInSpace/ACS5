@@ -10,8 +10,8 @@
 
 #define DT       CONTROL_DT_S
 #define TARGET   (PI_F / 2.0f)
-#define MAX_RATE 1.8326f     /* 105 deg/s */
-#define MAX_ACC  3.6652f     /* 210 deg/s^2 */
+#define MAX_RATE 1.8326f /* 105 deg/s */
+#define MAX_ACC  3.6652f /* 210 deg/s^2 */
 
 static void test_reaches_target_in_analytic_time(void)
 {
@@ -19,7 +19,10 @@ static void test_reaches_target_in_analytic_time(void)
     trapezoid_init(&p, TARGET, MAX_RATE, MAX_ACC);
 
     int ticks = 0;
-    while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) { trapezoid_step(&p, DT); ticks++; }
+    while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) {
+        trapezoid_step(&p, DT);
+        ticks++;
+    }
 
     float t = (float)ticks * DT;
     CHECK(p.done);
@@ -41,9 +44,10 @@ static void test_limits_respected_and_monotonic(void)
          * its slew step; every earlier tick is bounded by the slew alone. */
         float rate_budget = MAX_ACC * DT + (p.done ? 1e-3f : 1e-4f);
         CHECK_NEAR(p.rate, prev_rate, rate_budget);
-        CHECK(p.theta >= prev_theta - 1e-5f);           /* monotonic rise */
-        CHECK(p.theta <= TARGET);                       /* no overshoot   */
-        prev_theta = p.theta; prev_rate = p.rate;
+        CHECK(p.theta >= prev_theta - 1e-5f); /* monotonic rise */
+        CHECK(p.theta <= TARGET);             /* no overshoot   */
+        prev_theta = p.theta;
+        prev_rate  = p.rate;
     }
     CHECK(p.done);
 }
@@ -53,7 +57,10 @@ static void test_negative_target(void)
     trapezoid_t p;
     trapezoid_init(&p, -TARGET, MAX_RATE, MAX_ACC);
     int ticks = 0;
-    while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) { trapezoid_step(&p, DT); ticks++; }
+    while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) {
+        trapezoid_step(&p, DT);
+        ticks++;
+    }
     CHECK(p.done && p.theta == -TARGET);
 }
 

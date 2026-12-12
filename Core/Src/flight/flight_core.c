@@ -12,7 +12,7 @@
 #define BARO_VEL_MAX_AGE_US 500000u
 /* 5x the worst publish gap (two polls on a temperature cycle); well inside the
  * estimator's 0.5 s baro blend, so a dead part cannot drag pos Z. */
-#define BARO_MAX_AGE_US     100000u
+#define BARO_MAX_AGE_US 100000u
 
 void flight_core_init(flight_core_t *c)
 {
@@ -32,27 +32,24 @@ void flight_core_init(flight_core_t *c)
 
 typedef struct
 {
-    bool  fresh;   /* a sample above the pad datum arrived this tick */
-    float dt_s;    /* its publish interval; 0 = no usable interval */
+    bool fresh; /* a sample above the pad datum arrived this tick */
+    float dt_s; /* its publish interval; 0 = no usable interval */
 } baro_tick_t;
 
 /* Altitude of a new sample against the pad datum. */
 static baro_tick_t update_baro(flight_core_t *c, const flight_core_input_t *in)
 {
     baro_tick_t b = {0};
-    if (!in->baro_new)
-        return b;
+    if (!in->baro_new) return b;
 
     /* Tracking the pad pressure keeps the datum fresh through a long hold. */
     float alt_m;
-    if (baro_datum_update(&c->datum, in->baro_pressure_pa,
-                          c->sm.state == FLIGHT_STATE_STANDBY, &alt_m))
-    {
+    if (baro_datum_update(&c->datum, in->baro_pressure_pa, c->sm.state == FLIGHT_STATE_STANDBY, &alt_m)) {
         c->baro_alt_m       = alt_m;
         c->baro_pressure_pa = in->baro_pressure_pa;
         c->baro_temp_c      = in->baro_temp_c;
-        b.dt_s  = in->baro_dt_s;
-        b.fresh = (in->baro_dt_s > 0.0f);
+        b.dt_s              = in->baro_dt_s;
+        b.fresh             = (in->baro_dt_s > 0.0f);
     }
     return b;
 }
@@ -65,25 +62,25 @@ static attitude_input_t build_est_input(const flight_core_t *c, const flight_cor
         e.gyro_rads[i]  = in->gyro_rads[i];
         e.mag_ut[i]     = in->mag_ut[i];
     }
-    e.imu_valid = in->imu_ok;
-    e.mag_valid = in->mag_ok;
+    e.imu_valid                   = in->imu_ok;
+    e.mag_valid                   = in->mag_ok;
     const estimator_gates_t gates = estimator_gates(c->sm.state, c->est.calib.done);
-    e.corrections_inhibited = gates.corrections_inhibited;
-    e.collecting_calib      = gates.collecting_calib;
-    e.zupt_active           = gates.zupt_active;
-    e.baro_alt_m = c->baro_alt_m;
+    e.corrections_inhibited       = gates.corrections_inhibited;
+    e.collecting_calib            = gates.collecting_calib;
+    e.zupt_active                 = gates.zupt_active;
+    e.baro_alt_m                  = c->baro_alt_m;
     /* A dead barometer keeps its last finite sample; only the age reveals it. */
-    e.baro_valid     = in->baro_age_us < BARO_MAX_AGE_US;
-    e.baro_vel_z     = c->sm.baro_vel_z;
-    e.baro_vel_valid = estimator_baro_vel_valid(c->sm.state, c->datum.set,
-                                                in->baro_age_us < BARO_VEL_MAX_AGE_US);
+    e.baro_valid = in->baro_age_us < BARO_MAX_AGE_US;
+    e.baro_vel_z = c->sm.baro_vel_z;
+    e.baro_vel_valid =
+        estimator_baro_vel_valid(c->sm.state, c->datum.set, in->baro_age_us < BARO_VEL_MAX_AGE_US);
     return e;
 }
 
 static void step_state_machine(flight_core_t *c, const baro_tick_t *baro)
 {
     /* Without the IMU the estimator's altitude and velocity freeze: fall back to the baro. */
-    const bool imu_lost = attitude_imu_lost(&c->est);
+    const bool imu_lost           = attitude_imu_lost(&c->est);
     const flight_sm_input_t sm_in = {
         .az_mps2    = c->est.acc_original[BODY_AXIS_ROLL],
         .imu_lost   = imu_lost,
@@ -131,14 +128,14 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
     const att_ctrl_input_t ctrl_in = {
         .q          = c->est.q,
         .q_valid    = c->est.q_valid,
-        .rate_b     = { c->est.ang_vel[0], c->est.ang_vel[1], c->est.ang_vel[2] },
+        .rate_b     = {c->est.ang_vel[0], c->est.ang_vel[1], c->est.ang_vel[2]},
         .rate_fresh = c->est.rate_fresh,
         .qbar_pa    = c->qbar_pa,
         .armed      = armed,
         .burnout    = c->sm.state == FLIGHT_STATE_FREE_FLIGHT,
-        .dir_w      = { c->dir_w[0], c->dir_w[1] },
+        .dir_w      = {c->dir_w[0], c->dir_w[1]},
     };
     att_ctrl_step(&c->ctrl, &ctrl_in, out->fin_cmd_rad);
-    out->lock_open = ctrl_arm_lock_open(&c->arm);
+    out->lock_open  = ctrl_arm_lock_open(&c->arm);
     out->baro_valid = est_in.baro_valid;
 }

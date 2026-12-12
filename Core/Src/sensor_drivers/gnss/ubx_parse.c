@@ -6,16 +6,12 @@
 
 /* ------------------------------------------------------------ little endian */
 
-//Read byte-by-byte 
-static uint16_t rd_u16(const uint8_t *p)
-{
-    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
-}
+//Read byte-by-byte
+static uint16_t rd_u16(const uint8_t *p) { return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8)); }
 
 static uint32_t rd_u32(const uint8_t *p)
 {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
 static int32_t rd_i32(const uint8_t *p)
@@ -39,8 +35,7 @@ static void ubx_checksum(const uint8_t *buf, uint16_t len, uint8_t *ck_a, uint8_
 {
     *ck_a = 0;
     *ck_b = 0;
-    for (uint16_t i = 0; i < len; i++)
-        ck_step(ck_a, ck_b, buf[i]);
+    for (uint16_t i = 0; i < len; i++) ck_step(ck_a, ck_b, buf[i]);
 }
 
 /* ------------------------------------------------------------------- framing */
@@ -64,131 +59,114 @@ bool ubx_parse_byte(ubx_parser_t *p, uint8_t b)
 {
     assert(p != NULL);
 
-    switch (p->state)
-    {
-    case UBX_ST_SYNC1:
-        if (b == UBX_SYNC1)
-            p->state = UBX_ST_SYNC2;
-        break;
+    switch (p->state) {
+        case UBX_ST_SYNC1:
+            if (b == UBX_SYNC1) p->state = UBX_ST_SYNC2;
+            break;
 
-    case UBX_ST_SYNC2:
-        if (b == UBX_SYNC2)
-        {
-            p->state = UBX_ST_CLASS;
-        }
-        else if (b == UBX_SYNC1)
-        {
-            /* B5 B5 62: the second B5 starts the real frame, so stay rather
+        case UBX_ST_SYNC2:
+            if (b == UBX_SYNC2) {
+                p->state = UBX_ST_CLASS;
+            } else if (b == UBX_SYNC1) {
+                /* B5 B5 62: the second B5 starts the real frame, so stay rather
              * than return to SYNC1. */
-        }
-        else
-        {
-            p->state = UBX_ST_SYNC1;
-        }
-        break;
+            } else {
+                p->state = UBX_ST_SYNC1;
+            }
+            break;
 
-    case UBX_ST_CLASS:
-        p->msg_class = b;
-        p->ck_a      = 0;
-        p->ck_b      = 0;
-        ck_step(&p->ck_a, &p->ck_b, b);
-        p->state     = UBX_ST_ID;
-        break;
+        case UBX_ST_CLASS:
+            p->msg_class = b;
+            p->ck_a      = 0;
+            p->ck_b      = 0;
+            ck_step(&p->ck_a, &p->ck_b, b);
+            p->state = UBX_ST_ID;
+            break;
 
-    case UBX_ST_ID:
-        p->msg_id = b;
-        ck_step(&p->ck_a, &p->ck_b, b);
-        p->state  = UBX_ST_LEN_LO;
-        break;
+        case UBX_ST_ID:
+            p->msg_id = b;
+            ck_step(&p->ck_a, &p->ck_b, b);
+            p->state = UBX_ST_LEN_LO;
+            break;
 
-    case UBX_ST_LEN_LO:
-        p->len   = b;
-        ck_step(&p->ck_a, &p->ck_b, b);
-        p->state = UBX_ST_LEN_HI;
-        break;
+        case UBX_ST_LEN_LO:
+            p->len = b;
+            ck_step(&p->ck_a, &p->ck_b, b);
+            p->state = UBX_ST_LEN_HI;
+            break;
 
-    case UBX_ST_LEN_HI:
-        p->len  = (uint16_t)(p->len | ((uint16_t)b << 8));
-        ck_step(&p->ck_a, &p->ck_b, b);
-        p->idx  = 0;
+        case UBX_ST_LEN_HI:
+            p->len = (uint16_t)(p->len | ((uint16_t)b << 8));
+            ck_step(&p->ck_a, &p->ck_b, b);
+            p->idx = 0;
 
-        if (p->len > UBX_MAX_PAYLOAD)
-        {
-            /* Unsupported message or corrupt header: resync rather than skip,
+            if (p->len > UBX_MAX_PAYLOAD) {
+                /* Unsupported message or corrupt header: resync rather than skip,
              * since a corrupt length would swallow the frames after it. */
-            p->stats.oversized++;
-            ubx_parser_resync(p);
-        }
-        else
-        {
-            /* Zero-length messages skip the payload and go straight to checksum. */
-            p->state = (p->len == 0u) ? UBX_ST_CK_A : UBX_ST_PAYLOAD;
-        }
-        break;
+                p->stats.oversized++;
+                ubx_parser_resync(p);
+            } else {
+                /* Zero-length messages skip the payload and go straight to checksum. */
+                p->state = (p->len == 0u) ? UBX_ST_CK_A : UBX_ST_PAYLOAD;
+            }
+            break;
 
-    case UBX_ST_PAYLOAD:
-        p->payload[p->idx++] = b;
-        ck_step(&p->ck_a, &p->ck_b, b);
-        if (p->idx >= p->len)
-            p->state = UBX_ST_CK_A;
-        break;
+        case UBX_ST_PAYLOAD:
+            p->payload[p->idx++] = b;
+            ck_step(&p->ck_a, &p->ck_b, b);
+            if (p->idx >= p->len) p->state = UBX_ST_CK_A;
+            break;
 
-    case UBX_ST_CK_A:
-        if (b != p->ck_a)
-        {
-            p->stats.checksum_errors++;
+        case UBX_ST_CK_A:
+            if (b != p->ck_a) {
+                p->stats.checksum_errors++;
+                ubx_parser_resync(p);
+                break;
+            }
+            p->state = UBX_ST_CK_B;
+            break;
+
+        case UBX_ST_CK_B:
+            if (b != p->ck_b) {
+                p->stats.checksum_errors++;
+                ubx_parser_resync(p);
+                break;
+            }
+            p->state = UBX_ST_SYNC1;
+            p->stats.frames_ok++;
+            return true;
+
+        default:
+            /* Recover from a corrupted state instead of hanging the parser. */
             ubx_parser_resync(p);
             break;
-        }
-        p->state = UBX_ST_CK_B;
-        break;
-
-    case UBX_ST_CK_B:
-        if (b != p->ck_b)
-        {
-            p->stats.checksum_errors++;
-            ubx_parser_resync(p);
-            break;
-        }
-        p->state = UBX_ST_SYNC1;
-        p->stats.frames_ok++;
-        return true;
-
-    default:
-        /* Recover from a corrupted state instead of hanging the parser. */
-        ubx_parser_resync(p);
-        break;
     }
 
     return false;
 }
 
-uint16_t ubx_frame_build(uint8_t *out, uint16_t out_cap,
-                         uint8_t msg_class, uint8_t msg_id,
+uint16_t ubx_frame_build(uint8_t *out, uint16_t out_cap, uint8_t msg_class, uint8_t msg_id,
                          const uint8_t *payload, uint16_t payload_len)
 {
     const uint32_t total = (uint32_t)payload_len + UBX_FRAME_OVERHEAD;
     assert(out != NULL);
     assert(payload_len == 0u || payload != NULL);
 
-    if (total > out_cap)
-        return 0;
+    if (total > out_cap) return 0;
 
-    out[UBX_OFS_SYNC1]   = UBX_SYNC1;
-    out[UBX_OFS_SYNC2]   = UBX_SYNC2;
-    out[UBX_OFS_CLASS]   = msg_class;
-    out[UBX_OFS_ID]      = msg_id;
-    out[UBX_OFS_LEN]     = (uint8_t)(payload_len & 0xFFu);
+    out[UBX_OFS_SYNC1]    = UBX_SYNC1;
+    out[UBX_OFS_SYNC2]    = UBX_SYNC2;
+    out[UBX_OFS_CLASS]    = msg_class;
+    out[UBX_OFS_ID]       = msg_id;
+    out[UBX_OFS_LEN]      = (uint8_t)(payload_len & 0xFFu);
     out[UBX_OFS_LEN + 1u] = (uint8_t)(payload_len >> 8);
-    if (payload_len > 0u)
-        memcpy(&out[UBX_OFS_PAYLOAD], payload, payload_len);
+    if (payload_len > 0u) memcpy(&out[UBX_OFS_PAYLOAD], payload, payload_len);
 
     /* The checksum covers class .. payload, i.e. everything after the sync
      * pair and before the checksum itself, and is stored right after the payload. */
     const uint16_t ck_pos = (uint16_t)(UBX_OFS_PAYLOAD + payload_len);
     uint8_t ck_a, ck_b;
-    ubx_checksum(&out[UBX_OFS_CLASS],
-                 (uint16_t)(ck_pos - UBX_OFS_CLASS), &ck_a, &ck_b);
+    ubx_checksum(&out[UBX_OFS_CLASS], (uint16_t)(ck_pos - UBX_OFS_CLASS), &ck_a, &ck_b);
     out[ck_pos]      = ck_a;
     out[ck_pos + 1u] = ck_b;
 
@@ -213,15 +191,14 @@ enum
     PVT_FLAGS3  = 78,
 };
 
-// flags (offset 21) bit positions. 
+// flags (offset 21) bit positions.
 #define PVT_FLAGS_GNSS_FIX_OK 0x01u
 
 bool ubx_decode_nav_pvt(const uint8_t *payload, uint16_t len, ubx_nav_pvt_t *out)
 {
     assert(payload != NULL && out != NULL);
 
-    if (len != UBX_NAV_PVT_LEN)
-        return false;
+    if (len != UBX_NAV_PVT_LEN) return false;
 
     out->fix_type = (ubx_fix_type_t)payload[PVT_FIXTYPE];
     out->fix_ok   = (payload[PVT_FLAGS] & PVT_FLAGS_GNSS_FIX_OK) != 0u;
@@ -253,12 +230,9 @@ bool ubx_is_ack_for(const ubx_parser_t *p, uint8_t cls, uint8_t id, bool *acked)
 {
     assert(p != NULL && acked != NULL);
 
-    if (p->msg_class != UBX_CLASS_ACK)
-        return false;
-    if (p->msg_id != UBX_ID_ACK_ACK && p->msg_id != UBX_ID_ACK_NAK)
-        return false;
-    if (p->len != UBX_ACK_LEN || p->payload[0] != cls || p->payload[1] != id)
-        return false;
+    if (p->msg_class != UBX_CLASS_ACK) return false;
+    if (p->msg_id != UBX_ID_ACK_ACK && p->msg_id != UBX_ID_ACK_NAK) return false;
+    if (p->len != UBX_ACK_LEN || p->payload[0] != cls || p->payload[1] != id) return false;
 
     *acked = (p->msg_id == UBX_ID_ACK_ACK);
     return true;

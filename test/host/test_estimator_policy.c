@@ -15,7 +15,9 @@ static void test_pad_trusts_gravity_and_clamps_drift(void)
 static void test_flight_phases_inhibit_corrections(void)
 {
     const flight_state_t flying[] = {
-        FLIGHT_STATE_ACCELERATION, FLIGHT_STATE_FREE_FLIGHT, FLIGHT_STATE_FALLING,
+        FLIGHT_STATE_ACCELERATION,
+        FLIGHT_STATE_FREE_FLIGHT,
+        FLIGHT_STATE_FALLING,
     };
     for (unsigned i = 0; i < sizeof flying / sizeof *flying; i++) {
         estimator_gates_t g = estimator_gates(flying[i], false);

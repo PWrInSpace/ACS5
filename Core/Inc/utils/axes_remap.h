@@ -8,15 +8,15 @@
 
 typedef struct
 {
-    int8_t map[3];   /* body axis i reads sensor axis map[i] */
-    int8_t sign[3];  /* ...times sign[i] */
+    int8_t map[3];  /* body axis i reads sensor axis map[i] */
+    int8_t sign[3]; /* ...times sign[i] */
 } axes_remap_t;
 
-#define AXES_REMAP_IDENTITY ((axes_remap_t){ .map = {0, 1, 2}, .sign = {1, 1, 1} })
+#define AXES_REMAP_IDENTITY ((axes_remap_t){.map = {0, 1, 2}, .sign = {1, 1, 1}})
 
 /* Fails axes_remap_is_rotation, so a caller that forgets to supply the board's
  * mounting is rejected rather than silently given a plausible one. */
-#define AXES_REMAP_UNSET ((axes_remap_t){ .map = {0, 0, 0}, .sign = {0, 0, 0} })
+#define AXES_REMAP_UNSET ((axes_remap_t){.map = {0, 0, 0}, .sign = {0, 0, 0}})
 
 /* True when the remap is a signed permutation with determinant +1. */
 bool axes_remap_is_rotation(const axes_remap_t *r);

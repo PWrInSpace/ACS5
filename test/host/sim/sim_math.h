@@ -7,13 +7,13 @@
 #define SIM_DEG2RAD (SIM_PI / 180.0)
 
 /* Quaternion {w, x, y, z}, Hamilton product; as in utils/quat.h, q rotates body vectors into world. */
-typedef struct { double w, x, y, z; } dquat_t;
+typedef struct
+{
+    double w, x, y, z;
+} dquat_t;
 
 /* v limited to [-limit, limit]; NaN passes through. */
-static inline double clamp_abs(double v, double limit)
-{
-    return v > limit ? limit : v < -limit ? -limit : v;
-}
+static inline double clamp_abs(double v, double limit) { return v > limit ? limit : v < -limit ? -limit : v; }
 
 static inline double dvec3_dot(const double a[3], const double b[3])
 {
@@ -33,10 +33,7 @@ static inline void dvec3_cross(const double a[3], const double b[3], double out[
     out[2] = c[2];
 }
 
-static inline double dvec3_norm(const double a[3])
-{
-    return sqrt(dvec3_dot(a, a));
-}
+static inline double dvec3_norm(const double a[3]) { return sqrt(dvec3_dot(a, a)); }
 
 static inline dquat_t dquat_mul(dquat_t a, dquat_t b)
 {
@@ -48,10 +45,7 @@ static inline dquat_t dquat_mul(dquat_t a, dquat_t b)
     };
 }
 
-static inline dquat_t dquat_conj(dquat_t q)
-{
-    return (dquat_t){q.w, -q.x, -q.y, -q.z};
-}
+static inline dquat_t dquat_conj(dquat_t q) { return (dquat_t){q.w, -q.x, -q.y, -q.z}; }
 
 /* q scaled to unit norm; a zero q gives NaN components. */
 static inline dquat_t dquat_normalize(dquat_t q)
@@ -71,7 +65,7 @@ static inline dquat_t dquat_from_axis_angle(const double axis[3], double angle_r
 static inline void dquat_rotate(dquat_t q, const double v[3], double out[3])
 {
     const dquat_t r = dquat_mul(dquat_mul(q, (dquat_t){0.0, v[0], v[1], v[2]}), dquat_conj(q));
-    out[0] = r.x;
-    out[1] = r.y;
-    out[2] = r.z;
+    out[0]          = r.x;
+    out[1]          = r.y;
+    out[2]          = r.z;
 }

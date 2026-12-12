@@ -13,15 +13,15 @@ static void test_identity_is_a_rotation(void)
 
 static void test_z_only_flip_is_rejected(void)
 {
-    axes_remap_t r = { .map = {0, 1, 2}, .sign = {1, 1, -1} };
+    axes_remap_t r = {.map = {0, 1, 2}, .sign = {1, 1, -1}};
     CHECK(!axes_remap_is_rotation(&r));
 }
 
 static void test_proper_180_is_accepted(void)
 {
-    axes_remap_t about_x = { .map = {0, 1, 2}, .sign = {1, -1, -1} };
-    axes_remap_t about_y = { .map = {0, 1, 2}, .sign = {-1, 1, -1} };
-    axes_remap_t about_z = { .map = {0, 1, 2}, .sign = {-1, -1, 1} };
+    axes_remap_t about_x = {.map = {0, 1, 2}, .sign = {1, -1, -1}};
+    axes_remap_t about_y = {.map = {0, 1, 2}, .sign = {-1, 1, -1}};
+    axes_remap_t about_z = {.map = {0, 1, 2}, .sign = {-1, -1, 1}};
     CHECK(axes_remap_is_rotation(&about_x));
     CHECK(axes_remap_is_rotation(&about_y));
     CHECK(axes_remap_is_rotation(&about_z));
@@ -29,8 +29,8 @@ static void test_proper_180_is_accepted(void)
 
 static void test_quarter_turns_in_plane_are_accepted(void)
 {
-    axes_remap_t cw  = { .map = {1, 0, 2}, .sign = {1, -1, 1} };
-    axes_remap_t ccw = { .map = {1, 0, 2}, .sign = {-1, 1, 1} };
+    axes_remap_t cw  = {.map = {1, 0, 2}, .sign = {1, -1, 1}};
+    axes_remap_t ccw = {.map = {1, 0, 2}, .sign = {-1, 1, 1}};
     CHECK(axes_remap_is_rotation(&cw));
     CHECK(axes_remap_is_rotation(&ccw));
 }
@@ -39,9 +39,9 @@ static void test_quarter_turns_in_plane_are_accepted(void)
  * hand-written remap actually makes, and its determinant is -1. */
 static void test_swap_without_sign_is_rejected(void)
 {
-    axes_remap_t xy = { .map = {1, 0, 2}, .sign = {1, 1, 1} };
-    axes_remap_t yz = { .map = {0, 2, 1}, .sign = {1, 1, 1} };
-    axes_remap_t xz = { .map = {2, 1, 0}, .sign = {1, 1, 1} };
+    axes_remap_t xy = {.map = {1, 0, 2}, .sign = {1, 1, 1}};
+    axes_remap_t yz = {.map = {0, 2, 1}, .sign = {1, 1, 1}};
+    axes_remap_t xz = {.map = {2, 1, 0}, .sign = {1, 1, 1}};
     CHECK(!axes_remap_is_rotation(&xy));
     CHECK(!axes_remap_is_rotation(&yz));
     CHECK(!axes_remap_is_rotation(&xz));
@@ -50,8 +50,8 @@ static void test_swap_without_sign_is_rejected(void)
 /* The two 3-cycles are even, so they are rotations with all signs positive. */
 static void test_cyclic_permutations_are_accepted(void)
 {
-    axes_remap_t fwd = { .map = {1, 2, 0}, .sign = {1, 1, 1} };
-    axes_remap_t rev = { .map = {2, 0, 1}, .sign = {1, 1, 1} };
+    axes_remap_t fwd = {.map = {1, 2, 0}, .sign = {1, 1, 1}};
+    axes_remap_t rev = {.map = {2, 0, 1}, .sign = {1, 1, 1}};
     CHECK(axes_remap_is_rotation(&fwd));
     CHECK(axes_remap_is_rotation(&rev));
 }
@@ -64,11 +64,11 @@ static void test_unset_is_rejected(void)
 
 static void test_malformed_remaps_are_rejected(void)
 {
-    axes_remap_t repeated   = { .map = {0, 0, 2}, .sign = {1, 1, 1} };
-    axes_remap_t out_of_rng = { .map = {0, 1, 3}, .sign = {1, 1, 1} };
-    axes_remap_t negative   = { .map = {0, 1, -1}, .sign = {1, 1, 1} };
-    axes_remap_t bad_sign   = { .map = {0, 1, 2}, .sign = {1, 2, 1} };
-    axes_remap_t zero_sign  = { .map = {0, 1, 2}, .sign = {1, 0, 1} };
+    axes_remap_t repeated   = {.map = {0, 0, 2}, .sign = {1, 1, 1}};
+    axes_remap_t out_of_rng = {.map = {0, 1, 3}, .sign = {1, 1, 1}};
+    axes_remap_t negative   = {.map = {0, 1, -1}, .sign = {1, 1, 1}};
+    axes_remap_t bad_sign   = {.map = {0, 1, 2}, .sign = {1, 2, 1}};
+    axes_remap_t zero_sign  = {.map = {0, 1, 2}, .sign = {1, 0, 1}};
     CHECK(!axes_remap_is_rotation(&repeated));
     CHECK(!axes_remap_is_rotation(&out_of_rng));
     CHECK(!axes_remap_is_rotation(&negative));
@@ -96,9 +96,9 @@ static void test_board_remaps_disagree_on_z(void)
 
 static void test_apply_permutes_and_signs(void)
 {
-    axes_remap_t r = { .map = {1, 0, 2}, .sign = {1, -1, -1} };
-    float in[3] = {1.0f, 2.0f, 3.0f};
-    float out[3] = {0};
+    axes_remap_t r = {.map = {1, 0, 2}, .sign = {1, -1, -1}};
+    float in[3]    = {1.0f, 2.0f, 3.0f};
+    float out[3]   = {0};
 
     axes_remap_apply(&r, in, out);
     CHECK(out[0] == 2.0f && out[1] == -1.0f && out[2] == -3.0f);

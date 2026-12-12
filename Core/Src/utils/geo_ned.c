@@ -10,8 +10,7 @@
 #define WGS84_E2 0.00669437999014
 #define DEG2RAD  0.017453292519943295
 
-void geo_ned_datum_set(geo_ned_datum_t *d, int32_t lat_1e7, int32_t lon_1e7,
-                       int32_t height_mm)
+void geo_ned_datum_set(geo_ned_datum_t *d, int32_t lat_1e7, int32_t lon_1e7, int32_t height_mm)
 {
     assert(d != NULL);
 
@@ -33,12 +32,11 @@ void geo_ned_datum_set(geo_ned_datum_t *d, int32_t lat_1e7, int32_t lon_1e7,
     d->valid         = true;
 }
 
-void geo_ned_from_geodetic(const geo_ned_datum_t *d,
-                           int32_t lat_1e7, int32_t lon_1e7, int32_t height_mm,
+void geo_ned_from_geodetic(const geo_ned_datum_t *d, int32_t lat_1e7, int32_t lon_1e7, int32_t height_mm,
                            float out_ned_m[3])
 {
     assert(d != NULL && out_ned_m != NULL);
-    assert(d->valid);   /* the caller decides what to do without a datum */
+    assert(d->valid); /* the caller decides what to do without a datum */
 
     /* Differences taken as integers so no precision is lost before scaling. */
     const int64_t dlat = (int64_t)lat_1e7 - (int64_t)d->lat_1e7;
