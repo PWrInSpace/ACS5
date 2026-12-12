@@ -42,8 +42,6 @@
  * and set to read, which is what spi_dev implements. */
 #define IIM42653_MAX_SCK_HZ 24000000U   /* datasheet: "maximum frequency of SCLK" */
 
-static const float TEMP_SCALE  = 1.0f / 132.48f;
-static const float TEMP_OFFSET = 25.0f;
 
 static const int16_t INVALID_RAW = -32768;
 
@@ -391,7 +389,6 @@ bool iim42653_read(iim42653_t *self, iim42653_sample_t *sample)
         return false;
     }
 
-    const int16_t raw_temp     = parse_be16(&buf[0]);
     const int16_t raw_accel[3] = {
         parse_be16(&buf[2]), parse_be16(&buf[4]), parse_be16(&buf[6])
     };
@@ -414,14 +411,6 @@ bool iim42653_read(iim42653_t *self, iim42653_sample_t *sample)
                             at_full_scale(raw_accel[2]);
     for (int i = 0; i < 3; ++i)
         sample->gyro_clipped[i] = at_full_scale(raw_gyro[i]);
-
-    /* Stamped only once the sample is accepted, so the timestamp never
-     * advertises held data as fresh. */
-    sample->timestamp_us = timestamp_us();
-
-    sample->temp_degc = (raw_temp == INVALID_RAW)
-                            ? NAN
-                            : (float)raw_temp * TEMP_SCALE + TEMP_OFFSET;
 
     return true;
 }

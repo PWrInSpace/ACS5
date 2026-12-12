@@ -221,23 +221,12 @@ static void test_decode_nav_pvt_fields_and_scaling(void) {
     ubx_nav_pvt_t v;
     CHECK(ubx_decode_nav_pvt(pl, 92, &v));
 
-    CHECK(v.itow_ms == 123456789u);
-    CHECK(v.year == 2026 && v.month == 11 && v.day == 5);
-    CHECK(v.hour == 9 && v.min == 41 && v.sec == 27);
-    CHECK(v.valid_date && v.valid_time && v.fully_resolved);
-    CHECK(v.t_acc_ns == 2500u && v.nano == -1500);
     CHECK(v.fix_type == UBX_FIX_3D && v.fix_ok && v.num_sv == 17);
     CHECK(v.lon_1e7 == 170000000 && v.lat_1e7 == -511234567);   // longitude comes first on the wire
     CHECK(v.height_mm == 123456 && v.h_msl_mm == 120000);
-    CHECK(fabsf(v.h_acc_m - 1.8f) < 1e-5f && fabsf(v.v_acc_m - 2.4f) < 1e-5f);
     CHECK_NEAR(v.vel_ned_mps[0], 250.0f, 1e-3f);
     CHECK_NEAR(v.vel_ned_mps[1], -(125.0f), 1e-3f);
     CHECK_NEAR(v.vel_ned_mps[2], -(310.0f), 1e-3f);            // Down is positive downward
-    CHECK_NEAR(v.ground_speed_mps, 279.508f, 1e-3f);
-    CHECK_NEAR(v.s_acc_mps, 0.45f, 1e-5f);
-    CHECK_NEAR(v.head_motion_deg, 123.45678f, 1e-3f);
-    CHECK_NEAR(v.head_acc_deg, 2.5f, 1e-5f);
-    CHECK_NEAR(v.p_dop, 1.23f, 1e-5f);
 }
 
 static void test_decode_nav_pvt_flags_and_length(void) {
@@ -248,10 +237,6 @@ static void test_decode_nav_pvt_flags_and_length(void) {
     CHECK(ubx_decode_nav_pvt(pl, 92, &v) && !v.fix_ok);
     make_pvt(pl, 3, 0xFE);                               // every other flag set
     CHECK(ubx_decode_nav_pvt(pl, 92, &v) && !v.fix_ok);
-
-    pl[11] = 0x00;                                       // time/date not valid
-    CHECK(ubx_decode_nav_pvt(pl, 92, &v));
-    CHECK(!v.valid_date && !v.valid_time && !v.fully_resolved);
 
     CHECK(!ubx_decode_nav_pvt(pl, 91, &v));             // wrong lengths are refused
     CHECK(!ubx_decode_nav_pvt(pl, 93, &v));

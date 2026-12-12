@@ -23,10 +23,8 @@ typedef struct
     float    gyro_rads[3];        /* X, Y, Z - body frame, rad/s */
     float    accel_raw_mps2[3];   /* as the chip reported it, before cfg.axes */
     float    gyro_raw_rads[3];
-    float    temp_degc;       /* die temperature, degC (NaN if sensor data not ready) */
     bool     accel_clipped;   /* an accel axis sat at full scale */
     bool     gyro_clipped[3]; /* per raw (chip) gyro axis, before cfg.axes */
-    uint32_t timestamp_us;    /* host us, from DWT at the time of the burst read */
 } iim42653_sample_t;
 
 /* ======================

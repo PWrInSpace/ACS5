@@ -1,4 +1,7 @@
 #include "tasks/flight_task.h"
+#include "sensor_drivers/baro/ms5611.h"
+#include "sensor_drivers/imu/iim42653.h"
+#include "sensor_drivers/mag/mmc5983ma.h"
 #include "filter/attitude.h"
 #include "control/att_ctrl.h"
 #include "control/axes.h"
@@ -39,6 +42,14 @@ static iim42653_t   g_imu;
 static ms5611_t     g_baro;
 static mmc5983ma_t  g_mag;
 static servo_bank_t75_t g_servos;
+
+/* Latest driver samples. */
+typedef struct
+{
+    iim42653_sample_t  imu_sample;
+    ms5611_sample_t    baro_sample;   /* last published; timestamp 0 = none yet */
+    mmc5983ma_sample_t mag_sample;
+} flight_data_t;
 
 /* Flight-loop state; static to keep the task stack small. */
 static flight_data_t  g_fd;
@@ -721,9 +732,6 @@ void StartFlightTask(void *argument)
     USB_PRINTF("[BOOT] Gravity calibration starting (%d samples = %.0f s)\r\n",
                g_core.est.cfg.n_calib, (float)g_core.est.cfg.n_calib / CONTROL_LOOP_HZ);
     USB_PRINTF("[BOOT] Entering main loop @ %.0f Hz (STANDBY)\r\n", CONTROL_LOOP_HZ);
-
-    /* The GNSS task latches the pad datum on its first position fix. */
-    gnss_capture_datum();
 
     uint32_t wake_time = osKernelGetTickCount();
     g_last_report_ms   = wake_time;

@@ -32,9 +32,8 @@ static UART_HandleTypeDef *volatile s_huart;
 /* No frame for this long means the module reset and lost its RAM configuration. */
 #define GNSS_SILENCE_REINIT_MS       3000u
 
-/* NED datum (owned by this task) and the capture request set by gnss_capture_datum(). */
-static geo_ned_datum_t   s_datum;
-static volatile bool s_capture_pending;
+/* NED datum, latched from the first fix with a position; owned by this task. */
+static geo_ned_datum_t s_datum;
 
 /*-------------------------------------------------------------- UART events */
 
@@ -55,11 +54,6 @@ void gnss_task_on_uart_error(UART_HandleTypeDef *huart)
         max_m10s_on_uart_error(&s_drv);
         osSemaphoreRelease(s_gnss_idle_sem);
     }
-}
-
-void gnss_capture_datum(void)
-{
-    s_capture_pending = true;
 }
 
 bool gnss_init(UART_HandleTypeDef *huart)
@@ -105,9 +99,8 @@ static uint32_t error_count(void)
 static void publish_link(gnss_link_t link)
 {
     osMutexAcquire(s_fix_mutex, osWaitForever);
-    s_fix.timestamp_ms = HAL_GetTick();
-    s_fix.link         = link;
-    s_fix.errors       = error_count();
+    s_fix.link   = link;
+    s_fix.errors = error_count();
     osMutexRelease(s_fix_mutex);
 }
 
@@ -142,14 +135,11 @@ static bool is_nav_pvt(const max_m10s_frame_t *frame)
     return frame->msg_class == UBX_CLASS_NAV && frame->msg_id == UBX_ID_NAV_PVT;
 }
 
-// Latches the NED datum from this fix if one was requested and it has a position.
-static void latch_datum_if_requested(const ubx_nav_pvt_t *pvt)
+// Latches the NED datum from the first fix with a position.
+static void latch_datum(const ubx_nav_pvt_t *pvt)
 {
-    if (s_capture_pending && ubx_nav_pvt_has_position(pvt))
-    {
+    if (!s_datum.valid && ubx_nav_pvt_has_position(pvt))
         geo_ned_datum_set(&s_datum, pvt->lat_1e7, pvt->lon_1e7, pvt->height_mm);
-        s_capture_pending = false;
-    }
 }
 
 // Fills *snap from a decoded NAV-PVT, the NED datum and the error count.
@@ -157,20 +147,16 @@ static void build_snapshot(const ubx_nav_pvt_t *pvt, gnss_fix_t *snap)
 {
     *snap = (gnss_fix_t){0};
 
-    snap->timestamp_ms = HAL_GetTick();
-    snap->link         = GNSS_LINK_OK;
-    snap->errors       = error_count();
-    snap->fix_valid    = ubx_nav_pvt_has_position(pvt);
+    snap->link      = GNSS_LINK_OK;
+    snap->errors    = error_count();
+    snap->fix_valid = ubx_nav_pvt_has_position(pvt);
 
     snap->pvt = *pvt;
 
     /* NED from pad datum. */
     if (s_datum.valid && snap->fix_valid)
-    {
         geo_ned_from_geodetic(&s_datum, pvt->lat_1e7, pvt->lon_1e7,
                               pvt->height_mm, snap->ned_m);
-        snap->ned_valid = true;
-    }
 }
 
 // Makes the snapshot the one gnss_get_fix() returns.
@@ -214,7 +200,7 @@ void gnss_task(void *arg)
             if (!ubx_decode_nav_pvt(frame.payload, frame.len, &pvt))
                 continue;
 
-            latch_datum_if_requested(&pvt);
+            latch_datum(&pvt);
 
             gnss_fix_t snap;
             build_snapshot(&pvt, &snap);

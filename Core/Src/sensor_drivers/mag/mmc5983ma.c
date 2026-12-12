@@ -1,6 +1,5 @@
 #include "sensor_drivers/mag/mmc5983ma.h"
 #include "sensor_drivers/mag/mmc5983ma_math.h"
-#include "utils/timestamp.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -115,7 +114,6 @@ bool mmc5983ma_read(mmc5983ma_t *self, mmc5983ma_sample_t *sample)
 
     axes_remap_apply(&self->axes, sample->field_raw_ut, sample->field_ut);
 
-    sample->timestamp_us = timestamp_us();
 
     return true;
 }

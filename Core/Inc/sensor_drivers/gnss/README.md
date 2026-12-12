@@ -89,17 +89,16 @@ if (gnss_get_fix(&fix)) {   /* false: not initialised yet, or being written righ
 |---|---|
 | `fix.link` | `GNSS_LINK_STARTING` (not configured yet), `GNSS_LINK_OK`, or `GNSS_LINK_FAILED` (the task keeps retrying) |
 | `fix.fix_valid` | the latest solution has a usable position. `false` together with `GNSS_LINK_OK` just means "no fix yet" |
-| `fix.pvt` | the receiver's last NAV-PVT, as decoded: time, `fix_type`/`fix_ok`, position, accuracy, NED velocity, DOP |
-| `fix.ned_valid`, `fix.ned_m` | position relative to the pad datum; only meaningful when `ned_valid` |
+| `fix.pvt` | the receiver's last NAV-PVT, the fields the flight software uses: `fix_type`/`fix_ok`, satellites, position, NED velocity |
+| `fix.ned_m` | position relative to the pad datum; only meaningful when `fix_valid` |
 | `fix.errors` | failed bring-up attempts, silence re-inits and UART receive errors so far (logged as `gnss_errors`) |
 
 Conventions to check before integrating: `pvt.vel_ned_mps[2]` and `ned_m[2]` are
 **Down, positive downward** (a climb is negative); `pvt.lat_1e7` / `pvt.lon_1e7`
 are degrees x 1e7 — use `ned_m` for metres.
 
-`gnss_capture_datum()` only sets a request flag; the datum is taken from the next
-NAV-PVT with a usable position, and from then on `ned_valid` is true on every
-snapshot that has `fix_valid`.
+The datum is latched from the first NAV-PVT with a usable position, so `ned_m`
+holds on every snapshot that has `fix_valid`.
 
 ## Locked configuration
 
@@ -144,8 +143,8 @@ for some seconds after** while the receiver reacquires. A NAV-PVT also describes
 an epoch already 100-200 ms old when its last byte lands, which is 30-60 m of
 position error at 300 m/s from latency alone.
 
-Nothing in the driver decides what is good enough to act on: `fix_valid == false` and
-`ned_valid == false` are normal, recurring states that consumers must tolerate.
+Nothing in the driver decides what is good enough to act on: `fix_valid == false` is a
+normal, recurring state that consumers must tolerate.
 
 
 ## Technical references

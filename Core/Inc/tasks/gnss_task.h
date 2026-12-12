@@ -21,9 +21,6 @@ typedef enum
  * NED Down is POSITIVE DOWNWARD (a climbing rocket has negative vel/pos Down). */
 typedef struct
 {
-    /* system time */
-    uint32_t timestamp_ms;
-
     /* ------------------------------------------------------ module link */
 
     gnss_link_t link;
@@ -43,11 +40,9 @@ typedef struct
 
     /* ------------------------------------------ local NED from pad datum */
 
-    /* Position relative to the pad datum; meaningful only when ned_valid. */
+    /* Position relative to the pad datum, latched from the first fix_valid fix; meaningful
+     * only when fix_valid. */
     float    ned_m[3];
-
-    /* Datum captured and fix_valid. */
-    bool     ned_valid;
 } gnss_fix_t;
 
 typedef struct __UART_HandleTypeDef UART_HandleTypeDef;
@@ -65,6 +60,3 @@ void gnss_task_on_uart_error(UART_HandleTypeDef *huart);
 /* Copy the latest fix into *out without blocking; false (out untouched) if not
  * initialised or the snapshot is being written. */
 bool gnss_get_fix(gnss_fix_t *out);
-
-/* Request that the NED datum be latched from the next fix with a position. */
-void gnss_capture_datum(void);

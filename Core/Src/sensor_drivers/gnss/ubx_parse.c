@@ -200,16 +200,6 @@ uint16_t ubx_frame_build(uint8_t *out, uint16_t out_cap,
 // Field offsets within the 92-byte NAV-PVT payload. Note that longitude precedes latitude.
 enum
 {
-    PVT_ITOW    = 0,
-    PVT_YEAR    = 4,
-    PVT_MONTH   = 6,
-    PVT_DAY     = 7,
-    PVT_HOUR    = 8,
-    PVT_MIN     = 9,
-    PVT_SEC     = 10,
-    PVT_VALID   = 11,
-    PVT_TACC    = 12,
-    PVT_NANO    = 16,
     PVT_FIXTYPE = 20,
     PVT_FLAGS   = 21,
     PVT_NUMSV   = 23,
@@ -217,23 +207,11 @@ enum
     PVT_LAT     = 28,
     PVT_HEIGHT  = 32,
     PVT_HMSL    = 36,
-    PVT_HACC    = 40,
-    PVT_VACC    = 44,
     PVT_VELN    = 48,
     PVT_VELE    = 52,
     PVT_VELD    = 56,
-    PVT_GSPEED  = 60,
-    PVT_HEADMOT = 64,
-    PVT_SACC    = 68,
-    PVT_HEADACC = 72,
-    PVT_PDOP    = 76,
     PVT_FLAGS3  = 78,
 };
-
-//valid (offset 11) bit positions. 
-#define PVT_VALID_DATE     0x01u
-#define PVT_VALID_TIME     0x02u
-#define PVT_FULLY_RESOLVED 0x04u
 
 // flags (offset 21) bit positions. 
 #define PVT_FLAGS_GNSS_FIX_OK 0x01u
@@ -245,22 +223,6 @@ bool ubx_decode_nav_pvt(const uint8_t *payload, uint16_t len, ubx_nav_pvt_t *out
     if (len != UBX_NAV_PVT_LEN)
         return false;
 
-    out->itow_ms = rd_u32(&payload[PVT_ITOW]);
-
-    out->year  = rd_u16(&payload[PVT_YEAR]);
-    out->month = payload[PVT_MONTH];
-    out->day   = payload[PVT_DAY];
-    out->hour  = payload[PVT_HOUR];
-    out->min   = payload[PVT_MIN];
-    out->sec   = payload[PVT_SEC];
-
-    const uint8_t valid  = payload[PVT_VALID];
-    out->valid_date      = (valid & PVT_VALID_DATE) != 0u;
-    out->valid_time      = (valid & PVT_VALID_TIME) != 0u;
-    out->fully_resolved  = (valid & PVT_FULLY_RESOLVED) != 0u;
-    out->t_acc_ns        = rd_u32(&payload[PVT_TACC]);
-    out->nano            = rd_i32(&payload[PVT_NANO]);
-
     out->fix_type = (ubx_fix_type_t)payload[PVT_FIXTYPE];
     out->fix_ok   = (payload[PVT_FLAGS] & PVT_FLAGS_GNSS_FIX_OK) != 0u;
     out->num_sv   = payload[PVT_NUMSV];
@@ -270,19 +232,11 @@ bool ubx_decode_nav_pvt(const uint8_t *payload, uint16_t len, ubx_nav_pvt_t *out
     out->height_mm = rd_i32(&payload[PVT_HEIGHT]);
     out->h_msl_mm  = rd_i32(&payload[PVT_HMSL]);
 
-    out->h_acc_m = (float)rd_u32(&payload[PVT_HACC]) * 1e-3f;
-    out->v_acc_m = (float)rd_u32(&payload[PVT_VACC]) * 1e-3f;
-
     out->vel_ned_mps[0] = (float)rd_i32(&payload[PVT_VELN]) * 1e-3f;
     out->vel_ned_mps[1] = (float)rd_i32(&payload[PVT_VELE]) * 1e-3f;
     out->vel_ned_mps[2] = (float)rd_i32(&payload[PVT_VELD]) * 1e-3f;
 
-    out->ground_speed_mps = (float)rd_i32(&payload[PVT_GSPEED]) * 1e-3f;
-    out->s_acc_mps        = (float)rd_u32(&payload[PVT_SACC]) * 1e-3f;
-    out->head_motion_deg  = (float)rd_i32(&payload[PVT_HEADMOT]) * 1e-5f;
-    out->head_acc_deg     = (float)rd_u32(&payload[PVT_HEADACC]) * 1e-5f;
-    out->p_dop            = (float)rd_u16(&payload[PVT_PDOP]) * 0.01f;
-    out->invalid_llh      = (rd_u16(&payload[PVT_FLAGS3]) & 0x0001u) != 0u;
+    out->invalid_llh = (rd_u16(&payload[PVT_FLAGS3]) & 0x0001u) != 0u;
 
     return true;
 }

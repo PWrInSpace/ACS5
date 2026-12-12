@@ -99,23 +99,9 @@ typedef enum
     UBX_FIX_TIME_ONLY = 5,
 } ubx_fix_type_t;
 
-/* Decoded UBX-NAV-PVT */
+/* Decoded UBX-NAV-PVT: the fields the flight software uses. */
 typedef struct
 {
-    uint32_t itow_ms;          /* GPS time of week, ms */
-
-    uint16_t year;
-    uint8_t  month;
-    uint8_t  day;
-    uint8_t  hour;
-    uint8_t  min;
-    uint8_t  sec;
-    bool     valid_date;
-    bool     valid_time;
-    bool     fully_resolved;   /* UTC offset known; time is unambiguous */
-    uint32_t t_acc_ns;
-    int32_t  nano;             /* fraction of second */
-
     ubx_fix_type_t fix_type;
     bool     fix_ok;
     uint8_t  num_sv;           /* satellites used in the solution */
@@ -125,15 +111,8 @@ typedef struct
     int32_t  height_mm;        /* above the WGS-84 ellipsoid */
     int32_t  h_msl_mm;         /* above mean sea level (geoid) */
 
-    float    h_acc_m;          /* horizontal accuracy estimate, 1 sigma */
-    float    v_acc_m;
     /* North, East, Down. Down is POSITIVE DOWNWARD.*/
     float    vel_ned_mps[3];
-    float    ground_speed_mps; 
-    float    s_acc_mps;        /* speed accuracy estimate */
-    float    head_motion_deg;  /* course over ground */
-    float    head_acc_deg;
-    float    p_dop;            /* position dilution of precision */
     bool     invalid_llh;      /* flags3 bit 0: lat, lon, height and hMSL are invalid */
 } ubx_nav_pvt_t;
 

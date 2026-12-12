@@ -14,7 +14,6 @@ typedef struct
 {
     float    field_ut[3];      /* X,Y,Z in uT, body frame */
     float    field_raw_ut[3];  /* as the chip reported it, before cfg.axes */
-    uint32_t timestamp_us;
 } mmc5983ma_sample_t;
 
 /* =========================
