@@ -144,9 +144,11 @@ static void test_boost_velocity_and_qbar_track_truth(void)
 
     printf("  burnout vz est %.1f / true %.1f m/s; +0.5 s qbar est %.0f / true %.0f Pa\n",
            v_burnout_est, v_burnout_true, q_half_est, q_half_true);
-    CHECK_NEAR(v_burnout_est, v_burnout_true, 0.1f * v_burnout_true);
+    CHECK_NEAR(v_burnout_est, v_burnout_true, 0.03f * v_burnout_true);
+    /* In coast the estimate leans toward the baro velocity, which lags by baro_vel_tau_s times
+     * the deceleration: about 4 m/s (7 %) here, 9 % in qbar. */
     CHECK_NEAR(s->c.est.vel[2], s->v, 0.1f * s->v);
-    CHECK_NEAR(q_half_est, q_half_true, 0.1f * q_half_true);
+    CHECK_NEAR(q_half_est, q_half_true, 0.12f * q_half_true);
 }
 
 static void test_lock_and_fins_through_false_launch(void)

@@ -1,4 +1,5 @@
 // Canard lock command and arming gate: when the controller may drive the canards (one-way per flight).
+#include <math.h>
 #include <string.h>
 
 #include "test_assert.h"
@@ -88,10 +89,19 @@ static void test_respects_the_altitude_floor(void)
 {
     ctrl_arm_t a = fresh_gate();
     ctrl_arm_input_t in = ready();
-    in.alt_m = 14.9f;
+    in.alt_m = nextafterf(a.cfg.min_altitude_m, 0.0f);
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
-    in.alt_m = 15.0f;
+    in.alt_m = a.cfg.min_altitude_m;
     CHECK(run(&a, in, 1));
+}
+
+static void test_nan_altitude_never_arms(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_input_t in = ready();
+    in.alt_m = nanf("");
+    CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
+    CHECK(a.state == CTRL_ARM_PREARM);
 }
 
 /* Without a ground datum the altitude is not AGL, so the gate stays closed. */
@@ -181,6 +191,7 @@ int main(void)
     test_never_arms_in_standby();
     test_waits_for_launch_confirmation();
     test_respects_the_altitude_floor();
+    test_nan_altitude_never_arms();
     test_requires_a_baro_datum();
     test_waits_for_the_canard_lock_to_clear();
     test_lock_travel_restarts_after_a_false_launch();

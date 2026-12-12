@@ -277,6 +277,19 @@ static void test_integrator_freezes_on_saturation(void)
     CHECK(c.integ[2] < frozen);
 }
 
+/* A steady roll-rate error that never saturates the mixer stops integrating at the limit. */
+static void test_integrator_clamps_at_its_limit(void)
+{
+    setup();
+    cfg.vertical_time_s = 1000.0f;   /* stay VERTICAL: no pitch or yaw error */
+    att_ctrl_init(&c, &cfg);
+    att_ctrl_input_t in = nominal_input();
+    in.rate_b[2] = -2.0f;
+    run(&in, (int)SEC_TO_TICKS(20.0f));
+    CHECK(c.mix_scale == 1.0f);
+    CHECK(c.integ[2] == cfg.rate_int_limit_rad);
+}
+
 /* First tick with a pitch-rate error at qbar_pa: P path and output. */
 static float first_step(float qbar_pa, float out[CANARD_COUNT])
 {
@@ -593,6 +606,7 @@ int main(void)
     test_outer_loop_sign();
     test_rate_damping_every_axis();
     test_integrator_freezes_on_saturation();
+    test_integrator_clamps_at_its_limit();
     test_gain_schedule();
     test_below_floor_holds_integrator();
     test_data_fault_abort_and_resume();
