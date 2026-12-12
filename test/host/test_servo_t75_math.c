@@ -37,8 +37,26 @@ static void test_slew_step(void) {
     CHECK(servo_t75_slew_step(1500, 1600, 2.0f, 0) == 1500);    // no time elapsed -> hold
 }
 
+static void test_pulse_to_deg_inverts_mapping(void) {
+    const servo_t75_limits_t lim = {1500, 1300, 1700, +1, 11.111f};
+    const servo_t75_limits_t rev = {1500, 1300, 1700, -1, 11.111f};
+    CHECK_NEAR(servo_t75_pulse_to_deg(1600, &lim), 9.0f, 1e-3f);
+    CHECK_NEAR(servo_t75_pulse_to_deg(1600, &rev), -9.0f, 1e-3f);
+    CHECK(servo_t75_angle_to_pulse_us(servo_t75_pulse_to_deg(1437, &rev), &rev, 15.0f) == 1437);
+}
+
+// The rocket bank steps 8 us per 2 ms tick: 360 deg/s.
+static void test_rocket_default_slew(void) {
+    const servo_t75_config_t cfg = servo_t75_config_rocket_default();
+    CHECK(servo_t75_slew_step(1500, 1700, cfg.slew_us_per_ms, 2) == 1508);
+    const servo_t75_limits_t lim = servo_t75_limits(&cfg, 2);
+    CHECK(lim.max_us == cfg.max_us[2] && lim.direction_sign == cfg.direction_sign[2]);
+}
+
 int main(void) {
     test_angle_to_pulse();
     test_slew_step();
+    test_pulse_to_deg_inverts_mapping();
+    test_rocket_default_slew();
     return test_report("servo_t75_math");
 }

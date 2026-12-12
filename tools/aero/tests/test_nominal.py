@@ -1,7 +1,5 @@
-import math
 import re
 
-import pytest
 from helpers import AERO_DIR
 
 from acs5_aero.checks import CheckReport
@@ -25,8 +23,7 @@ def test_nominal_burnout_margin_near_two_calibres(nominal_report: CheckReport) -
 
 
 def test_max_deflection_matches_firmware(nominal_rocket: Rocket) -> None:
-    limit_deg = math.degrees(_header_constant("AIRFRAME_MAX_DEFLECTION_RAD"))
-    assert nominal_rocket.canards.max_deflection_deg == pytest.approx(limit_deg, abs=0.01)
+    assert nominal_rocket.canards.max_deflection_deg == _header_constant("AIRFRAME_MAX_DEFLECTION_DEG")
 
 
 def test_qbar_floor_matches_firmware(nominal_rocket: Rocket) -> None:

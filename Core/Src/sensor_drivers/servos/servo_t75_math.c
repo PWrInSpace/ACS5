@@ -1,8 +1,40 @@
 #include "sensor_drivers/servos/servo_t75_math.h"
+#include "config/airframe.h"
 #include "utils/mathx.h"
 
 #include <math.h>
 #include <stdlib.h>
+
+servo_t75_config_t servo_t75_config_rocket_default(void)
+{
+    servo_t75_config_t cfg = {
+        .neutral_us     = {1500, 1500, 1500, 1500},  // per-servo neutral
+        .min_us         = {1300, 1300, 1300, 1300},  // neutral - 200
+        .max_us         = {1700, 1700, 1720, 1720},  // neutral + 200 (+220 on fins 2-3)
+        .direction_sign = AIRFRAME_CANARD_SERVO_SIGN,
+        .us_per_deg     = SERVO_T75_US_PER_DEG,
+        .max_angle_deg  = AIRFRAME_MAX_DEFLECTION_DEG,
+        .slew_us_per_ms = AIRFRAME_CANARD_SLEW_DEGS * SERVO_T75_US_PER_DEG / 1000.0f,
+    };
+    return cfg;
+}
+
+servo_t75_limits_t servo_t75_limits(const servo_t75_config_t *cfg, int i)
+{
+    return (servo_t75_limits_t){
+        .neutral_us     = cfg->neutral_us[i],
+        .min_us         = cfg->min_us[i],
+        .max_us         = cfg->max_us[i],
+        .direction_sign = cfg->direction_sign[i],
+        .us_per_deg     = cfg->us_per_deg,
+    };
+}
+
+float servo_t75_pulse_to_deg(uint16_t pulse_us, const servo_t75_limits_t *lim)
+{
+    const float sign = (lim->direction_sign >= 0) ? 1.0f : -1.0f;
+    return sign * ((float)pulse_us - (float)lim->neutral_us) / lim->us_per_deg;
+}
 
 uint16_t servo_t75_angle_to_pulse_us(float deg, const servo_t75_limits_t *lim, float max_angle_deg)
 {

@@ -25,7 +25,8 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 - `AIRFRAME_RATE_INT_LIMIT_DEG`: per-axis integrator clamp of the attitude controller, a deflection; must exceed the deflection that cancels the worst credible trim on that axis.
 - `AIRFRAME_ATT_QBAR_REF_PA`: nominal burnout dynamic pressure, where the attitude gains apply unscaled, see [Scheduling on dynamic pressure](#scheduling-on-dynamic-pressure).
 - `AIRFRAME_QBAR_FLOOR_PA`: about 17 m/s, roughly 1.7 s before apogee on the nominal rocket. Below it the attitude controller drops the proportional paths and holds the integrators, see [Low dynamic pressure hold](#low-dynamic-pressure-hold). The gain-scale clamp (at most 50 times, relative to `AIRFRAME_ATT_QBAR_REF_PA`) stops compensating at 517 Pa, above the floor; between the two the loop gain falls with qbar, to about 0.29 of its tuned value at the floor.
-- `AIRFRAME_MAX_DEFLECTION_RAD`: mechanical canard deflection limit.
+- `AIRFRAME_MAX_DEFLECTION_DEG`: mechanical canard deflection limit, enforced by the mixer and the servo bank.
+- `AIRFRAME_CANARD_SLEW_DEGS`: canard slew rate, enforced by the attitude controller and the servo bank, see [Servo slew limit](#servo-slew-limit).
 - `AIRFRAME_CANARD_ROLL_POS_DEG`: roll position φ_i of canard i (J4 CH(2+i)), degrees from +X_b toward +Y_b. `att_ctrl_config_default` reads it into the attitude-controller config, which passes it to the mixer (`control/mixer_x.c`); the host simulator places the canards from it.
 - `AIRFRAME_CANARD_SERVO_SIGN`: per-channel servo direction that makes δ_i > 0 a positive roll moment, the convention of `docs/aero_format.md`. A wrong entry turns that canard against every command. Both arrays hold placeholders until measured with `docs/bench/servo_bench.md`; the airframe does not fly before that test.
 
@@ -161,10 +162,7 @@ ODR/8 is used for both gyro and accel. It adds 1.1 ms of phase lag in the rate l
 
 ### Servo slew limit
 
-`slew_us_per_ms = 4.17` comes from the datasheet speed of 0.16 s/60 deg at 6 V (the lowest rated supply), i.e. 375 deg/s, times 11.111 us/deg. Two caveats:
-
-- The datasheet figure is no-load. Under hinge moment the horn moves slower, so the limiter stops binding.
-- `servo_t75_slew_step` rounds into `uint16_t` on every call. At a 2 ms tick the 8.34 us step truncates to 8 us, so the achieved rate is 4.00 us/ms (360 deg/s), not 4.17.
+The datasheet speed is 0.16 s/60° at 6 V (the lowest rated supply), 375 °/s. The pulse moves in whole microseconds, and at 11.111 µs/° and a 2 ms tick 375 °/s is 8.3 µs per tick; `AIRFRAME_CANARD_SLEW_DEGS` takes the whole 8 µs step, 360 °/s. The attitude controller limits its commands to this rate, and the servo bank applies the same rate to the pulse, so the bank binds only on pulse rounding and on the servo bench build, which has no controller. The datasheet figure is no-load: under hinge moment the horn moves slower.
 
 ## Aerodynamic model
 
@@ -221,7 +219,7 @@ Sensors (`test/host/sim/sensors.c`), white Gaussian noise from xorshift32 and Bo
 - Magnetometer, on the flight task's 100 Hz poll: a constant world field of {0, 20, −45} µT rotated into the body, noise 0.04 µT.
 - Barometer: the MS5611 driver polled every 10 ms. A poll reads the pressure conversion started on the previous poll and publishes it; after every 16th pressure conversion a temperature conversion takes one poll, so that sample publishes one poll late and the next interval is 20 ms. Publish interval and sample age are those the driver reports. Pressure is ISA at the plant altitude with 1.2 Pa RMS noise; temperature is the ISA air temperature at the temperature conversion.
 
-Servos (`test/host/sim/servo_model.c`): each canard follows its command through a 360 °/s slew limit and a 30 ms first-order lag, clamped to the `.aero` maximum deflection.
+Servos (`test/host/sim/servo_model.c`): each canard command goes through the flight build's pulse path (`servo_t75_math`: 1 µs pulse, per-channel limits and sign, slew limit), then the horn follows the pulse with a 30 ms first-order lag; the plant clamps it to the `.aero` maximum deflection.
 
 The closed loop does not model the IMU filter bandwidth and aliasing, sensor scale factor, misalignment, accelerometer bias or clipping; magnetometer iron effects and the flight task's magnetometer magnitude check; barometer die-temperature lag and port effects; servo hinge-moment loading, backlash and pulse quantisation; the canard lock (the canards follow their commands from the start); the flight task's standby drift reset; or loop timing jitter.
 

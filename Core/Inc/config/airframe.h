@@ -30,10 +30,11 @@
 #define AIRFRAME_RATE_INT_LIMIT_DEG        10.0f
 #define AIRFRAME_ATT_QBAR_REF_PA           25828.0f    /* nominal burnout dynamic pressure, the gains' tuning point */
 #define AIRFRAME_QBAR_FLOOR_PA             150.0f      /* about 17 m/s, 1.7 s before apogee */
-#define AIRFRAME_MAX_DEFLECTION_RAD        0.2618f     /* 15 deg canard hard limit */
 
 /* Canards; canard i on J4 CH(2+i). Roll positions: read into the att_ctrl config, which passes them to
  * control/mixer_x.c. Servo signs: sensor_drivers/servos/servo_t75.c. */
+#define AIRFRAME_MAX_DEFLECTION_DEG        15.0f       /* canard hard limit */
+#define AIRFRAME_CANARD_SLEW_DEGS          360.0f      /* servo no-load rate at 6 V, held to whole 8 us steps per tick */
 /* Placeholders: fill in from docs/bench/servo_bench.md; no flight before the servo sign test. */
 #define AIRFRAME_CANARD_ROLL_POS_DEG       {45.0f, 135.0f, 225.0f, 315.0f} /* phi_i, deg from +X toward +Y */
 #define AIRFRAME_CANARD_SERVO_SIGN         {+1, +1, +1, +1} /* makes delta_i > 0 a positive roll moment */

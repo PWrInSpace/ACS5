@@ -33,7 +33,7 @@ static void moment_for(const float u[3], double m[3])
     char err[256];
 
     for (int i = 0; i < 4; i++) pos_rad[i] = pos_deg[i] * DEG2RAD;
-    CHECK(mixer_x(u, pos_rad, AIRFRAME_MAX_DEFLECTION_RAD, d) == 1.0f);
+    CHECK(mixer_x(u, pos_rad, AIRFRAME_MAX_DEFLECTION_DEG * DEG2RAD, d) == 1.0f);
     for (int i = 0; i < 4; i++) delta[i] = d[i];
 
     plant_init(&p, &cfg);

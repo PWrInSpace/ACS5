@@ -62,7 +62,8 @@ acs5_host_test(test_timestamp_math)
 acs5_host_test(test_trapezoid       control/trapezoid.c)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
-add_library(sim_lib STATIC sim/aero_file.c sim/atmos.c sim/plant.c sim/sensors.c sim/servo_model.c)
+add_library(sim_lib STATIC sim/aero_file.c sim/atmos.c sim/plant.c sim/sensors.c sim/servo_model.c
+            ${SRC}/sensor_drivers/servos/servo_t75_math.c)
 target_include_directories(sim_lib PUBLIC sim)
 target_link_libraries(sim_lib PUBLIC host_test_flags)
 

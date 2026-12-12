@@ -39,9 +39,8 @@ att_ctrl_config_t att_ctrl_config_default(void)
         .gain_scale_max         = 50.0f,
         .qbar_floor_pa          = AIRFRAME_QBAR_FLOOR_PA,
         .p_lpf_alpha            = 0.30f,
-        .max_deflection_rad     = AIRFRAME_MAX_DEFLECTION_RAD,
-        /* 4.44 us/ms of horn; servo_t75 limits to 4.00 us/ms, so this binds only in host tests. */
-        .deflection_slew_rads   = 400.0f * DEG2RAD,
+        .max_deflection_rad     = AIRFRAME_MAX_DEFLECTION_DEG * DEG2RAD,
+        .deflection_slew_rads   = AIRFRAME_CANARD_SLEW_DEGS * DEG2RAD,
         .abort_debounce_ticks   = (uint16_t)SEC_TO_TICKS(0.016f),
         .recover_debounce_ticks = (uint16_t)SEC_TO_TICKS(0.25f),
     };

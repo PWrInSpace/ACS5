@@ -26,7 +26,6 @@
 #define PAD_S                   30.0   /* closed loop: still on the rail before ignition */
 #define APOGEE_TAIL_S           1.0    /* closed loop: flown past apogee unless FALLING comes first */
 #define SERVO_TAU_S             0.03
-#define SERVO_SLEW_DEGS         360.0  /* rate the firmware limiter achieves: docs/design.md#servo-slew-limit */
 #define ROLL_CHECK_FROM_ARM_S   1.0    /* sim6dof: smoke: roll rate bounded from this long after arming to the window end */
 #define SMOKE_MAX_ROLL_RATE_DPS 90.0
 
@@ -306,11 +305,8 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
     sensors_cfg.seed = seed;
     sensors_t sensors;
     sensors_init(&sensors, &sensors_cfg);
-    servo_model_t servo = {
-        .tau_s = SERVO_TAU_S,
-        .slew_rads = SERVO_SLEW_DEGS * SIM_DEG2RAD,
-        .max_rad = m->canard_max_deflection_deg * SIM_DEG2RAD,
-    };
+    servo_model_t servo;
+    servo_model_init(&servo, SERVO_TAU_S);
     flight_core_t core;
     flight_core_init(&core);
     plant_t p;
@@ -371,9 +367,10 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
                 append_phase(r->phases, sizeof r->phases, att_ctrl_phase_name(phase));
         }
 
+        servo_model_command(&servo, out.fin_cmd_rad, CONTROL_TICK_MS);
         const plant_t start = p;
         for (int j = 0; j < SUBSTEPS; j++) {
-            servo_model_step(&servo, out.fin_cmd_rad, h_s);
+            servo_model_step(&servo, h_s);
             if (!ignited)
                 continue;
             if (!plant_step(&p, cfg, servo.pos, h_s, err, err_len))
