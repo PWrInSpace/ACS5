@@ -463,6 +463,12 @@ int main(int argc, char **argv)
         fprintf(stderr, "sim6dof: %s: %s\n", o.aero_path, err);
         return EXIT_INPUT;
     }
+    if (o.mode == MODE_CLOSED_LOOP && model.canard_max_deflection_deg != (double)AIRFRAME_MAX_DEFLECTION_DEG) {
+        fprintf(stderr, "sim6dof: %s: canard_max_deflection_deg %g differs from the firmware's "
+                "AIRFRAME_MAX_DEFLECTION_DEG %g\n", o.aero_path, model.canard_max_deflection_deg,
+                (double)AIRFRAME_MAX_DEFLECTION_DEG);
+        return EXIT_INPUT;
+    }
     plant_config_t cfg = {
         .aero = &model,
         .rail_tilt_deg = o.rail_tilt_deg,

@@ -215,7 +215,7 @@ It does not model jet damping, the moment from the changing inertia (dI/dt·ω),
 
 ### Closed loop
 
-`sim6dof --closed-loop` runs the production `flight_tick`, linked from `Core/Src`, against the plant. The rocket rests on the rail for 30 s before ignition, enough for the estimator's 20 s gravity calibration and the baro datum. From ignition `flight_tick` runs every 2 ms and the servo model and the plant every 0.5 ms. The run ends at FALLING or 1 s after apogee.
+`sim6dof --closed-loop` runs the production `flight_tick`, linked from `Core/Src`, against the plant. It refuses a model whose `canard_max_deflection_deg` differs from `AIRFRAME_MAX_DEFLECTION_DEG`, since the plant would then clamp the canards at another limit than the controller. The rocket rests on the rail for 30 s before ignition, enough for the estimator's 20 s gravity calibration and the baro datum. From ignition `flight_tick` runs every 2 ms and the servo model and the plant every 0.5 ms. The run ends at FALLING or 1 s after apogee.
 
 Sensors (`test/host/sim/sensors.c`), white Gaussian noise from xorshift32 and Box–Muller, deterministic for a given `--seed`:
 
