@@ -173,9 +173,13 @@ Format: `docs/log_format.md`.
 | Cameras (SPLIT V3) | PC1 MOSFET, HIGH = on; on at STANDBY → ACCELERATION |
 | Servos / lock | TIM3 CH1–4 (PA6/PA7/PB0/PB1 = J4 CH5..CH2) / TIM2_CH1 (PA5 = J4 CH6) |
 
-J4 CH1 has no MCU pin on this board revision. Flight firmware keeps the lock
-closed on the pad and opens it at launch detection; the canards stay neutral until
-the controller arms.
+J4 CH1 has no MCU pin on this board revision.
+
+The flight build keeps the lock closed on the pad, opens it at launch detection
+and drives all four canards once the controller arms, about 1 s later.
+Do not fly it before the servo sign test (`docs/bench/servo_bench.md`) has filled
+`AIRFRAME_CANARD_ROLL_POS_DEG` and `AIRFRAME_CANARD_SERVO_SIGN` and the controller
+gains have been tuned in the simulator.
 
 The GPS sheet nets `TX4/RX4` (module TXD/RXD) reach PD14/PD15, UART9 AF11.
 `TX6/RX6` on PE7/PE8 go to the external `UART6` port and are not configured.

@@ -221,7 +221,7 @@ Sensors (`test/host/sim/sensors.c`), white Gaussian noise from xorshift32 and Bo
 - Magnetometer, on the flight task's 100 Hz poll: a constant world field of {0, 20, −45} µT rotated into the body, noise 0.04 µT.
 - Barometer: the MS5611 driver polled every 10 ms. A poll reads the pressure conversion started on the previous poll and publishes it; after every 16th pressure conversion a temperature conversion takes one poll, so that sample publishes one poll late and the next interval is 20 ms. Publish interval and sample age are those the driver reports. Pressure is ISA at the plant altitude with 1.2 Pa RMS noise; temperature is the ISA air temperature at the temperature conversion.
 
-Servos (`test/host/sim/servo_model.c`): each canard follows its command through a 375 °/s slew limit and a 30 ms first-order lag, clamped to the `.aero` maximum deflection.
+Servos (`test/host/sim/servo_model.c`): each canard follows its command through a 360 °/s slew limit and a 30 ms first-order lag, clamped to the `.aero` maximum deflection.
 
 The closed loop does not model the IMU filter bandwidth and aliasing, sensor scale factor, misalignment, accelerometer bias or clipping; magnetometer iron effects and the flight task's magnetometer magnitude check; barometer die-temperature lag and port effects; servo hinge-moment loading, backlash and pulse quantisation; the canard lock (the canards follow their commands from the start); the flight task's standby drift reset; or loop timing jitter.
 

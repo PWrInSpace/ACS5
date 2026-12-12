@@ -37,6 +37,9 @@ enumeration, no messages, no LED activity. Check the Y1 assembly and C34/C35
 2. After start-up: lock sequence (open 3 s → closed), canards neutral, no servo
    movement in STANDBY.
 3. LED_1 (PA8) blinks with the telemetry; the servos do not twitch with it.
+4. A knock on the board can trigger launch detection: the lock opens for about 1 s
+   until the false launch is undone, then closes again. The servos stay neutral
+   throughout.
 
 ## Results
 
@@ -50,8 +53,8 @@ fin i. Directions are seen from the nose, looking aft.
   positive roll moment, right-handed about the nose-pointing +Z_b, which is
   counterclockwise seen from the nose. A canard rolls the airframe counterclockwise
   when its trailing edge moves clockwise. If the trailing edge moves clockwise at
-  `+10`, enter the sign the bench build ran with; if counterclockwise, enter its
-  opposite.
+  `+10`, enter the value of `AIRFRAME_CANARD_SERVO_SIGN[i]` in the build that was
+  flashed; if counterclockwise, enter its opposite.
 
 After updating both arrays, reflash the bench build and check that every trailing
 edge moves clockwise at `+10`.

@@ -25,7 +25,7 @@
 #define PAD_S                   30.0   /* closed loop: still on the rail before ignition */
 #define APOGEE_TAIL_S           1.0    /* closed loop: flown past apogee unless FALLING comes first */
 #define SERVO_TAU_S             0.03
-#define SERVO_SLEW_DEGS         375.0
+#define SERVO_SLEW_DEGS         360.0  /* rate the firmware limiter achieves: docs/design.md#servo-slew-limit */
 #define ROLL_CHECK_FROM_ARM_S   1.0    /* smoke: roll rate bounded from this long after arming to the window end */
 #define SMOKE_MAX_ROLL_RATE_DPS 90.0
 

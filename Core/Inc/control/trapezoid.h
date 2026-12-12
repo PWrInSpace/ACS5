@@ -2,15 +2,14 @@
 
 #include <stdbool.h>
 
-/* Rate- and acceleration-limited setpoint ramp from theta to target, ending at rest;
- * a bare step would saturate the canards. */
+/* Rate- and acceleration-limited setpoint ramp from theta to target, ending at rest. */
 typedef struct
 {
     float target;      /* rad */
     float max_rate;    /* rad/s */
     float max_accel;   /* rad/s^2 */
     float theta;       /* current setpoint, rad; 0 after init */
-    float rate;        /* current setpoint rate, rad/s (feedforward) */
+    float rate;        /* current setpoint rate, rad/s */
     bool  done;
 } trapezoid_t;
 
