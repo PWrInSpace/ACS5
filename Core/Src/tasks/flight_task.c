@@ -173,13 +173,59 @@ static void print_attitude_deg(const float euler_rad[3])
 }
 
 
-/* One full IMU bring-up: soft reset, ID check, configuration, sensors on. */
-static bool imu_bring_up(void)
+static bool imu_configure(void)
 {
     iim42653_config_t cfg = iim42653_config_rocket_default();
     cfg.axes = BOARD_IMU_REMAP;
-    return iim42653_init(&g_imu, &hspi2, IMU_CS_GPIO_Port, IMU_CS_Pin) &&
-           iim42653_configure(&g_imu, &cfg);
+    return iim42653_configure(&g_imu, &cfg);
+}
+
+/* One blocking IMU bring-up, for boot: soft reset, ID check, configuration, start-up wait. */
+static bool imu_bring_up(void)
+{
+    if (!iim42653_init(&g_imu, &hspi2, IMU_CS_GPIO_Port, IMU_CS_Pin) || !imu_configure())
+        return false;
+    vTaskDelay(pdMS_TO_TICKS(IIM42653_STARTUP_MS));
+    return true;
+}
+
+/* In-loop IMU re-init, one step per tick so the loop never sleeps. */
+typedef enum { IMU_REINIT_IDLE, IMU_REINIT_RESETTING, IMU_REINIT_STARTING } imu_reinit_t;
+static imu_reinit_t g_imu_reinit;
+static uint32_t     g_imu_reinit_wait;   /* ticks left in the current step */
+
+/* +1: the step that starts a wait runs mid-tick, so a full wait needs one tick more. */
+#define MS_TO_WAIT_TICKS(ms) (SEC_TO_TICKS((float)(ms) / 1000.0f) + 1u)
+
+/* Advances a running re-init; false once there is none, so the IMU may be read. */
+static bool imu_reinit_step(void)
+{
+    if (g_imu_reinit == IMU_REINIT_IDLE)
+        return false;
+    if (g_imu_reinit_wait > 0u && --g_imu_reinit_wait > 0u)
+        return true;
+
+    if (g_imu_reinit == IMU_REINIT_RESETTING)
+    {
+        const bool ok = iim42653_init_after_reset(&g_imu) && imu_configure();
+        USB_PRINTF("[WARN] IMU re-init %s\r\n", ok ? "OK" : "FAILED");
+        g_imu_reinit      = ok ? IMU_REINIT_STARTING : IMU_REINIT_IDLE;
+        g_imu_reinit_wait = MS_TO_WAIT_TICKS(IIM42653_STARTUP_MS);
+        return ok;
+    }
+    g_imu_reinit = IMU_REINIT_IDLE;
+    return false;
+}
+
+static void imu_reinit_start(void)
+{
+    if (!iim42653_reset(&g_imu, &hspi2, IMU_CS_GPIO_Port, IMU_CS_Pin))
+    {
+        USB_PRINTF("[WARN] IMU re-init FAILED (reset)\r\n");
+        return;
+    }
+    g_imu_reinit      = IMU_REINIT_RESETTING;
+    g_imu_reinit_wait = MS_TO_WAIT_TICKS(IIM42653_SOFT_RESET_MS);
 }
 
 /* Print the fault that reset the previous run, if any; it is kept for [HEALTH]. */
@@ -403,7 +449,7 @@ static void print_health(const pad_health_t *h)
  * not to integrate it again. */
 static bool read_imu(void)
 {
-    if (iim42653_read(&g_imu, &g_fd.imu_sample))
+    if (!imu_reinit_step() && iim42653_read(&g_imu, &g_fd.imu_sample))
     {
         g_imu_fail_streak = 0;
         return true;
@@ -414,11 +460,9 @@ static bool read_imu(void)
     if (g_imu_fail_streak == 1u || g_imu_fail_streak % SEC_TO_TICKS(1.0f) == 0u)
         USB_PRINTF("[WARN] IMU read failed (streak %lu)\r\n", (unsigned long)g_imu_fail_streak);
     if (g_imu_fail_streak >= IMU_REINIT_AFTER &&
-        (g_imu_fail_streak - IMU_REINIT_AFTER) % IMU_REINIT_EVERY == 0u)
-    {
-        bool ok = imu_bring_up();
-        USB_PRINTF("[WARN] IMU re-init %s\r\n", ok ? "OK" : "FAILED");
-    }
+        (g_imu_fail_streak - IMU_REINIT_AFTER) % IMU_REINIT_EVERY == 0u &&
+        g_imu_reinit == IMU_REINIT_IDLE)
+        imu_reinit_start();
     return false;
 }
 

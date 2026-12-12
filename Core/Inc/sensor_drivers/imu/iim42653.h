@@ -287,12 +287,23 @@ typedef struct
     float gyro_scale;  /* LSB -> rad/s */
 } iim42653_t;
 
-/* Soft reset, WHO_AM_I check, SPI/clock interface setup; false on comm failure or wrong ID. */
+/* Datasheet waits: after a soft reset before the next access, and from sensors on to valid data. */
+#define IIM42653_SOFT_RESET_MS 2U
+#define IIM42653_STARTUP_MS    50U
+
+/* Select bank 0 and command a soft reset; wait IIM42653_SOFT_RESET_MS before init_after_reset(). */
+WARN_UNUSED bool iim42653_reset(iim42653_t *self, SPI_HandleTypeDef *spi,
+                                GPIO_TypeDef *cs_port, uint16_t cs_pin);
+
+/* WHO_AM_I check and SPI/clock interface setup; false on comm failure or wrong ID. */
+WARN_UNUSED bool iim42653_init_after_reset(iim42653_t *self);
+
+/* reset(), the soft-reset wait (blocking), init_after_reset(). */
 WARN_UNUSED bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
                                GPIO_TypeDef *cs_port, uint16_t cs_pin);
 
-/* Configure ODR, FSR, filters, interrupts. Call after init(), before read();
- * sensors are powered on at the end of this call. */
+/* Configure ODR, FSR, filters, interrupts. Call after init(), before read(); sensors are
+ * powered on at the end of this call and give valid data IIM42653_STARTUP_MS later. */
 WARN_UNUSED bool iim42653_configure(iim42653_t *self, const iim42653_config_t *cfg);
 
 /* Burst-read temperature, accel, gyro and INT_STATUS; false on SPI error, invalid

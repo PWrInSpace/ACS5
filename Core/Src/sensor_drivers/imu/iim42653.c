@@ -200,23 +200,31 @@ static bool configure_interface(iim42653_t *self)
     return true;
 }
 
-bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
-                   GPIO_TypeDef *cs_port, uint16_t cs_pin)
+bool iim42653_reset(iim42653_t *self, SPI_HandleTypeDef *spi,
+                    GPIO_TypeDef *cs_port, uint16_t cs_pin)
 {
     spi_dev_init(&self->dev, spi, cs_port, cs_pin, IIM42653_MAX_SCK_HZ);
     self->current_bank = 0U;
     self->initialized  = false;
+    self->configured   = false;
 
     /* An MCU-only reset can leave the IMU in another bank, where 0x11 is a
      * factory notch trim instead of DEVICE_CONFIG. REG_BANK_SEL is in every bank. */
-    if (!spi_dev_write_reg(&self->dev, IIM42653_REG_REG_BANK_SEL, 0U) ||
-        !spi_dev_write_reg(&self->dev, IIM42653_REG_DEVICE_CONFIG, IIM42653_REG_SOFT_RESET_EN))
-    {
+    return spi_dev_write_reg(&self->dev, IIM42653_REG_REG_BANK_SEL, 0U) &&
+           spi_dev_write_reg(&self->dev, IIM42653_REG_DEVICE_CONFIG, IIM42653_REG_SOFT_RESET_EN);
+}
+
+bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
+                   GPIO_TypeDef *cs_port, uint16_t cs_pin)
+{
+    if (!iim42653_reset(self, spi, cs_port, cs_pin))
         return false;
-    }
+    vTaskDelay(pdMS_TO_TICKS(IIM42653_SOFT_RESET_MS));
+    return iim42653_init_after_reset(self);
+}
 
-    vTaskDelay(pdMS_TO_TICKS(2U));
-
+bool iim42653_init_after_reset(iim42653_t *self)
+{
     uint8_t who;
     if (!spi_dev_read_reg(&self->dev, IIM42653_REG_WHO_AM_I, &who) ||
         who != IIM42653_REG_WHO_AM_I_VALUE)
@@ -230,7 +238,6 @@ bool iim42653_init(iim42653_t *self, SPI_HandleTypeDef *spi,
     }
 
     self->initialized = true;
-    self->configured  = false;
     return true;
 }
 
@@ -364,7 +371,6 @@ bool iim42653_configure(iim42653_t *self, const iim42653_config_t *cfg)
     if (!configure_interrupts(self))        return false;
 
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_PWR_MGMT0, IIM42653_REG_PWR_GYRO_ACCEL_LN));
-    vTaskDelay(pdMS_TO_TICKS(50U));
 
     self->configured = true;
     return true;
