@@ -26,6 +26,15 @@ function(acs5_host_test name)
     set_tests_properties(${name} PROPERTIES TIMEOUT 60)
 endfunction()
 
+# The HAL-free firmware modules behind flight_tick, shared by the pipeline test and the simulator.
+set(FLIGHT_CORE_SRC
+    flight/flight_core.c flight/flight_sm.c flight/estimator_policy.c flight/arming.c flight/baro_datum.c
+    filter/attitude.c filter/mahony.c utils/quat.c sensor_drivers/baro/ms5611_math.c
+    control/qbar.c control/att_ctrl.c control/mixer_x.c control/tilt_setpoint.c control/trapezoid.c)
+list(TRANSFORM FLIGHT_CORE_SRC PREPEND ${SRC}/)
+add_library(flight_core_lib STATIC ${FLIGHT_CORE_SRC})
+target_link_libraries(flight_core_lib PUBLIC host_test_flags)
+
 acs5_host_test(test_arming          flight/arming.c flight/flight_sm.c)
 acs5_host_test(test_att_ctrl        control/att_ctrl.c control/mixer_x.c control/tilt_setpoint.c
                control/trapezoid.c utils/quat.c)
@@ -36,10 +45,8 @@ acs5_host_test(test_baro_datum      flight/baro_datum.c sensor_drivers/baro/ms56
 acs5_host_test(test_control_rate)
 acs5_host_test(test_estimator_policy flight/estimator_policy.c)
 acs5_host_test(test_flight_sm       flight/flight_sm.c)
-acs5_host_test(test_flight_pipeline flight/flight_core.c filter/attitude.c filter/mahony.c
-               utils/quat.c flight/flight_sm.c flight/estimator_policy.c flight/arming.c
-               flight/baro_datum.c sensor_drivers/baro/ms5611_math.c control/qbar.c
-               control/att_ctrl.c control/mixer_x.c control/tilt_setpoint.c control/trapezoid.c)
+acs5_host_test(test_flight_pipeline)
+target_link_libraries(test_flight_pipeline PRIVATE flight_core_lib)
 acs5_host_test(test_geo_ned         utils/geo_ned.c)
 acs5_host_test(test_log_record      log/log_record.c)
 acs5_host_test(test_mixer_x         control/mixer_x.c)
@@ -54,7 +61,7 @@ acs5_host_test(test_timestamp_math)
 acs5_host_test(test_trapezoid       control/trapezoid.c)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
-add_library(sim_lib STATIC sim/aero_file.c sim/atmos.c sim/plant.c)
+add_library(sim_lib STATIC sim/aero_file.c sim/atmos.c sim/plant.c sim/sensors.c sim/servo_model.c)
 target_include_directories(sim_lib PUBLIC sim)
 target_link_libraries(sim_lib PUBLIC host_test_flags)
 
@@ -74,7 +81,7 @@ add_test(NAME test_mixer_plant COMMAND test_mixer_plant)
 set_tests_properties(test_mixer_plant PROPERTIES TIMEOUT 60)
 
 add_executable(sim6dof sim/sim6dof.c)
-target_link_libraries(sim6dof PRIVATE sim_lib)
+target_link_libraries(sim6dof PRIVATE sim_lib flight_core_lib)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME log_sample_write
@@ -104,3 +111,6 @@ add_test(NAME sim_open_loop_vs_3dof
                  python ${CMAKE_CURRENT_SOURCE_DIR}/check_sim_open_loop.py $<TARGET_FILE:sim6dof>
                  ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml)
 set_tests_properties(sim_open_loop_vs_3dof PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+add_test(NAME sim_closed_loop_nominal
+         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 1 --check-smoke)
+set_tests_properties(sim_closed_loop_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)

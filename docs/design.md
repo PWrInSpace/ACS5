@@ -197,3 +197,34 @@ Canard authority is checked by `turn_to_vertical`, a planar point-mass coast int
 - The window ends when qbar drops below `qbar_floor_pa` or the path reaches horizontal (apogee).
 - The check fails if the body axis has not reached vertical by the end of the window.
 - The burnout path angle comes from a point-mass trajectory that aligns the body with the airflow at rail exit, so it is an upper bound on the weathercocking, not a controller design point.
+
+## Host tests and simulator
+
+### 6DOF plant
+
+`test/host/sim/plant.c` flies the `.aero` model (`docs/aero_format.md`) as a rigid body, integrated with RK4 at 0.5 ms, four steps per control tick. It models:
+
+- mass, CG, roll and transverse inertia interpolated in time from the motor table; thrust along the body axis at the nozzle, with an optional misalignment;
+- the launch rail: the rocket slides along it with its attitude fixed until it has travelled the rail length;
+- from the Mach table: axial drag (motor on and off), nose and tail normal force at their centres of pressure from the local flow, including the flow induced by the body rate; four canards with lift clamped at the stall angle and their roll forcing; tail and canard roll damping; an optional standing roll moment and a tail roll moment proportional to the canard roll moment;
+- the ISA troposphere (ISO 2533) at the site altitude plus the CG height, and a constant wind.
+
+It does not model jet damping, the moment from the changing inertia (dI/dt·ω), wind gusts or shear, the canard wake on the tail fins in pitch and yaw, or Earth rotation; gravity is a constant `g0`. A Mach number above the last table row stops the flight with an error instead of extrapolating.
+
+### Closed loop
+
+`sim6dof --closed-loop` runs the production `flight_tick`, linked from `Core/Src`, against the plant. The rocket rests on the rail for 30 s before ignition, enough for the estimator's 20 s gravity calibration and the baro datum. From ignition `flight_tick` runs every 2 ms and the servo model and the plant every 0.5 ms. The run ends at FALLING or 1 s after apogee.
+
+Sensors (`test/host/sim/sensors.c`), white Gaussian noise from xorshift32 and Box–Muller, deterministic for a given `--seed`:
+
+- IMU, every tick: the plant's specific force and body rate, accel noise 0.02 m/s², gyro noise 0.06 °/s RMS per axis, a constant gyro bias (default 0), and an optional delay of up to 8 ticks.
+- Magnetometer, on the flight task's 100 Hz poll: a constant world field of {0, 20, −45} µT rotated into the body, noise 0.04 µT.
+- Barometer: the MS5611 driver polled every 10 ms. A poll reads the pressure conversion started on the previous poll and publishes it; after every 16th pressure conversion a temperature conversion takes one poll, so that sample publishes one poll late and the next interval is 20 ms. Publish interval and sample age are those the driver reports. Pressure is ISA at the plant altitude with 1.2 Pa RMS noise; temperature is the ISA air temperature at the temperature conversion.
+
+Servos (`test/host/sim/servo_model.c`): each canard follows its command through a 375 °/s slew limit and a 30 ms first-order lag, clamped to the `.aero` maximum deflection.
+
+The closed loop does not model the IMU filter bandwidth and aliasing, sensor scale factor, misalignment, accelerometer bias or clipping; magnetometer iron effects and the flight task's magnetometer magnitude check; barometer die-temperature lag and port effects; servo hinge-moment loading, backlash and pulse quantisation; the canard lock (the canards follow their commands from the start); the flight task's standby drift reset; or loop timing jitter.
+
+The estimator's world frame shares the vertical with the plant's but not the heading. The tilt azimuth `burnout_tilt_dir_deg` is measured from `dir_w` carried into plant axes by the rotation from the latched pad attitude to the plant attitude on the rail. The window of `window_end_tilt_deg` ends when the plant's dynamic pressure first drops below `AIRFRAME_QBAR_FLOOR_PA` after burnout, or at apogee, as in the canard authority check.
+
+`--check-smoke` exits 3 unless the run completed its calibration and datum before ignition, armed 0.9 to 1.3 s after ignition, entered VERTICAL, TILT, HOLD and RETURN in that order with no other phase, tilted more than 3° at burnout within 45° of `dir_w`, and produced no non-finite value. Other exit codes: 1 for a usage, `.aero` or CSV file error, 2 for a plant error.

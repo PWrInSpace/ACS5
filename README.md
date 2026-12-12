@@ -55,8 +55,9 @@ bash test/host/run_tests.sh     # = cmake --preset host && build && ctest --pres
 
 Host unit tests for the platform-independent code (estimator, flight state
 machine, arming, attitude controller, the flight tick, parsers, log format, sensor
-math) plus the host simulator's plant tests and its open-loop cross-check against
-`tools/aero`, built with ASan and UBSan. CI
+math) plus the host simulator's plant tests, its open-loop cross-check against
+`tools/aero` and a closed-loop smoke flight of `flight_tick`, built with ASan and
+UBSan. CI
 (`.github/workflows/ci.yml`) runs them and builds Debug, Release and Bench on
 every push.
 
