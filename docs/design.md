@@ -147,7 +147,7 @@ On the pad the flight task periodically resets the attitude estimator's velocity
 
 ## Memory and DMA
 
-The D-cache is off, so DMA buffers (`.dma_buf`: GNSS RX ring, FatFs windows, SD write buffer) need no cache maintenance. Enabling the D-cache requires a non-cacheable MPU region over `.dma_buf`.
+The D-cache is off, so DMA buffers (`.dma_buf`: GNSS RX ring, FatFs windows, SD write buffer) need no cache maintenance. Enabling the D-cache requires a non-cacheable MPU region over `.dma_buf`. The control loop uses a small fraction of its 2 ms tick, so the D-cache stays off until the `busy=` telemetry on hardware shows a need.
 
 ## IMU (IIM-42653)
 
