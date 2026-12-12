@@ -1,4 +1,4 @@
-// Pad error code pattern: N beeps per period, silence otherwise.
+// Pad buzzer patterns: N beeps per period for code N, and the ready tone.
 #include "test_assert.h"
 
 #include "buzzer/buzzer_code.h"
@@ -19,7 +19,7 @@ static unsigned beeps_in_period(uint8_t code, uint32_t start_ms)
 
 static void test_code_n_gives_n_beeps(void)
 {
-    for (uint8_t code = 0; code <= 3; code++) {
+    for (uint8_t code = 0; code <= BUZZER_CODE_MAX; code++) {
         CHECK(beeps_in_period(code, 0) == code);
         CHECK(beeps_in_period(code, 5u * BUZZER_CODE_PERIOD_MS) == code);
     }
@@ -37,7 +37,15 @@ static void test_beep_timing(void)
 
 static void test_code_fits_in_period(void)
 {
-    CHECK(3u * BUZZER_CODE_SLOT_MS < BUZZER_CODE_PERIOD_MS);
+    CHECK(BUZZER_CODE_MAX * BUZZER_CODE_SLOT_MS < BUZZER_CODE_PERIOD_MS);
+}
+
+static void test_ready_tone_is_one_long_tone(void)
+{
+    CHECK(buzzer_ready_tone_on(0));
+    CHECK(buzzer_ready_tone_on(BUZZER_READY_MS - 1u));
+    CHECK(!buzzer_ready_tone_on(BUZZER_READY_MS));
+    CHECK(BUZZER_READY_MS > BUZZER_CODE_BEEP_MS);
 }
 
 int main(void)
@@ -45,5 +53,6 @@ int main(void)
     test_code_n_gives_n_beeps();
     test_beep_timing();
     test_code_fits_in_period();
+    test_ready_tone_is_one_long_tone();
     return test_report("buzzer_code");
 }

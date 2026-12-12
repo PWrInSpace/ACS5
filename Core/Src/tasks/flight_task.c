@@ -380,20 +380,38 @@ static pad_health_t pad_health(bool baro_valid)
     };
 }
 
-/* Error code of the first failing unit: 1 baro, 2 SD, 3 mag; 0 when all are up. */
+/* Error code of the first failing unit, most critical first: 1 IMU, 2 baro, 3 SD, 4 mag;
+ * 0 when all are up. */
 static uint8_t pad_error_code(const pad_health_t *h)
 {
-    if (!h->baro) return 1u;
-    if (!h->sd)   return 2u;
-    if (!h->mag)  return 3u;
+    if (!h->imu)  return 1u;
+    if (!h->baro) return 2u;
+    if (!h->sd)   return 3u;
+    if (!h->mag)  return 4u;
     return 0u;
 }
 
-/* Beeps the pad error code in STANDBY; silent in every other state. */
+/* Ready: calibrated, pad datum set, no fault. Announced once on the console and the buzzer. */
+static bool     g_ready_announced;
+static uint32_t g_ready_ms;
+
+static void announce_ready(const pad_health_t *h)
+{
+    if (g_ready_announced || !g_core.est.calib.done || !g_core.datum.set || pad_error_code(h) != 0u)
+        return;
+    g_ready_announced = true;
+    g_ready_ms        = osKernelGetTickCount();
+    USB_PRINTF("[READY] Calibrated, pad datum set, all units up\r\n");
+}
+
+/* Pad error code or the ready tone in STANDBY; silent in every other state. */
 static void pad_buzzer_tick(const pad_health_t *h)
 {
-    if (g_core.sm.state == FLIGHT_STATE_STANDBY && g_loop_counter >= PAD_CODE_GRACE &&
-        buzzer_code_tone_on(pad_error_code(h), osKernelGetTickCount()))
+    const uint32_t now_ms = osKernelGetTickCount();
+    const bool on = g_core.sm.state == FLIGHT_STATE_STANDBY && g_loop_counter >= PAD_CODE_GRACE &&
+                    (buzzer_code_tone_on(pad_error_code(h), now_ms) ||
+                     (g_ready_announced && buzzer_ready_tone_on(now_ms - g_ready_ms)));
+    if (on)
         Buzzer_On();
     else
         Buzzer_Off();
@@ -725,11 +743,6 @@ void StartFlightTask(void *argument)
         flight_core_output_t out;
         flight_tick(&g_core, &in, &out);
 
-        if (g_core.est.calib.done && !g_calib_reported) {
-            g_calib_reported = true;
-            USB_PRINTF("[CALIB] Done. |g|=%.3f m/s2 - filter is live.\r\n",
-                       g_core.est.calib.mag_mean);
-        }
         if (g_core.sm.state != prev_state)
             report_state_change();
         drive_actuators(&out);
@@ -751,6 +764,17 @@ void StartFlightTask(void *argument)
         }
 
         const pad_health_t health = pad_health(out.baro_valid);
+        /* First report once baro and mag have had their grace period. */
+        if (g_loop_counter == PAD_CODE_GRACE)
+            print_health(&health);
+        if (g_core.est.calib.done && !g_calib_reported) {
+            g_calib_reported = true;
+            USB_PRINTF("[CALIB] Done. |g|=%.3f m/s2 - filter is live.\r\n",
+                       g_core.est.calib.mag_mean);
+            print_health(&health);
+        }
+        if (!g_safe_mode)
+            announce_ready(&health);
         pad_buzzer_tick(&health);
 
         if (g_core.sm.state == FLIGHT_STATE_STANDBY &&
