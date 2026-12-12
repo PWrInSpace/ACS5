@@ -158,7 +158,7 @@ static void run_servo_bench(servo_bank_t75_t *servos)
         {
             if (cmd.active_fin >= 0)
                 USB_PRINTF("[BENCH] %s %+.0f deg | target=%u us\r\n",
-                           servo_bench_socket_name((uint8_t)cmd.active_fin), active_deg,
+                           servo_bench_socket_name((uint8_t)cmd.active_fin), (double)active_deg,
                            (unsigned)servos->target_us[cmd.active_fin]);
             else
                 USB_PRINTF("[BENCH] LOCK %s pulse=%u us\r\n",
@@ -178,9 +178,9 @@ static void run_servo_bench(servo_bank_t75_t *servos)
 static void print_attitude_deg(const float euler_rad[3])
 {
     USB_PRINTF("EUL x:%7.2f y:%7.2f z:%7.2f deg\r\n",
-               euler_rad[0] * RAD2DEG,
-               euler_rad[1] * RAD2DEG,
-               euler_rad[2] * RAD2DEG);
+               (double)(euler_rad[0] * RAD2DEG),
+               (double)(euler_rad[1] * RAD2DEG),
+               (double)(euler_rad[2] * RAD2DEG));
 }
 
 
@@ -553,8 +553,8 @@ static void report_state_change(void)
         print_flag = true;
 
     USB_PRINTF("[STATE] -> %s | Az=%.1f m/s2  Alt=%.1f m  BaroVelZ=%.2f m/s\r\n",
-               flight_state_name(g_core.sm.state), g_core.est.acc_original[BODY_AXIS_ROLL],
-               g_core.est.pos[2], g_core.sm.baro_vel_z);
+               flight_state_name(g_core.sm.state), (double)g_core.est.acc_original[BODY_AXIS_ROLL],
+               (double)g_core.est.pos[2], (double)g_core.sm.baro_vel_z);
     if (g_core.sm.state == FLIGHT_STATE_STANDBY)
         USB_PRINTF("[STATE] false launch #%lu - no climb on baro or IMU\r\n",
                    (unsigned long)g_core.sm.false_launch_count);
@@ -660,7 +660,7 @@ static void print_telemetry(const float eul[3])
 
     HAL_GPIO_TogglePin(LD1_GPIO_Port, LD1_Pin);
     USB_PRINTF("[%-7s] %.0f Hz ovr=%lu busy=%lu us | ", flight_state_name(g_core.sm.state),
-               span ? (1000.0f * TELEMETRY_INTERVAL / (float)span) : 0.0f,
+               span ? (1000.0 * TELEMETRY_INTERVAL / (double)span) : 0.0,
                (unsigned long)g_overrun_count,
                (unsigned long)(g_busy_max_cycles / CYCLES_PER_US));
     g_busy_max_cycles = 0;
@@ -680,11 +680,11 @@ static void standby_reset(const pad_health_t *h)
     print_health(h);
     USB_PRINTF("[RESET] Standby drift reset | BaroAlt=%.1f m  AccBias=[%.3f,%.3f,%.3f]"
                "  GyroBias=[%.4f,%.4f,%.4f] deg/s n=%lu still=%.1f s\r\n",
-               g_core.baro_alt_m,
-               est->acc_bias_w[0], est->acc_bias_w[1], est->acc_bias_w[2],
-               est->gyro_bias[0] * RAD2DEG, est->gyro_bias[1] * RAD2DEG,
-               est->gyro_bias[2] * RAD2DEG, (unsigned long)est->gyro_bias_n,
-               (float)est->still_ticks * CONTROL_DT_S);
+               (double)g_core.baro_alt_m,
+               (double)est->acc_bias_w[0], (double)est->acc_bias_w[1], (double)est->acc_bias_w[2],
+               (double)(est->gyro_bias[0] * RAD2DEG), (double)(est->gyro_bias[1] * RAD2DEG),
+               (double)(est->gyro_bias[2] * RAD2DEG), (unsigned long)est->gyro_bias_n,
+               (double)((float)est->still_ticks * CONTROL_DT_S));
 }
 
 /* ===========================================================================
@@ -730,8 +730,8 @@ void StartFlightTask(void *argument)
     flight_core_init(&g_core);
 
     USB_PRINTF("[BOOT] Gravity calibration starting (%d samples = %.0f s)\r\n",
-               g_core.est.cfg.n_calib, (float)g_core.est.cfg.n_calib / CONTROL_LOOP_HZ);
-    USB_PRINTF("[BOOT] Entering main loop @ %.0f Hz (STANDBY)\r\n", CONTROL_LOOP_HZ);
+               g_core.est.cfg.n_calib, (double)((float)g_core.est.cfg.n_calib / CONTROL_LOOP_HZ));
+    USB_PRINTF("[BOOT] Entering main loop @ %.0f Hz (STANDBY)\r\n", (double)CONTROL_LOOP_HZ);
 
     uint32_t wake_time = osKernelGetTickCount();
     g_last_report_ms   = wake_time;
@@ -778,7 +778,7 @@ void StartFlightTask(void *argument)
         if (g_core.est.calib.done && !g_calib_reported) {
             g_calib_reported = true;
             USB_PRINTF("[CALIB] Done. |g|=%.3f m/s2 - filter is live.\r\n",
-                       g_core.est.calib.mag_mean);
+                       (double)g_core.est.calib.mag_mean);
             print_health(&health);
         }
         if (!g_safe_mode)
