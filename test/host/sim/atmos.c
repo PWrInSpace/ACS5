@@ -19,6 +19,6 @@ bool atmos_isa(double altitude_m, atmos_t *out)
     out->t_k = t;
     out->p_pa = p;
     out->rho_kgm3 = p / (R_AIR_JKGK * t);
-    out->a_ms = sqrt(GAMMA_AIR * R_AIR_JKGK * t);
+    out->a_mps = sqrt(GAMMA_AIR * R_AIR_JKGK * t);
     return true;
 }

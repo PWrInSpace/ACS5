@@ -107,5 +107,5 @@ add_test(NAME sim_closed_loop_nominal
 set_tests_properties(sim_closed_loop_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
 add_test(NAME sim_closed_loop_tilted_wind
          COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 2 --check-smoke
-                 --rail-tilt-deg 10 --headwind-ms 10)
+                 --rail-tilt-deg 10 --headwind-mps 10)
 set_tests_properties(sim_closed_loop_tilted_wind PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)

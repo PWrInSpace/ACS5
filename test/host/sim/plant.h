@@ -20,7 +20,7 @@ typedef struct {
 
 /* Diagnostics of the last step, evaluated at its starting state with its deflections. */
 typedef struct {
-    double mach, qbar_pa, airspeed_ms, alpha_rad, thrust_n, mass_kg;
+    double mach, qbar_pa, airspeed_mps, alpha_rad, thrust_n, mass_kg;
     double specific_force_b[3]; /* (total force - gravity)/m, body: what an accelerometer reads */
     double moment_b[3];         /* about the CG, body; rail reaction excluded */
 } plant_diag_t;

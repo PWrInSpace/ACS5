@@ -115,7 +115,7 @@ static bool derivative(const plant_config_t *cfg, const double delta[4], double 
     for (int i = 0; i < 3; i++)
         v_air_w[i] = s[S_VEL + i] - cfg->wind_w[i];
     dquat_rotate(dquat_conj(q), v_air_w, v_cg);
-    const double speed = dvec3_norm(v_cg), mach = speed / air.a_ms;
+    const double speed = dvec3_norm(v_cg), mach = speed / air.a_mps;
     aero_row_t row;
     if (!aero_at_mach(m, mach, &row)) {
         snprintf(err, err_len, "t = %.4f s: Mach %.4f above the aero table (last row %.4f)",
@@ -170,7 +170,7 @@ static bool derivative(const plant_config_t *cfg, const double delta[4], double 
 
     diag->mach = mach;
     diag->qbar_pa = 0.5 * air.rho_kgm3 * speed * speed;
-    diag->airspeed_ms = speed;
+    diag->airspeed_mps = speed;
     diag->alpha_rad = atan2(hypot(v_cg[0], v_cg[1]), v_cg[2]);
     diag->thrust_n = mp.thrust_n;
     diag->mass_kg = mp.mass_kg;

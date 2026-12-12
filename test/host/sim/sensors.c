@@ -7,6 +7,7 @@
 #include "sim_math.h"
 #include "sensor_drivers/baro/ms5611_math.h"
 #include "utils/control_rate.h"
+
 #define KELVIN_OFFSET 273.15
 
 static uint32_t xorshift32(uint32_t *state)
@@ -44,8 +45,6 @@ void sensors_init(sensors_t *s, const sensors_config_t *cfg)
 {
     memset(s, 0, sizeof *s);
     s->cfg = *cfg;
-    if (s->cfg.imu_delay_ticks > SENSORS_IMU_DELAY_MAX)
-        s->cfg.imu_delay_ticks = SENSORS_IMU_DELAY_MAX;
     /* MurmurHash3 fmix32: the first xorshift32 outputs of a small seed are small too. */
     uint32_t x = cfg->seed;
     x ^= x >> 16;
@@ -60,23 +59,10 @@ void sensors_init(sensors_t *s, const sensors_config_t *cfg)
 
 static void sample_imu(sensors_t *s, const plant_t *p, flight_core_input_t *out)
 {
-    const unsigned n = SENSORS_IMU_DELAY_MAX + 1u;
-    sensors_imu_t now;
     for (int i = 0; i < 3; i++) {
-        now.accel_mps2[i] = (float)(p->diag.specific_force_b[i] + s->cfg.accel_noise_mps2 * gauss(&s->rng));
-        now.gyro_rads[i] = (float)(p->w_b[i] + s->cfg.gyro_bias_rads[i]
-                                   + s->cfg.gyro_noise_rads * gauss(&s->rng));
+        out->accel_mps2[i] = (float)(p->diag.specific_force_b[i] + s->cfg.accel_noise_mps2 * gauss(&s->rng));
+        out->gyro_rads[i] = (float)(p->w_b[i] + s->cfg.gyro_noise_rads * gauss(&s->rng));
     }
-    if (!s->imu_primed) {
-        for (unsigned k = 0; k < n; k++)
-            s->imu_ring[k] = now;
-        s->imu_primed = true;
-    }
-    s->imu_head = (s->imu_head + 1u) % n;
-    s->imu_ring[s->imu_head] = now;
-    const sensors_imu_t *d = &s->imu_ring[(s->imu_head + n - s->cfg.imu_delay_ticks) % n];
-    memcpy(out->accel_mps2, d->accel_mps2, sizeof out->accel_mps2);
-    memcpy(out->gyro_rads, d->gyro_rads, sizeof out->gyro_rads);
     out->imu_ok = true;
 }
 

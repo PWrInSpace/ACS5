@@ -1,8 +1,8 @@
 // 6DOF flight simulator on the .aero plant.
 //   Open loop, canards held at zero from ignition to apogee:
-//     sim6dof --aero <file> --open-loop [--rail-tilt-deg X] [--headwind-ms W] [--csv <file>]
+//     sim6dof --aero <file> --open-loop [--rail-tilt-deg X] [--headwind-mps W] [--csv <file>]
 //   Closed loop, flight_tick on the sensor and servo models from a pad phase through ignition to apogee:
-//     sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke] [--rail-tilt-deg X] [--headwind-ms W]
+//     sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke] [--rail-tilt-deg X] [--headwind-mps W]
 //             [--csv <file>]
 #include <errno.h>
 #include <math.h>
@@ -41,11 +41,11 @@ typedef struct {
     sim_mode_t mode;
     bool check_smoke, seed_given, help;
     uint32_t seed;
-    double rail_tilt_deg, headwind_ms;
+    double rail_tilt_deg, headwind_mps;
 } options_t;
 
 typedef struct {
-    double rail_exit_t_s, burnout_speed_ms, burnout_air_angle_deg, apogee_m, apogee_t_s;
+    double rail_exit_t_s, burnout_speed_mps, burnout_air_angle_deg, apogee_m, apogee_t_s;
 } result_t;
 
 typedef struct {
@@ -59,9 +59,9 @@ typedef struct {
 static aero_model_t model;
 
 static const char USAGE[] =
-    "usage: sim6dof --aero <file> --open-loop [--rail-tilt-deg X] [--headwind-ms W] [--csv <file>]\n"
+    "usage: sim6dof --aero <file> --open-loop [--rail-tilt-deg X] [--headwind-mps W] [--csv <file>]\n"
     "       sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke] [--rail-tilt-deg X]\n"
-    "               [--headwind-ms W] [--csv <file>]\n";
+    "               [--headwind-mps W] [--csv <file>]\n";
 
 static const char HELP[] =
     "\n"
@@ -69,7 +69,7 @@ static const char HELP[] =
     "  --open-loop          canards held at zero from ignition to apogee\n"
     "  --closed-loop        flight_tick on the sensor and servo models, 30 s pad phase first\n"
     "  --rail-tilt-deg X    rail tilt from vertical toward world +x, [0, 90), default 0\n"
-    "  --headwind-ms W      wind blowing from world +x, m/s, default 0\n"
+    "  --headwind-mps W     wind blowing from world +x, m/s, default 0\n"
     "  --seed N             closed loop: sensor noise seed, default 1\n"
     "  --check-smoke        closed loop: exit 3 unless the smoke conditions hold (docs/design.md)\n"
     "  --csv <file>         per-tick trace\n"
@@ -142,9 +142,9 @@ static int parse_options(int argc, char **argv, options_t *o)
         } else if (strcmp(key, "--rail-tilt-deg") == 0) {
             if (!parse_real(value, &o->rail_tilt_deg) || o->rail_tilt_deg < 0.0 || o->rail_tilt_deg >= 90.0)
                 return usage_error("--rail-tilt-deg: %s not in [0, 90)", value);
-        } else if (strcmp(key, "--headwind-ms") == 0) {
-            if (!parse_real(value, &o->headwind_ms))
-                return usage_error("--headwind-ms: %s is not a finite number", value);
+        } else if (strcmp(key, "--headwind-mps") == 0) {
+            if (!parse_real(value, &o->headwind_mps))
+                return usage_error("--headwind-mps: %s is not a finite number", value);
         } else
             return usage_error("%s: unknown option", key);
     }
@@ -159,7 +159,7 @@ static int parse_options(int argc, char **argv, options_t *o)
 
 static void csv_header(FILE *f, bool closed_loop)
 {
-    fputs("t_s,pos_x_m,pos_y_m,pos_z_m,vel_x_ms,vel_y_ms,vel_z_ms,q_w,q_x,q_y,q_z,"
+    fputs("t_s,pos_x_m,pos_y_m,pos_z_m,vel_x_mps,vel_y_mps,vel_z_mps,q_w,q_x,q_y,q_z,"
           "w_x_rads,w_y_rads,w_z_rads,mach,qbar_pa,alpha_rad,"
           "delta_0_rad,delta_1_rad,delta_2_rad,delta_3_rad", f);
     if (closed_loop)
@@ -188,47 +188,73 @@ static void csv_closed_loop_cols(FILE *f, const flight_core_t *c, const flight_c
             c->est.q.w, c->est.q.x, c->est.q.y, c->est.q.z);
 }
 
+/* Rail exit and apogee of a flight, NAN until reached. */
+typedef struct {
+    double rail_exit_t_s, apogee_m, apogee_t_s;
+} events_t;
+
+/* Records the events reached by the state p at its time; true once past apogee. */
+static bool track_events(events_t *ev, const plant_t *p)
+{
+    if (!p->on_rail && isnan(ev->rail_exit_t_s))
+        ev->rail_exit_t_s = p->t_s;
+    if (!isnan(ev->rail_exit_t_s) && isnan(ev->apogee_m) && p->vel_w[2] <= 0.0) {
+        ev->apogee_m = p->pos_w[2];
+        ev->apogee_t_s = p->t_s;
+    }
+    return !isnan(ev->apogee_m);
+}
+
+/* One control tick of SUBSTEPS plant steps, canards from servo (stepped along) or at zero without one;
+   writes the CSV row of the tick's start state, no line end. False with the reason in err on a plant failure. */
+static bool plant_tick(plant_t *p, const plant_config_t *cfg, servo_model_t *servo, FILE *csv,
+                       char *err, size_t err_len)
+{
+    const double h_s = CONTROL_TICK_MS / 1000.0 / SUBSTEPS;
+    if (p->t_s >= MAX_FLIGHT_S) {
+        snprintf(err, err_len, "no apogee within %.0f s", MAX_FLIGHT_S);
+        return false;
+    }
+    const plant_t start = *p;
+    for (int k = 0; k < SUBSTEPS; k++) {
+        if (servo)
+            servo_model_step(servo, h_s);
+        const double *delta = servo ? servo->pos : ZERO_DELTA;
+        if (!plant_step(p, cfg, delta, h_s, err, err_len))
+            return false;
+        if (k == 0 && csv)
+            csv_row(csv, start.t_s, &start, &p->diag, delta);
+    }
+    return true;
+}
+
 /* Flies from ignition to apogee with the canards at zero; false with the reason in err on a plant failure. */
 static bool fly_open_loop(const plant_config_t *cfg, FILE *csv, result_t *r, char *err, size_t err_len)
 {
-    const double tick_s = CONTROL_TICK_MS / 1000.0, h_s = tick_s / SUBSTEPS;
     const double burnout_t_s = cfg->aero->mass[cfg->aero->n_mass - 1].t_s;
     plant_t p;
     plant_init(&p, cfg);
-    *r = (result_t){.rail_exit_t_s = NAN, .burnout_speed_ms = NAN, .burnout_air_angle_deg = NAN,
-                    .apogee_m = NAN, .apogee_t_s = NAN};
+    events_t ev = {NAN, NAN, NAN};
+    *r = (result_t){.burnout_speed_mps = NAN, .burnout_air_angle_deg = NAN};
     if (csv)
         csv_header(csv, false);
-    for (long n = 0;; n++) {
-        const double t = (double)n * tick_s;
-        if (!p.on_rail && isnan(r->rail_exit_t_s))
-            r->rail_exit_t_s = t;
-        if (t >= burnout_t_s && isnan(r->burnout_speed_ms)) {
+    while (!track_events(&ev, &p)) {
+        if (p.t_s >= burnout_t_s && isnan(r->burnout_speed_mps)) {
             double v_air[3];
             for (int i = 0; i < 3; i++)
                 v_air[i] = p.vel_w[i] - cfg->wind_w[i];
-            r->burnout_speed_ms = dvec3_norm(v_air);
+            r->burnout_speed_mps = dvec3_norm(v_air);
             r->burnout_air_angle_deg = atan2(hypot(v_air[0], v_air[1]), v_air[2]) / SIM_DEG2RAD;
         }
-        if (!isnan(r->rail_exit_t_s) && p.vel_w[2] <= 0.0) {
-            r->apogee_m = p.pos_w[2];
-            r->apogee_t_s = t;
-            return true;
-        }
-        if (t >= MAX_FLIGHT_S) {
-            snprintf(err, err_len, "no apogee within %.0f s", MAX_FLIGHT_S);
+        if (!plant_tick(&p, cfg, NULL, csv, err, err_len))
             return false;
-        }
-        const plant_t start = p;
-        for (int k = 0; k < SUBSTEPS; k++) {
-            if (!plant_step(&p, cfg, ZERO_DELTA, h_s, err, err_len))
-                return false;
-            if (k == 0 && csv) {
-                csv_row(csv, t, &start, &p.diag, ZERO_DELTA);
-                fputc('\n', csv);
-            }
-        }
+        if (csv)
+            fputc('\n', csv);
     }
+    r->rail_exit_t_s = ev.rail_exit_t_s;
+    r->apogee_m = ev.apogee_m;
+    r->apogee_t_s = ev.apogee_t_s;
+    return true;
 }
 
 static bool all_finite(const float *v, size_t n)
@@ -296,7 +322,6 @@ static void append_phase(char *list, size_t size, const char *name)
 static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv, closed_result_t *r,
                             char *err, size_t err_len)
 {
-    const double tick_s = CONTROL_TICK_MS / 1000.0, h_s = tick_s / SUBSTEPS;
     const aero_model_t *m = cfg->aero;
     const double burnout_t_s = m->mass[m->n_mass - 1].t_s;
     const uint32_t pad_ticks = SEC_TO_TICKS(PAD_S);
@@ -314,8 +339,8 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
 
     *r = (closed_result_t){.arm_t_s = NAN, .burnout_tilt_deg = NAN, .burnout_tilt_dir_deg = NAN,
                            .window_end_tilt_deg = NAN, .apogee_m = NAN, .max_roll_rate_dps = NAN};
-    double dir[2] = {NAN, NAN}, apogee_t_s = NAN;
-    bool left_rail = false;
+    double dir[2] = {NAN, NAN};
+    events_t ev = {NAN, NAN, NAN};
     att_ctrl_phase_t phase = ATT_CTRL_IDLE;
     if (csv)
         csv_header(csv, true);
@@ -325,8 +350,7 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
         if (k == pad_ticks)
             r->pad_ready = core.est.calib.done && core.est.q_valid && core.datum.set;
         if (ignited) {
-            if (!p.on_rail)
-                left_rail = true;
+            const bool past_apogee = track_events(&ev, &p);
             if (p.t_s >= burnout_t_s && isnan(r->burnout_tilt_deg)) {
                 r->burnout_tilt_deg = tilt_deg(p.q);
                 r->burnout_tilt_dir_deg = tilt_azimuth_deg(p.q, dir);
@@ -335,17 +359,11 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
                 r->max_roll_rate_dps = fmax(r->max_roll_rate_dps, fabs(p.w_b[2]) / SIM_DEG2RAD);
             if (p.t_s >= burnout_t_s && isnan(r->window_end_tilt_deg) && p.diag.qbar_pa < AIRFRAME_QBAR_FLOOR_PA)
                 r->window_end_tilt_deg = tilt_deg(p.q);
-            if (left_rail && isnan(r->apogee_m) && p.vel_w[2] <= 0.0) {
-                r->apogee_m = p.pos_w[2];
-                apogee_t_s = p.t_s;
-                if (isnan(r->window_end_tilt_deg))
-                    r->window_end_tilt_deg = tilt_deg(p.q);
-            }
-            if (core.sm.state == FLIGHT_STATE_FALLING || p.t_s >= apogee_t_s + APOGEE_TAIL_S)
+            if (past_apogee && isnan(r->window_end_tilt_deg))
+                r->window_end_tilt_deg = tilt_deg(p.q);
+            if (core.sm.state == FLIGHT_STATE_FALLING || p.t_s >= ev.apogee_t_s + APOGEE_TAIL_S) {
+                r->apogee_m = ev.apogee_m;
                 return true;
-            if (p.t_s >= MAX_FLIGHT_S) {
-                snprintf(err, err_len, "no apogee within %.0f s", MAX_FLIGHT_S);
-                return false;
             }
         }
 
@@ -368,18 +386,12 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
         }
 
         servo_model_command(&servo, out.fin_cmd_rad, CONTROL_TICK_MS);
-        const plant_t start = p;
-        for (int j = 0; j < SUBSTEPS; j++) {
-            servo_model_step(&servo, h_s);
-            if (!ignited)
-                continue;
-            if (!plant_step(&p, cfg, servo.pos, h_s, err, err_len))
-                return false;
-            if (j == 0 && csv) {
-                csv_row(csv, start.t_s, &start, &p.diag, servo.pos);
-                csv_closed_loop_cols(csv, &core, &out);
-            }
-        }
+        if (!ignited)
+            continue;
+        if (!plant_tick(&p, cfg, &servo, csv, err, err_len))
+            return false;
+        if (csv)
+            csv_closed_loop_cols(csv, &core, &out);
     }
 }
 
@@ -456,7 +468,7 @@ int main(int argc, char **argv)
         .rail_tilt_deg = o.rail_tilt_deg,
         .rail_azimuth_deg = 0.0,
         /* The rail leans toward world +x; the headwind blows from there back over the pad. */
-        .wind_w = {-o.headwind_ms, 0.0, 0.0},
+        .wind_w = {-o.headwind_mps, 0.0, 0.0},
         .canard_roll_pos_deg = AIRFRAME_CANARD_ROLL_POS_DEG,
     };
 
@@ -477,7 +489,7 @@ int main(int argc, char **argv)
         if (!csv_ok)
             return EXIT_INPUT;
         printf("rail_exit_t_s %.6f\n", r.rail_exit_t_s);
-        printf("burnout_speed_ms %.6f\n", r.burnout_speed_ms);
+        printf("burnout_speed_mps %.6f\n", r.burnout_speed_mps);
         printf("burnout_air_angle_deg %.6f\n", r.burnout_air_angle_deg);
         printf("apogee_m %.6f\n", r.apogee_m);
         printf("apogee_t_s %.6f\n", r.apogee_t_s);

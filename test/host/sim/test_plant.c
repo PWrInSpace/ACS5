@@ -90,7 +90,7 @@ static void test_isa(void)
     CHECK_NEAR(a.p_pa, 101325.0, 1e-4);
     CHECK_NEAR(a.t_k, 288.15, 1e-4);
     CHECK_NEAR(a.rho_kgm3, 1.2250, 1e-4);
-    CHECK_NEAR(a.a_ms, 340.294, 1e-3);
+    CHECK_NEAR(a.a_mps, 340.294, 1e-3);
     CHECK(atmos_isa(1000.0, &a));
     CHECK_NEAR(a.p_pa, 89874.6, 1.0);
     CHECK(atmos_isa(-2000.0, &a));
@@ -140,7 +140,7 @@ static void test_rest_diagnostics(void)
         CHECK(p.diag.moment_b[i] == 0.0);
     }
     CHECK(p.diag.mass_kg == model.mass[0].mass_kg);
-    CHECK(p.diag.thrust_n == 0.0 && p.diag.airspeed_ms == 0.0 && p.diag.qbar_pa == 0.0);
+    CHECK(p.diag.thrust_n == 0.0 && p.diag.airspeed_mps == 0.0 && p.diag.qbar_pa == 0.0);
     CHECK(p.diag.mach == 0.0 && p.diag.alpha_rad == 0.0);
 }
 
