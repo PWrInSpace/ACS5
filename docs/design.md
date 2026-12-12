@@ -17,6 +17,7 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 
 - `AIRFRAME_CANARD_LOCK_TRAVEL_S`: time the mechanical canard lock needs to clear after it is commanded open, before the servos may push against it.
 - `AIRFRAME_ARM_MIN_ALTITUDE_M`: see [Altitude floor](#altitude-floor).
+- `AIRFRAME_MAX_BURN_S`: forces ACCELERATION to FREE_FLIGHT if burnout is never seen, for example with a frozen accelerometer. It must exceed the real burn with margin: 7 s against the nominal 3.5 s.
 - `AIRFRAME_MAX_COAST_S`: forces FREE_FLIGHT to FALLING if the barometer never reports apogee. It must exceed the real coast with margin: 25 s against the nominal 14.3 s.
 - `AIRFRAME_LAUNCH_CONFIRM_*`: after this long in ACCELERATION, a launch is undone if the barometer climbed less than the baro threshold and the IMU-integrated climb is below the IMU threshold. A launch that stands at that tick is confirmed, which [arming](#arming-trigger) waits for. Burnout is not counted before this point, so every motor flown must burn longer than `AIRFRAME_LAUNCH_CONFIRM_S`.
 - `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG`: direction of the pitch-over as a body azimuth, degrees from +X_b toward +Y_b; `maneuver_dir_w` (`control/tilt_setpoint.c`) maps it to the world-horizontal direction the attitude controller tilts toward.

@@ -11,6 +11,7 @@
 #define AIRFRAME_ARM_MIN_ALTITUDE_M        15.0f       /* AGL ground interlock; launch is confirmed at about 31 m */
 
 /* Flight state machine (flight/flight_sm.c) */
+#define AIRFRAME_MAX_BURN_S                7.0f        /* nominal burn is 3.5 s */
 #define AIRFRAME_MAX_COAST_S               25.0f       /* nominal coast is 14.3 s */
 #define AIRFRAME_LAUNCH_CONFIRM_S          1.0f
 #define AIRFRAME_LAUNCH_CONFIRM_BARO_M     10.0f

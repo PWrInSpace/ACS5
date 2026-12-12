@@ -191,6 +191,29 @@ static void test_imu_loss_after_arming_aborts(void)
     for (int i = 0; i < 4; i++) CHECK(s->out.fin_cmd_rad[i] == 0.0f);
 }
 
+static void test_imu_loss_in_boost_reaches_falling_on_baro(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    pad(s, PAD_S, 0.0f);
+    boost(s, 1.5f, 0.0f);
+    CHECK(s->c.sm.state == FLIGHT_STATE_ACCELERATION);
+
+    s->imu_dead = true;
+    boost(s, 0.5f, 0.0f);
+    CHECK(s->c.sm.state == FLIGHT_STATE_FREE_FLIGHT);
+
+    int k_apogee = -1;
+    while (s->c.sm.state == FLIGHT_STATE_FREE_FLIGHT && s->k < 60 * (int)CONTROL_LOOP_HZ) {
+        coast(s, CONTROL_DT_S);
+        if (k_apogee < 0 && s->v <= 0.0f) k_apogee = s->k;
+    }
+    printf("  FALLING %.2f s after the true apogee\n", (float)(s->k - k_apogee) * CONTROL_DT_S);
+    CHECK(s->c.sm.state == FLIGHT_STATE_FALLING);
+    CHECK(k_apogee >= 0);
+    CHECK_LT((float)(s->k - k_apogee) * CONTROL_DT_S, 3.0f);
+}
+
 static float azimuth_deg(const float d[2]) { return atan2f(d[1], d[0]) * RAD2DEG; }
 
 static void test_direction_latched_from_pad(void)
@@ -234,6 +257,7 @@ int main(void)
     test_lock_and_fins_through_false_launch();
     test_arms_after_confirm();
     test_imu_loss_after_arming_aborts();
+    test_imu_loss_in_boost_reaches_falling_on_baro();
     test_direction_latched_from_pad();
     return test_report("flight_pipeline");
 }

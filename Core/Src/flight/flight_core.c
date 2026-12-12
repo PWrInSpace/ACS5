@@ -6,6 +6,8 @@
 #include "flight/estimator_policy.h"
 #include "utils/mathx.h"
 
+#include <math.h>
+
 /* Horizon of flight_sm's baro velocity filter: past this its output is frozen. */
 #define BARO_VEL_MAX_AGE_US 500000u
 /* 5x the worst publish gap (two polls on a temperature cycle); well inside the
@@ -80,13 +82,16 @@ static attitude_input_t build_est_input(const flight_core_t *c, const flight_cor
 
 static void step_state_machine(flight_core_t *c, const baro_tick_t *baro)
 {
+    /* Without the IMU the estimator's altitude and velocity freeze: fall back to the baro. */
+    const bool imu_lost = attitude_imu_lost(&c->est);
     const flight_sm_input_t sm_in = {
         .az_mps2    = c->est.acc_original[BODY_AXIS_ROLL],
-        .alt_m      = c->est.pos[2],
+        .imu_lost   = imu_lost,
+        .alt_m      = imu_lost ? c->baro_alt_m : c->est.pos[2],
         .baro_alt_m = c->baro_alt_m,
         .baro_fresh = baro->fresh,
         .baro_dt_s  = baro->dt_s,
-        .vel_z_mps  = c->est.vel[2],
+        .vel_z_mps  = imu_lost ? NAN : c->est.vel[2],
     };
     (void)flight_sm_step(&c->sm, &sm_in);
 }

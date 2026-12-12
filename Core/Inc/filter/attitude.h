@@ -98,6 +98,9 @@ typedef struct
 void attitude_init(attitude_t *est, const attitude_config_t *cfg);
 void attitude_update(attitude_t *est, const attitude_input_t *in);
 
+/* True once the IMU has been stale longer than imu_max_stale_s: q, vel and pos are frozen. */
+bool attitude_imu_lost(const attitude_t *est);
+
 /* Soft standby reset: clears kinematics, accel bias and ring; keeps quat, calib and gyro bias. */
 void attitude_reset(attitude_t *est);
 

@@ -26,6 +26,7 @@ typedef struct
     float    baro_vel_tau_s;      /* vz low-pass time constant, s */
     float    baro_vel_min_span_s; /* shortest span the vz difference is taken over, s */
     uint32_t post_falling_timeout_ticks;  /* mission_complete latches this long after FALLING entry */
+    uint32_t max_burn_ticks;      /* ACCEL->FREE_FLIGHT regardless of accel, after launch confirmation */
     uint32_t max_coast_ticks;     /* FREE_FLIGHT->FALLING regardless of baro */
     /* After launch_confirm_ticks in ACCELERATION, back to STANDBY if the baro climbed
      * less than launch_confirm_baro_m AND the IMU climb is below launch_confirm_imu_m. */
@@ -39,7 +40,8 @@ flight_sm_config_t flight_sm_config_default(void);
 typedef struct
 {
     float az_mps2;      /* body-Z accel, ring-buffer averaged (acc_original[2]) */
-    float alt_m;        /* fused altitude (estimator pos[2]) */
+    bool  imu_lost;     /* accel stale past the estimator's limit: az_mps2 is frozen */
+    float alt_m;        /* fused altitude (estimator pos[2]), or baro altitude while imu_lost */
     float baro_alt_m;   /* raw barometric altitude */
     bool  baro_fresh;   /* new baro sample this tick */
     float baro_dt_s;    /* measured baro publish interval, s; valid when baro_fresh */

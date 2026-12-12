@@ -217,6 +217,38 @@ static void test_coast_timeout_reaches_falling(void)
     CHECK(sm.state == FLIGHT_STATE_FALLING);
 }
 
+static void test_burn_timeout_reaches_free_flight(void)
+{
+    flight_sm_config_t cfg = flight_sm_config_default();
+    flight_sm_t sm;
+    flight_sm_init(&sm, &cfg);
+    step_n(&sm, cfg.launch_debounce, 20.0f, 0, 0, false, CONTROL_DT_S);
+    CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
+
+    step_n(&sm, (int)cfg.max_burn_ticks - 1, 20.0f, 100, 100, false, CONTROL_DT_S);
+    CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
+    step_n(&sm, 1, 20.0f, 100, 100, false, CONTROL_DT_S);
+    CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
+}
+
+static void test_imu_loss_after_confirm_reaches_free_flight(void)
+{
+    flight_sm_config_t cfg = flight_sm_config_default();
+    flight_sm_t sm;
+    flight_sm_init(&sm, &cfg);
+    flight_sm_input_t lost = { .az_mps2 = 20.0f, .imu_lost = true, .alt_m = 50.0f, .baro_alt_m = 50.0f };
+
+    step_n(&sm, cfg.launch_debounce, 20.0f, 0, 0, false, CONTROL_DT_S);
+    flight_sm_step(&sm, &lost);
+    CHECK(sm.state == FLIGHT_STATE_ACCELERATION);   /* before the confirm tick */
+
+    step_n(&sm, (int)cfg.launch_confirm_ticks, 20.0f, 0, 0, false, CONTROL_DT_S);
+    CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
+    flight_sm_step(&sm, &lost);
+    CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
+    CHECK(sm.peak_alt == 50.0f);
+}
+
 /* The baro velocity filter starts from the estimator's speed at burnout, not from zero. */
 static void test_burnout_seeds_baro_velocity(void)
 {
@@ -381,6 +413,8 @@ int main(void)
     test_weak_real_launch_is_kept();
     test_launch_without_baro_is_kept();
     test_coast_timeout_reaches_falling();
+    test_burn_timeout_reaches_free_flight();
+    test_imu_loss_after_confirm_reaches_free_flight();
     test_burnout_seeds_baro_velocity();
     test_early_burnout_still_faces_launch_confirm();
     test_real_launch_reaches_free_flight();

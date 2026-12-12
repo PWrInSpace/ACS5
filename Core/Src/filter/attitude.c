@@ -148,6 +148,11 @@ static void gyro_bias_update(attitude_t *est, const attitude_input_t *in, const 
         est->gyro_bias[i] += alpha * (in->gyro_rads[i] - est->gyro_bias[i]);
 }
 
+bool attitude_imu_lost(const attitude_t *est)
+{
+    return (float)est->imu_stale_ticks * est->cfg.dt_s > est->cfg.imu_max_stale_s;
+}
+
 void attitude_update(attitude_t *est, const attitude_input_t *in)
 {
     const float dt = est->cfg.dt_s;
@@ -158,7 +163,7 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     if (!in->imu_valid) {
         est->rate_fresh = false;
         est->imu_stale_ticks++;
-        if ((float)est->imu_stale_ticks * dt > est->cfg.imu_max_stale_s)
+        if (attitude_imu_lost(est))
             est->q_valid = false;
         return;
     }
