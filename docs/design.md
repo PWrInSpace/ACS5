@@ -143,7 +143,7 @@ Gravity seeding reads the accelerometer as gravity, so it is gated with the corr
 
 ### Standby drift reset ordering
 
-On the pad the flight task periodically resets the attitude estimator to discard accumulated drift. The reset runs after the log and telemetry blocks of the same tick. `STANDBY_RESET_INTERVAL` is a whole multiple of both cadences, so resetting first would make every reset-tick log row show zeroed velocity/position and an identity attitude, losing the one sample per period that records how much drift was discarded. The reset is safe at that point because `flight_sm` reads only `az_mps2` in STANDBY and the reset leaves `acc_original` untouched.
+On the pad the flight task periodically resets the attitude estimator's velocity, position and accel averaging ring to discard accumulated drift; the accel and gyro biases and the Mahony integral are kept, since the accel bias converges over about 100 s. The reset runs after the log and telemetry blocks of the same tick. `STANDBY_RESET_INTERVAL` is a whole multiple of both cadences, so resetting first would make every reset-tick log row show zeroed velocity/position and an identity attitude, losing the one sample per period that records how much drift was discarded. The reset is safe at that point because `flight_sm` reads only `az_mps2` in STANDBY and the reset leaves `acc_original` untouched.
 
 ## Memory and DMA
 

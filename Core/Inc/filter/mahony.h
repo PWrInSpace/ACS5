@@ -19,7 +19,6 @@ typedef struct
 } mahony_t;
 
 void mahony_init(mahony_t *m);
-void mahony_reset_integral(mahony_t *m);
 
 /* Accel (+ optional mag) feedback correction, then integrate body rates into q.
  * avg[] and mag_ut[] are both body frame; the drivers remap them. */

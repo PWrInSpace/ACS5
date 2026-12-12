@@ -381,6 +381,28 @@ static void test_pad_gyro_bias_is_removed_before_flight(void)
         CHECK_NEAR(est.ang_vel[i], 0.0f, 1e-4f);
 }
 
+/* The standby reset every 24 s keeps the accel bias, which converges over about 100 s. */
+static void test_accel_bias_survives_standby_resets(void)
+{
+    attitude_config_t cfg = attitude_config_default();
+    cfg.require_calib = false;
+    attitude_t est;
+    attitude_init(&est, &cfg);
+
+    const float bias = 0.05f;   /* m/s^2 along the vertical */
+    attitude_input_t in = level_input();
+    in.accel_mps2[2] += bias;
+    in.zupt_active = true;
+
+    for (int k = 1; k <= (int)SEC_TO_TICKS(60.0f); k++) {
+        attitude_update(&est, &in);
+        if (k % SEC_TO_TICKS(24.0f) == 0) attitude_reset(&est);
+    }
+    /* 60 s of a 100 s first-order convergence reach 45 % of the bias. */
+    printf("  accel bias after 60 s with resets: %.4f of %.4f m/s2\n", est.acc_bias_w[2], bias);
+    CHECK_NEAR(est.acc_bias_w[2], bias * (1.0f - expf(-0.6f)), 0.2f * bias);
+}
+
 /* A bump on the rail is motion, not bias: the pad estimate must not absorb it. */
 static void test_pad_bump_does_not_corrupt_gyro_bias(void)
 {
@@ -500,6 +522,7 @@ int main(void)
 {
     test_gravity_init_level();
     test_pad_gyro_bias_is_removed_before_flight();
+    test_accel_bias_survives_standby_resets();
     test_pad_bump_does_not_corrupt_gyro_bias();
     test_gyro_bias_recovers_from_motion_at_power_up();
     test_slow_rail_raise_is_not_learned_as_bias();

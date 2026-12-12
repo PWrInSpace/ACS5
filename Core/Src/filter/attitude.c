@@ -94,9 +94,7 @@ void attitude_reset(attitude_t *est)
         est->last_good_acc_original[i] = 0.0f;
 
     est->prev_gyro[0] = est->prev_gyro[1] = est->prev_gyro[2] = 0.0f;
-    mahony_reset_integral(&est->mahony);
-    est->acc_bias_w[0] = est->acc_bias_w[1] = est->acc_bias_w[2] = 0.0f;
-    /* Preserve quaternion, calib, gyro bias and mag reference (soft standby reset). */
+    /* Learned state survives: the accel bias converges over about 100 s, longer than the reset period. */
 }
 
 /* True after still_time_s of continuous stillness. Gravity direction catches slow tilts;

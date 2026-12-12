@@ -15,11 +15,6 @@ void mahony_init(mahony_t *m)
     m->ref_mag_h[1] = 0.0f;
 }
 
-void mahony_reset_integral(mahony_t *m)
-{
-    m->integral[0] = m->integral[1] = m->integral[2] = 0.0f;
-}
-
 void mahony_update(mahony_t *m,
                    quat_t *q,
                    quat_t *last_good_q,
