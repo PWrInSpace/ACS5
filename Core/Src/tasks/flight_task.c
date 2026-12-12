@@ -474,24 +474,7 @@ static void report_state_change(void)
     {
         camera_set_enabled(true);
         g_camera_on = true;
-        USB_PRINTF("[CAM] SPLIT V3 MOSFET HIGH\r\n");
     }
-
-    if (g_core.sm.state == FLIGHT_STATE_FALLING)
-        USB_PRINTF("[LOG] cutoff in %.1f s\r\n",
-                   (float)g_core.sm.cfg.post_falling_timeout_ticks * CONTROL_DT_S);
-}
-
-static void report_ctrl_changes(ctrl_arm_state_t prev_arm, att_ctrl_phase_t prev_phase)
-{
-    if (g_core.arm.state != prev_arm)
-        USB_PRINTF("[CTRL] arm %s -> %s at %.1f m AGL\r\n",
-                   ctrl_arm_state_name(prev_arm), ctrl_arm_state_name(g_core.arm.state),
-                   g_core.baro_alt_m);
-    if (g_core.ctrl.phase != prev_phase)
-        USB_PRINTF("[CTRL] phase %s -> %s | tilt=%.1f deg\r\n",
-                   att_ctrl_phase_name(prev_phase), att_ctrl_phase_name(g_core.ctrl.phase),
-                   hypotf(g_core.ctrl.tilt_meas[0], g_core.ctrl.tilt_meas[1]) * RAD2DEG);
 }
 
 /* Canard commands to the servos (per-channel sign: AIRFRAME_CANARD_SERVO_SIGN) and the lock. */
@@ -659,9 +642,7 @@ void StartFlightTask(void *argument)
         const bool baro_new = poll_baro();
         const flight_core_input_t in = build_core_input(imu_ok, mag_ok, baro_new);
 
-        const flight_state_t   prev_state = g_core.sm.state;
-        const ctrl_arm_state_t prev_arm   = g_core.arm.state;
-        const att_ctrl_phase_t prev_phase = g_core.ctrl.phase;
+        const flight_state_t prev_state = g_core.sm.state;
         flight_core_output_t out;
         flight_tick(&g_core, &in, &out);
 
@@ -672,7 +653,6 @@ void StartFlightTask(void *argument)
         }
         if (g_core.sm.state != prev_state)
             report_state_change();
-        report_ctrl_changes(prev_arm, prev_phase);
         drive_actuators(&out);
 
         const bool do_log       = log_due();

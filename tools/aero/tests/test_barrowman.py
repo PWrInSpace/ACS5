@@ -1,4 +1,5 @@
 import math
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -13,7 +14,7 @@ from acs5_aero.barrowman import (
     total_normal,
 )
 from acs5_aero.errors import AeroError, MachOutOfRange
-from acs5_aero.rocket import FinSet, Rocket
+from acs5_aero.rocket import FinSet, NoseShape, Rocket
 
 
 def _rect_fin(span: float, chord: float, x_le: float, count: int = 4) -> FinSet:
@@ -77,7 +78,7 @@ def _total(mach: float) -> tuple[float, float]:
 @pytest.mark.parametrize(
     ("shape", "factor"), [("cone", 2.0 / 3.0), ("ogive", 0.466), ("vonkarman", 0.5)]
 )
-def test_nose(simple_rocket: Rocket, shape: str, factor: float) -> None:
+def test_nose(simple_rocket: Rocket, shape: NoseShape, factor: float) -> None:
     rocket = replace(simple_rocket, nose=replace(simple_rocket.nose, shape=shape, length_m=0.3))
     c = nose_normal(rocket, 0.3)
     assert c.cna_per_rad == 2.0
@@ -172,7 +173,7 @@ def test_mach_max_allowed_above_rejected(rect_rocket: Rocket) -> None:
 
 @pytest.mark.parametrize("mach", [-0.01, 0.81, math.nan, math.inf])
 def test_every_mach_function_guards(rect_rocket: Rocket, mach: float) -> None:
-    calls = [
+    calls: list[Callable[[], object]] = [
         lambda: nose_normal(rect_rocket, mach),
         lambda: fin_single_cna(rect_rocket.tail, 0.05, S_REF, mach),
         lambda: fin_set_normal(rect_rocket.tail, rect_rocket, mach),

@@ -7,7 +7,7 @@ import pytest
 from acs5_aero.errors import AeroError
 from acs5_aero.mass import MassProps, dry_mass_props, mass_props, nose_profile
 from acs5_aero.motor import Motor
-from acs5_aero.rocket import FinSet, MassOverride, PointMass, Rocket
+from acs5_aero.rocket import FinSet, MassOverride, NoseShape, PointMass, Rocket
 
 
 def _bare(rocket: Rocket) -> Rocket:
@@ -57,7 +57,7 @@ def test_single_tube(simple_rocket: Rocket) -> None:
     assert p.iyy_kgm2 == pytest.approx(expected.iyy_kgm2, rel=1e-12)
 
 
-def _nose_only(rocket: Rocket, shape: str) -> Rocket:
+def _nose_only(rocket: Rocket, shape: NoseShape) -> Rocket:
     bare = _bare(rocket)
     return replace(bare, nose=replace(rocket.nose, shape=shape))
 
@@ -87,7 +87,7 @@ def test_cone_shell_at_mid_wall_radius(simple_rocket: Rocket) -> None:
 
 
 @pytest.mark.parametrize("shape", ["cone", "ogive", "vonkarman"])
-def test_nose_profile_end_points(simple_rocket: Rocket, shape: str) -> None:
+def test_nose_profile_end_points(simple_rocket: Rocket, shape: NoseShape) -> None:
     nose = replace(simple_rocket.nose, shape=shape)
     radius = simple_rocket.body.diameter_m / 2
     r = nose_profile(nose, radius, np.array([0.0, nose.length_m]))
@@ -112,7 +112,7 @@ def test_ogive_shell_against_fine_integral(simple_rocket: Rocket) -> None:
 
 
 @pytest.mark.parametrize("shape", ["ogive", "vonkarman"])
-def test_curved_noses_are_fuller_than_cone(simple_rocket: Rocket, shape: str) -> None:
+def test_curved_noses_are_fuller_than_cone(simple_rocket: Rocket, shape: NoseShape) -> None:
     cone = dry_mass_props(_nose_only(simple_rocket, "cone"))
     curved = dry_mass_props(_nose_only(simple_rocket, shape))
     assert curved.mass_kg > cone.mass_kg

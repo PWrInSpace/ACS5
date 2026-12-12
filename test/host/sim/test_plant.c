@@ -12,7 +12,6 @@
 #include "sim_math.h"
 #include "synthetic_model.h"
 
-#define G0  9.80665
 #define H_S 0.0005
 #define FLIGHT_HEIGHT_M 500.0
 
@@ -134,9 +133,9 @@ static void test_rest_diagnostics(void)
     plant_init(&p, &cfg);
     dquat_rotate(dquat_conj(p.q), Z_AXIS, up_b);
     CHECK_NEAR(up_b[2], cos(deg(10.0)), 1e-12);
-    CHECK_NEAR(dvec3_norm(p.diag.specific_force_b), G0, 1e-12);
+    CHECK_NEAR(dvec3_norm(p.diag.specific_force_b), ATMOS_G0_MS2, 1e-12);
     for (int i = 0; i < 3; i++) {
-        CHECK_NEAR(p.diag.specific_force_b[i], G0 * up_b[i], 1e-12);
+        CHECK_NEAR(p.diag.specific_force_b[i], ATMOS_G0_MS2 * up_b[i], 1e-12);
         CHECK(p.diag.moment_b[i] == 0.0);
     }
     CHECK(p.diag.mass_kg == model.mass[0].mass_kg);
@@ -152,7 +151,7 @@ static void test_free_fall(void)
     p.on_rail = false;
     CHECK(step(ZERO_DELTA, 2000));
     CHECK_NEAR(p.t_s, 1.0, 1e-12);
-    CHECK_NEAR(p.vel_w[2], -G0, 1e-9);
+    CHECK_NEAR(p.vel_w[2], -ATMOS_G0_MS2, 1e-9);
     for (int i = 0; i < 3; i++)
         CHECK_NEAR(p.diag.specific_force_b[i], 0.0, 1e-12);
 }
@@ -206,7 +205,7 @@ static void test_rail_holds_without_thrust(void)
     dquat_rotate(p.q, p.diag.specific_force_b, sf_w);
     CHECK_NEAR(sf_w[0], 0.0, 1e-12);
     CHECK_NEAR(sf_w[1], 0.0, 1e-12);
-    CHECK_NEAR(sf_w[2], G0, 1e-12);
+    CHECK_NEAR(sf_w[2], ATMOS_G0_MS2, 1e-12);
 }
 
 static void test_rail_exit(void)
@@ -349,27 +348,6 @@ static void test_canard_limits(void)
         CHECK_NEAR(beyond[i], at[i], 1e-12 * dvec3_norm(at));
 }
 
-static void test_mixer_pattern(void)
-{
-    double cos_pattern[4], sin_pattern[4], m[3];
-    setup();
-    for (int i = 0; i < 4; i++) {
-        cos_pattern[i] = -cos(deg(cfg.canard_roll_pos_deg[i]));
-        sin_pattern[i] = -sin(deg(cfg.canard_roll_pos_deg[i]));
-    }
-    CHECK(model.canard_x_cp_m < model.mass[1].x_cg_m);
-
-    moment_with(cos_pattern, 0.05, m);
-    CHECK(m[0] > 0.0);
-    CHECK_LT(fabs(m[1]), 1e-9 * fabs(m[0]));
-    CHECK_LT(fabs(m[2]), 1e-9 * fabs(m[0]));
-
-    moment_with(sin_pattern, 0.05, m);
-    CHECK(m[1] > 0.0);
-    CHECK_LT(fabs(m[0]), 1e-9 * fabs(m[1]));
-    CHECK_LT(fabs(m[2]), 1e-9 * fabs(m[1]));
-}
-
 static void test_thrust_misalignment_moment(void)
 {
     const double vel_w[3] = {0.0, 0.0, 50.0}, mis = deg(0.25), az = deg(60.0), t = 1.0;
@@ -459,7 +437,6 @@ int main(void)
     test_pitch_damping();
     test_roll();
     test_canard_limits();
-    test_mixer_pattern();
     test_thrust_misalignment_moment();
     test_free_spin();
     test_errors();

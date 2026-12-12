@@ -138,7 +138,6 @@ static float gyro_sensitivity(iim42653_gyro_fsr_t fsr)
 {
     static const float table[] =
         {8.2f, 16.4f, 32.8f, 65.5f, 131.0f, 262.0f, 524.3f, 1048.6f};
-    /* The 3-bit field can only index 0..7, which the table covers exactly. */
     return table[(uint8_t)fsr >> 5U];
 }
 

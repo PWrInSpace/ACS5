@@ -149,20 +149,13 @@ static void test_boost_velocity_and_qbar_track_truth(void)
     CHECK_NEAR(q_half_est, q_half_true, 0.1f * q_half_true);
 }
 
-static void test_lock_follows_launch(void)
+static void test_lock_and_fins_through_false_launch(void)
 {
     sim_t *s = &g_sim;
     sim_init(s);
     fly_with_false_launch(s);
     CHECK(s->lock_mismatch == 0);
     CHECK(s->out.lock_open);
-}
-
-static void test_fins_neutral_until_armed(void)
-{
-    sim_t *s = &g_sim;
-    sim_init(s);
-    fly_with_false_launch(s);
     CHECK(s->k_arm >= 0);
     CHECK(s->fins_before_arm == 0);
     CHECK(s->fins_moved);
@@ -238,8 +231,7 @@ static void test_direction_latched_from_pad(void)
 int main(void)
 {
     test_boost_velocity_and_qbar_track_truth();
-    test_lock_follows_launch();
-    test_fins_neutral_until_armed();
+    test_lock_and_fins_through_false_launch();
     test_arms_after_confirm();
     test_imu_loss_after_arming_aborts();
     test_direction_latched_from_pad();

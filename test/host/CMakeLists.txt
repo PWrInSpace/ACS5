@@ -13,8 +13,10 @@ target_compile_options(host_test_flags INTERFACE -O2 -Wall -Wextra -Werror -UNDE
 target_link_libraries(host_test_flags INTERFACE m)
 if(ACS5_SANITIZE)
     target_compile_options(host_test_flags INTERFACE
-        -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
-    target_link_options(host_test_flags INTERFACE -fsanitize=address,undefined)
+        -fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow
+        -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    target_link_options(host_test_flags INTERFACE
+        -fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow)
 endif()
 
 # acs5_host_test(<test source without .c> [<module sources relative to Core/Src>...] [LIBS <libraries>...])
@@ -74,7 +76,7 @@ acs5_host_test(sim/test_mixer_plant control/mixer_x.c LIBS sim_lib)
 add_executable(sim6dof sim/sim6dof.c)
 target_link_libraries(sim6dof PRIVATE sim_lib flight_core_lib)
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 add_test(NAME log_sample_write
          COMMAND test_log_record write ${CMAKE_CURRENT_BINARY_DIR}/sample_log.bin)
 set_tests_properties(log_sample_write PROPERTIES FIXTURES_SETUP log_sample TIMEOUT 60)

@@ -120,11 +120,9 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
         for (int i = 0; i < 3; i++) u[i] = acc[i] / mag;
 
     if (quiet && est->still_anchor_valid) {
-        const float *a = est->still_anchor;
-        const float cx = u[1]*a[2] - u[2]*a[1];
-        const float cy = u[2]*a[0] - u[0]*a[2];
-        const float cz = u[0]*a[1] - u[1]*a[0];
-        quiet = (cx*cx + cy*cy + cz*cz) <= sinf(c->still_tilt_rad) * sinf(c->still_tilt_rad);
+        float cross[3];
+        vec3_cross(u, est->still_anchor, cross);
+        quiet = vec3_dot(cross, cross) <= sinf(c->still_tilt_rad) * sinf(c->still_tilt_rad);
     }
 
     if (!quiet || !est->still_anchor_valid) {

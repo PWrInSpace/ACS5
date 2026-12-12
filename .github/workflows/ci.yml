@@ -19,6 +19,16 @@ jobs:
       - name: Test (ASan + UBSan)
         run: ctest --preset host -j"$(nproc)"
 
+  python-lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Ruff
+        run: uv run --directory tools/aero ruff check . ../decode_log.py ../../test/host
+      - name: Mypy
+        run: uv run --directory tools/aero mypy src tests ../decode_log.py ../../test/host
+
   firmware:
     runs-on: ubuntu-24.04
     strategy:

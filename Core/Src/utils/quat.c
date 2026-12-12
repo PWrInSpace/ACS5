@@ -36,8 +36,6 @@ void quat_rotate(quat_t q, const float v[3], float out[3])
 
 float quat_wrap_pi(float a)
 {
-    /* Both flight callers pass |a| <= 2*pi, where the two adjustments below
-     * already complete the wrap; fmodf is only needed for arbitrary inputs. */
     if (fabsf(a) > 2.0f * PI_F) a = fmodf(a, 2.0f * PI_F);
     if (a >   PI_F) a -= 2.0f * PI_F;
     if (a <= -PI_F) a += 2.0f * PI_F;

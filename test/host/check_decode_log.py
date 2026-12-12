@@ -4,26 +4,27 @@ import pathlib
 import struct
 import sys
 import zlib
+from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
 import decode_log
 
 
-def _drain(buf):
+def _drain(buf: bytes) -> tuple[list[list[decode_log.Cell]], tuple[int, int, int, int]]:
     """Decode buf; return (rows, (records, seq gaps, corrupt bytes, tail bytes))."""
     stats = decode_log.Stats()
     rows = list(decode_log.decode(buf, stats))
     return rows, (stats.records, stats.seq_missing, stats.corrupt_bytes, stats.tail_bytes)
 
 
-def _sealed(body):
+def _sealed(body: bytes) -> bytes:
     """body followed by its CRC-32, as a record ends."""
     return body + struct.pack("<I", zlib.crc32(body))
 
 
 buf = pathlib.Path(sys.argv[1]).read_bytes()
 raw, (records, gaps, corrupt, tail) = _drain(buf)
-rows = [dict(zip(decode_log.COLUMNS, r, strict=True)) for r in raw]
+rows: list[dict[str, Any]] = [dict(zip(decode_log.COLUMNS, r, strict=True)) for r in raw]
 
 assert len(decode_log.COLUMNS) == len(set(decode_log.COLUMNS))
 assert (records, gaps, corrupt, tail) == (3, 1, 0, 1024), (records, gaps, corrupt, tail)
@@ -36,7 +37,7 @@ assert all(abs(r["q_w"] - math.cos(0.25)) < 1e-6 and abs(r["q_z"] - math.sin(0.2
 for axis, column in ((1, "eul_x_deg"), (2, "eul_y_deg")):
     q = [math.cos(0.125), 0.0, 0.0, 0.0]
     q[axis] = math.sin(0.125)
-    cells = dict(zip(("q_w", "q_x", "q_y", "q_z", "eul_x_deg", "eul_y_deg", "eul_z_deg", "roll_twist_deg"),
+    cells: dict[str, Any] = dict(zip(("q_w", "q_x", "q_y", "q_z", "eul_x_deg", "eul_y_deg", "eul_z_deg", "roll_twist_deg"),
                      decode_log._attitude(q), strict=True))
     assert abs(cells[column] - math.degrees(0.25)) < 1e-9 and abs(cells["roll_twist_deg"]) < 1e-9, cells
 assert rows[0]["gnss_lat_1e7"] == 521234567 and rows[0]["gyro_bias_n"] == 12345

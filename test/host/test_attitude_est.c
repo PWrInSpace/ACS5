@@ -32,8 +32,8 @@ static void test_gravity_init_level(void)
     CHECK(est.q_valid);
     float euler[3];
     attitude_euler(&est, euler);
-    CHECK_NEAR(euler[0], 0.0f, 0.05f);   /* roll ~0 */
-    CHECK_NEAR(euler[1], 0.0f, 0.05f);   /* pitch ~0 */
+    CHECK_NEAR(euler[0], 0.0f, 0.05f);
+    CHECK_NEAR(euler[1], 0.0f, 0.05f);
     /* An inverted Z reaches the same two Euler angles through a 180 deg flip. */
     CHECK(est.q.w > 0.99f);
 }

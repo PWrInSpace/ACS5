@@ -11,7 +11,7 @@ flight-phase detection, SD flight log and GNSS.
 |---|---|
 | `arm-none-eabi-gcc` 13.2 with newlib | firmware |
 | CMake ≥ 3.22, Ninja | all builds |
-| host `gcc`, Python 3 | host tests, log decoder |
+| host `gcc`, Python ≥ 3.10 | host tests, log decoder |
 | `uv` | aerodynamic model (`tools/aero`), its tests and the simulator runs (skipped without it) |
 | `dfu-util`, or an ST-Link with OpenOCD / STM32CubeProgrammer | flashing |
 | STM32CubeMX 6.17 | only to change `ACS5.ioc` |
@@ -233,8 +233,8 @@ left behind. `acs5-aero report <rocket.toml>` prints the report only. File forma
 
 ```bash
 uv run --directory tools/aero pytest
-uv run --directory tools/aero ruff check     # lint
-uv run --directory tools/aero mypy src       # strict typing
+uv run --directory tools/aero ruff check . ../decode_log.py ../../test/host         # lint
+uv run --directory tools/aero mypy src tests ../decode_log.py ../../test/host  # strict typing
 ```
 
 Cross-check against OpenRocket 24.12 (needs Java 17+; not part of the test run above):

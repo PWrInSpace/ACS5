@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -82,6 +83,6 @@ def test_roll_damping_scales_with_fin_count(rocket: Rocket) -> None:
 
 
 @pytest.mark.parametrize("func", [roll_forcing_per_fin, roll_damping])
-def test_mach_above_limit_raises(rocket: Rocket, func) -> None:
+def test_mach_above_limit_raises(rocket: Rocket, func: Callable[[FinSet, Rocket, float], float]) -> None:
     with pytest.raises(MachOutOfRange):
         func(_fin(0.1, 0.1, 0.1), rocket, 0.81)

@@ -22,7 +22,7 @@ packages = ["src/acs5_aero"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["openrocket: comparison against OpenRocket (needs Java and an OpenRocket jar)"]
-addopts = "-m 'not openrocket'"
+addopts = "-m 'not openrocket' --strict-markers -ra"
 
 [tool.ruff]
 line-length = 120
