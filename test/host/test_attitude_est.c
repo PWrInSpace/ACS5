@@ -12,15 +12,16 @@ static attitude_input_t level_input(void)
     attitude_input_t in = {0};
     /* Body frame, as the drivers deliver it: +Z runs to the nose, so an upright
      * airframe reads +g there. */
-    in.accel_mps2[2] = GRAVITY;
-    in.imu_valid     = true;
+    in.accel_mps2[2]    = GRAVITY;
+    in.imu_valid        = true;
+    in.collecting_calib = true;
     return in;
 }
 
 static void test_gravity_init_level(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
@@ -43,7 +44,7 @@ static void test_gravity_init_level(void)
 static void test_inhibited_corrections_leave_the_estimate_to_the_gyro(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
@@ -70,7 +71,7 @@ static void test_inhibited_corrections_leave_the_estimate_to_the_gyro(void)
 static void test_gyro_integration_90deg(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
@@ -91,7 +92,7 @@ static void test_gyro_integration_90deg(void)
 static void test_nan_inputs_do_not_poison(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
@@ -109,7 +110,7 @@ static void test_nan_inputs_do_not_poison(void)
 static void test_reset_clears_kinematics(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
@@ -130,7 +131,7 @@ static void test_reset_clears_kinematics(void)
 static void test_imu_dropout_drops_q_valid(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
@@ -156,7 +157,7 @@ static void test_imu_dropout_drops_q_valid(void)
 static void test_imu_stall_in_flight_recovers_validity(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
@@ -223,7 +224,7 @@ static void seed_level(attitude_t *est, attitude_input_t *in, attitude_config_t 
 static attitude_config_t bench_config(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg   = 4;
     cfg.n_calib = 8;
     return cfg;
@@ -354,7 +355,7 @@ static float nose_tilt_deg(const attitude_t *est)
 static void test_pad_gyro_bias_is_removed_before_flight(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
@@ -385,12 +386,14 @@ static void test_pad_gyro_bias_is_removed_before_flight(void)
 static void test_accel_bias_survives_standby_resets(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
-    const float bias = 0.05f;   /* m/s^2 along the vertical */
+    const float bias = 0.05f;   /* m/s^2 along the vertical, appearing after calibration */
     attitude_input_t in = level_input();
+    attitude_update(&est, &in);
+    CHECK(est.calib.done);
     in.accel_mps2[2] += bias;
     in.zupt_active = true;
 
@@ -407,7 +410,7 @@ static void test_accel_bias_survives_standby_resets(void)
 static void test_pad_bump_does_not_corrupt_gyro_bias(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
@@ -428,7 +431,7 @@ static void test_pad_bump_does_not_corrupt_gyro_bias(void)
 static void test_gyro_bias_recovers_from_motion_at_power_up(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
@@ -447,7 +450,7 @@ static void test_gyro_bias_recovers_from_motion_at_power_up(void)
 static void test_slow_rail_raise_is_not_learned_as_bias(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 
@@ -475,7 +478,7 @@ static void test_slow_rail_raise_is_not_learned_as_bias(void)
 static void test_rate_fresh_tracks_imu_validity(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     cfg.n_avg = 4;
     attitude_t est;
     attitude_init(&est, &cfg);
@@ -497,7 +500,7 @@ static void test_rate_fresh_tracks_imu_validity(void)
 static void test_standby_reset_keeps_still_run(void)
 {
     attitude_config_t cfg = attitude_config_default();
-    cfg.require_calib = false;
+    cfg.n_calib = 1;
     attitude_t est;
     attitude_init(&est, &cfg);
 

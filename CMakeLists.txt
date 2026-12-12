@@ -67,7 +67,6 @@ set(ACS5_SOURCES
     Core/Src/control/tilt_setpoint.c
     Core/Src/control/trapezoid.c
     Core/Src/filter/attitude.c
-    Core/Src/filter/mahony.c
     Core/Src/tasks/flight_task.c
     Core/Src/sensor_drivers/spi_dev.c
     Core/Src/sensor_drivers/imu/iim42653.c

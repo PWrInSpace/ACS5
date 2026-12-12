@@ -4,10 +4,21 @@
 #include <stdint.h>
 
 #include "utils/quat.h"
-#include "filter/mahony.h"
+#include "utils/mathx.h"
 
-/* Public attitude / nav estimator facade. Call sites pull from filter/;
- * the attitude backend is currently Mahony (see filter/mahony.h). */
+/* Attitude and navigation estimator: Mahony attitude, accel/baro vertical channel. */
+
+/* Accel magnitude window inside which the accelerometer is trusted as gravity. */
+#define ACCEL_TRUST_MIN (0.7f * GRAVITY)
+#define ACCEL_TRUST_MAX (1.3f * GRAVITY)
+
+/* Mahony filter state. */
+typedef struct
+{
+    float integral[3];
+    float ref_mag_h[2];
+    bool  mag_ref_inited;
+} mahony_t;
 
 typedef struct
 {
@@ -16,7 +27,6 @@ typedef struct
     float imu_max_stale_s;  /* q_valid drops after this long without IMU data */
     int   n_avg;            /* accel ring length (capped by ATTITUDE_N_AVG) */
     int   n_calib;          /* pad gravity samples before seeding quat */
-    bool  require_calib;    /* flight: true; host tests may set false */
     float gyro_bias_tau_s;  /* pad gyro-bias averaging time constant */
     /* Pad stillness, required before the gyro bias learns: */
     float still_rate_max_rads; /* |gyro| per axis below this */
@@ -67,14 +77,13 @@ typedef struct
     float  acc[3];            /* world frame, gravity removed */
     float  vel[3];
     float  pos[3];
-    float  ang_vel[3];        /* body rates */
+    float  ang_vel[3];        /* body rates; held from the last good sample when not rate_fresh */
     bool   rate_fresh;        /* ang_vel was measured this tick, not held */
 
     attitude_grav_calib_t calib;
 
     /* internals */
     quat_t last_good_q;
-    float  prev_gyro[3];
     bool   baro_inited;
     float  baro_alpha;
     float  buf[3][ATTITUDE_N_AVG];
@@ -84,7 +93,7 @@ typedef struct
     float  last_good_baro_alt;
     bool   last_good_baro_alt_valid;
 
-    mahony_t mahony;          /* attitude backend state (Mahony today) */
+    mahony_t mahony;
     float  acc_bias_w[3];
     /* Learned on the pad while still, frozen after: in flight the vertical is gyro-only. */
     float  gyro_bias[3];
