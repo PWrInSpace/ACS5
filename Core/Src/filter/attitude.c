@@ -62,9 +62,9 @@ static quat_t quat_from_gravity(const float body_grav[3])
 static bool calib_push(attitude_t *est, const float a[3])
 {
     if (est->calib.done) return true;
-    est->calib.sum[0] += a[0];
-    est->calib.sum[1] += a[1];
-    est->calib.sum[2] += a[2];
+    est->calib.sum[0] += (double)a[0];
+    est->calib.sum[1] += (double)a[1];
+    est->calib.sum[2] += (double)a[2];
     if (++est->calib.count >= est->cfg.n_calib) {
         float inv = 1.0f / (float)est->cfg.n_calib;
         for (int i = 0; i < 3; i++)

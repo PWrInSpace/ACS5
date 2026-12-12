@@ -93,7 +93,9 @@ set(ACS5_SOURCES
     Core/Src/buzzer/buzzer_code.c
 )
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${ACS5_SOURCES})
-set_source_files_properties(${ACS5_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Werror")
+set_source_files_properties(${ACS5_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Wdouble-promotion;-Werror")
+# Console prints pass floats through printf varargs, which promote them to double by rule.
+set_source_files_properties(Core/Src/tasks/flight_task.c PROPERTIES COMPILE_OPTIONS "-Wextra;-Werror")
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE

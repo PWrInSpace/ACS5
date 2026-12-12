@@ -83,7 +83,12 @@ add_test(NAME decode_log
                  ${CMAKE_CURRENT_BINARY_DIR}/sample_log.bin)
 set_tests_properties(decode_log PROPERTIES FIXTURES_REQUIRED log_sample TIMEOUT 60)
 
-find_program(UV uv REQUIRED)
+# The aero model build, its tests and the simulator runs on its output need uv (tools/aero).
+find_program(UV uv)
+if(NOT UV)
+    message(WARNING "uv not found: aero and simulator integration tests are not registered")
+    return()
+endif()
 add_test(NAME aero_pytest
          COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
                  pytest ${PROJECT_SOURCE_DIR}/tools/aero/tests)

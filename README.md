@@ -12,7 +12,7 @@ flight-phase detection, SD flight log and GNSS.
 | `arm-none-eabi-gcc` 13.2 with newlib | firmware |
 | CMake ≥ 3.22, Ninja | all builds |
 | host `gcc`, Python 3 | host tests, log decoder |
-| `uv` | aerodynamic model (`tools/aero`) and its tests |
+| `uv` | aerodynamic model (`tools/aero`), its tests and the simulator runs (skipped without it) |
 | `dfu-util`, or an ST-Link with OpenOCD / STM32CubeProgrammer | flashing |
 | STM32CubeMX 6.17 | only to change `ACS5.ioc` |
 
