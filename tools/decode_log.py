@@ -43,7 +43,7 @@ def _degrees(*names: str) -> Field:
 
 
 def _named(names: dict[int, str], column: str) -> Field:
-    return Field("B", 1, (column,), lambda v: [names.get(v[0], v[0])])
+    return Field("B", 1, (column,), lambda v: [names[v[0]] if v[0] in names else v[0]])
 
 
 def _attitude(q: Sequence[float]) -> list[Cell]:
