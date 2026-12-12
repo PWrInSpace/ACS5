@@ -39,6 +39,7 @@ with `-Wall -Wextra -Werror`.
    dfu-util -a 0 -d 0483:df11 -s 0x08000000:leave -D ACS5.bin
    ```
 3. Release BOOT0 and press reset. USB does not come up after the `:leave` jump alone.
+   A watchdog started before flashing also keeps running after the jump.
 
 **ST-Link (SWD)**:
 
@@ -90,8 +91,12 @@ Every 24 s on the pad: log counters (`[LOG] dropped/errors`), the `[HEALTH]` lin
 and gyro/accel bias (`[RESET]`). Console output stops when the vehicle leaves
 STANDBY and resumes when it returns.
 
-A HardFault, `Error_Handler` or failed `configASSERT` resets the MCU; the next
-boot prints `[FAULT] previous run: ...` with the PC/LR or file:line.
+A HardFault, `Error_Handler` or failed `configASSERT` resets the MCU, and so
+does the watchdog if the flight loop stops for 100 ms. The next boot prints
+`[FAULT] previous run: <kind> ...` with the PC/LR or file:line and starts in safe
+mode, since the reset may have happened in flight: canards to neutral at once,
+lock closed 0.5 s later, control off, sensors and log running. The reset button
+or a power cycle starts a normal boot.
 
 ## Pad status
 
@@ -147,7 +152,7 @@ No chime and no beeps: the IMU is dead and the flight loop is halted
 | `datum` | `SET` once the barometer has a pad reference (required for arming) |
 | `spi_err` | sensor-bus transfers that failed since boot (IMU, baro, mag) |
 | `gnss_err` | GNSS bring-up failures, silence re-inits and UART errors since boot |
-| `FAULT ...` | present only if the previous run ended in a fault: `file:line` or `pc=`/`lr=` |
+| `FAULT ...` | present only if the previous run ended in a fault: `HARDFAULT`, `ERROR_HANDLER`, `ASSERT` or `WATCHDOG`, then `file:line` or `pc=`/`lr=` |
 
 `spi_err` and `gnss_err` are also logged in every record.
 

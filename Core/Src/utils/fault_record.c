@@ -53,12 +53,31 @@ void fault_record_assert(const char *file, int line)
 
 bool fault_record_take(fault_record_t *out)
 {
-    if (s_record.magic != FAULT_RECORD_MAGIC)
-        return false;
+    const bool watchdog = (RCC->RSR & RCC_RSR_IWDG1RSTF) != 0u;
+    RCC->RSR |= RCC_RSR_RMVF;
+
+    if (s_record.magic != FAULT_RECORD_MAGIC) {
+        if (!watchdog)
+            return false;
+        *out = (fault_record_t){ .kind = FAULT_RECORD_WATCHDOG };
+        return true;
+    }
     *out = *(const fault_record_t *)&s_record;
     s_record.magic = 0u;
     /* The record is read after a reset; a file pointer outside flash is not to be trusted. */
     if ((uint32_t)out->file < FLASH_BANK1_BASE || (uint32_t)out->file >= FLASH_END)
         out->file = NULL;
     return true;
+}
+
+const char *fault_record_kind_name(uint32_t kind)
+{
+    switch (kind)
+    {
+        case FAULT_RECORD_HARDFAULT:     return "HARDFAULT";
+        case FAULT_RECORD_ERROR_HANDLER: return "ERROR_HANDLER";
+        case FAULT_RECORD_ASSERT:        return "ASSERT";
+        case FAULT_RECORD_WATCHDOG:      return "WATCHDOG";
+        default:                         return "UNKNOWN";
+    }
 }

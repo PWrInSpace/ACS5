@@ -19,6 +19,7 @@
 #include "utils/quat.h"
 #include "utils/fault_record.h"
 #include "utils/timestamp.h"
+#include "utils/watchdog.h"
 #include "spi.h"
 #include "main.h"
 #include "FreeRTOS.h"
@@ -55,6 +56,8 @@ static bool           g_calib_reported;
 static bool           g_camera_on;
 static fault_record_t g_prev_fault;
 static bool           g_have_prev_fault;
+/* Booted from a fault or watchdog reset, possibly in flight: canards neutral and locked. */
+static bool           g_safe_mode;
 
 /* Loop timing since the last telemetry report. Every dt is a constant, so an
  * overrunning loop silently desynchronises the integrators from wall time. */
@@ -101,6 +104,10 @@ _Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == 
 #define MAG_HEALTH_MAX_AGE_MS  1000u
 /* Upper bound on waiting for the SD mount before the startup chime decision. */
 #define SD_MOUNT_WAIT_MS       5000u
+/* Kicked once per 2 ms tick; long enough for the slowest pad tick (console bursts). */
+#define WATCHDOG_TIMEOUT_MS    100u
+/* Servo travel from full deflection to neutral before the lock closes on the canards. */
+#define SAFE_NEUTRAL_SETTLE_MS 500u
 /* Baro and mag report FAIL until their first sample; codes wait that long out. */
 #define PAD_CODE_GRACE         SEC_TO_TICKS(1.0f)
 
@@ -175,16 +182,15 @@ static bool imu_bring_up(void)
            iim42653_configure(&g_imu, &cfg);
 }
 
-/* Print the fault that reset the previous run, if any, and keep it for [HEALTH]. */
+/* Print the fault that reset the previous run, if any; it is kept for [HEALTH]. */
 static void report_previous_fault(void)
 {
-    if (!fault_record_take(&g_prev_fault))
+    if (!g_have_prev_fault)
         return;
-    g_have_prev_fault = true;
     const fault_record_t *f = &g_prev_fault;
-    USB_PRINTF("[FAULT] previous run: kind=%lu pc=0x%08lx lr=0x%08lx cfsr=0x%08lx hfsr=0x%08lx "
+    USB_PRINTF("[FAULT] previous run: %s pc=0x%08lx lr=0x%08lx cfsr=0x%08lx hfsr=0x%08lx "
                "bfar=0x%08lx mmfar=0x%08lx at %s:%lu\r\n",
-               (unsigned long)f->kind, (unsigned long)f->pc, (unsigned long)f->lr,
+               fault_record_kind_name(f->kind), (unsigned long)f->pc, (unsigned long)f->lr,
                (unsigned long)f->cfsr, (unsigned long)f->hfsr, (unsigned long)f->bfar,
                (unsigned long)f->mmfar, f->file ? f->file : "-", (unsigned long)f->line);
 }
@@ -249,6 +255,16 @@ static void actuators_init(void)
         !canard_lock_init(&htim2))
         halt_forever("Servo / lock PWM init failed");
 
+    if (g_safe_mode)
+    {
+        /* The canards may be deflected and moving in flight: neutral first, then lock. */
+        servo_bank_t75_arm(&g_servos);
+        osDelay(SAFE_NEUTRAL_SETTLE_MS);
+        canard_lock_set_us(CANARD_LOCK_US_LOCKED);
+        USB_PRINTF("[SAFE] Fault reset: canards neutral and locked, control off until reset\r\n");
+        return;
+    }
+
     canard_lock_set_us(CANARD_LOCK_US_UNLOCKED);
     osDelay(3000);
     canard_lock_set_us(CANARD_LOCK_US_LOCKED);
@@ -262,6 +278,8 @@ static void actuators_init(void)
  * chime only if baro and SD are up (the IMU already is, or the task halted). */
 static void report_sd_and_chime(void)
 {
+    if (g_safe_mode)
+        return;
     const uint32_t t0 = osKernelGetTickCount();
     while (sd_log_state() == SD_LOG_MOUNTING &&
            osKernelGetTickCount() - t0 < SD_MOUNT_WAIT_MS)
@@ -366,10 +384,12 @@ static void print_health(const pad_health_t *h)
                g_core.datum.set ? "SET" : "UNSET",
                (unsigned long)(g_imu.dev.errors + g_baro.dev.errors + g_mag.dev.errors),
                (unsigned long)g_gnss.errors);
+    if (g_have_prev_fault)
+        USB_PRINTF(" FAULT %s", fault_record_kind_name(g_prev_fault.kind));
     if (g_have_prev_fault && g_prev_fault.file != NULL)
-        USB_PRINTF(" FAULT %s:%lu", g_prev_fault.file, (unsigned long)g_prev_fault.line);
-    else if (g_have_prev_fault)
-        USB_PRINTF(" FAULT pc=0x%08lx lr=0x%08lx",
+        USB_PRINTF(" %s:%lu", g_prev_fault.file, (unsigned long)g_prev_fault.line);
+    else if (g_have_prev_fault && g_prev_fault.kind != FAULT_RECORD_WATCHDOG)
+        USB_PRINTF(" pc=0x%08lx lr=0x%08lx",
                    (unsigned long)g_prev_fault.pc, (unsigned long)g_prev_fault.lr);
     USB_PRINTF("\r\n");
 }
@@ -478,8 +498,10 @@ static void report_state_change(void)
 }
 
 /* Canard commands to the servos (per-channel sign: AIRFRAME_CANARD_SERVO_SIGN) and the lock. */
-static void drive_actuators(const flight_core_output_t *out)
+static void drive_actuators(flight_core_output_t *out)
 {
+    if (g_safe_mode)
+        *out = (flight_core_output_t){ .lock_open = false, .baro_valid = out->baro_valid };
     for (uint8_t i = 0; i < SERVO_T75_FIN_COUNT; i++)
         servo_bank_t75_set_angle_deg(&g_servos, i, out->fin_cmd_rad[i] * RAD2DEG);
     servo_bank_t75_tick(&g_servos, CONTROL_TICK_MS);
@@ -600,15 +622,26 @@ void StartFlightTask(void *argument)
     (void)argument;
     MX_USB_DEVICE_Init();
 
-    vTaskDelay(pdMS_TO_TICKS(5000));
-    timestamp_init();
-    vTaskDelay(pdMS_TO_TICKS(3000));
+    g_have_prev_fault = fault_record_take(&g_prev_fault);
+    g_safe_mode       = g_have_prev_fault;
+    if (g_safe_mode)
+    {
+        timestamp_init();
+        actuators_init();
+    }
+    else
+    {
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        timestamp_init();
+        vTaskDelay(pdMS_TO_TICKS(3000));
+    }
 
     USB_PRINTF("[BOOT] ACS5 flight task starting\r\n");
     report_previous_fault();
 
     sensors_init();
-    actuators_init();
+    if (!g_safe_mode)
+        actuators_init();
 
 #ifdef ACS5_SERVO_BENCH
     /* Separate build so the bench sequence cannot exist in flight firmware. */
@@ -632,9 +665,11 @@ void StartFlightTask(void *argument)
 
     uint32_t wake_time = osKernelGetTickCount();
     g_last_report_ms   = wake_time;
+    watchdog_start(WATCHDOG_TIMEOUT_MS);
 
     for (;;)
     {
+        watchdog_kick();
         const uint32_t body_start = timestamp_cycles();
 
         const bool imu_ok   = read_imu();

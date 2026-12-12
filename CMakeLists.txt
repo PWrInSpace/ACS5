@@ -89,6 +89,7 @@ set(ACS5_SOURCES
     Core/Src/utils/geo_ned.c
     Core/Src/utils/timestamp.c
     Core/Src/utils/fault_record.c
+    Core/Src/utils/watchdog.c
     Core/Src/buzzer/buzzer.c
     Core/Src/buzzer/buzzer_code.c
 )
