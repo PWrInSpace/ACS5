@@ -17,8 +17,8 @@ Cell = int | float | str
 Convert = Callable[[Sequence[Any]], list[Cell]]
 
 MAGIC = 0x474C3541
-VERSION = 4
-SIZE = 250
+VERSION = 5
+SIZE = 254
 
 STATES = {0: "STANDBY", 1: "ACCEL", 2: "FREE_FLT", 3: "FALLING", 4: "RECOVERY"}
 PHASES = {0: "IDLE", 1: "VERTICAL", 2: "TILT", 3: "HOLD", 4: "RETURN", 5: "ABORT"}
@@ -61,7 +61,7 @@ _FLAG_NAMES = ("gnss_fix", "accel_clipped", "gyro_clipped_x", "gyro_clipped_y", 
 
 HEADER = "IHH"
 FIELDS = (
-    _plain("I", "seq", "tick_ms"),
+    _plain("I", "seq", "boot_id", "tick_ms"),
     _named(STATES, "state"),
     _named(PHASES, "ctrl_phase"),
     _named(ARM_STATES, "ctrl_arm"),
@@ -86,6 +86,7 @@ FIELDS = (
 RECORD = struct.Struct("<" + HEADER + "".join(f"{f.width}{f.code}" for f in FIELDS) + "I")
 assert RECORD.size == SIZE
 SEQ = len(HEADER)
+BOOT_ID = SEQ + 1
 
 COLUMNS = [name for f in FIELDS for name in f.names]
 
@@ -97,6 +98,7 @@ class Stats:
     records: int = 0
     seq_missing: int = 0
     seq_backward: int = 0
+    foreign_records: int = 0
     corrupt_bytes: int = 0
     tail_bytes: int = 0
 
@@ -152,9 +154,11 @@ def decode(buf: bytes, stats: Stats) -> Iterator[list[Cell]]:
     """Yield CSV rows, accumulating counters into stats (tail_bytes is set once exhausted).
 
     Bytes between valid records are corrupt. Bytes after the last valid record are
-    the preallocated, never-written tail: f_expand leaves whatever the card held.
+    the preallocated, never-written tail: f_expand leaves whatever the card held,
+    including valid records of an earlier boot; their boot_id differs from the first
+    record's, and they are counted as foreign and skipped.
     """
-    off, prev_seq = 0, None
+    off, prev_seq, boot_id = 0, None, None
     while True:
         f = valid(buf, off)
         if f is None:
@@ -163,6 +167,12 @@ def decode(buf: bytes, stats: Stats) -> Iterator[list[Cell]]:
                 break
             stats.corrupt_bytes += nxt - off
             off = nxt
+            continue
+        if boot_id is None:
+            boot_id = f[BOOT_ID]
+        if f[BOOT_ID] != boot_id:
+            stats.foreign_records += 1
+            off += SIZE
             continue
         seq = f[SEQ]
         if prev_seq is not None:
@@ -209,7 +219,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"decode_log: {path}: {e.strerror or e}", file=sys.stderr)
         return 2
     print(f"{stats.records} records, {stats.seq_missing} missing by seq, "
-          f"{stats.seq_backward} backward seq jumps, {stats.corrupt_bytes} corrupt bytes skipped, "
+          f"{stats.seq_backward} backward seq jumps, {stats.foreign_records} records of earlier boots skipped, "
+          f"{stats.corrupt_bytes} corrupt bytes skipped, "
           f"{stats.tail_bytes} unwritten bytes after the last record", file=sys.stderr)
     return 0
 

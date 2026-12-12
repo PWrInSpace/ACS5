@@ -7,6 +7,7 @@
 #include "message_buffer.h"
 #include "cmsis_os2.h"
 #include "utils/attributes.h"
+#include "utils/boot_id.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -28,6 +29,7 @@ static uint8_t s_queue_storage[LOG_QUEUE_RECORDS * (sizeof(log_record_t) + sizeo
 static MessageBufferHandle_t volatile s_queue;
 
 static uint32_t          s_seq;
+static uint32_t          s_boot_id;   /* 0 until the first record */
 static volatile uint32_t s_dropped;
 static volatile uint32_t s_errors;
 
@@ -45,7 +47,9 @@ void log_publish(log_record_t *r)
 {
     r->log_dropped = s_dropped;
     r->log_errors  = s_errors;
-    log_record_seal(r, s_seq++);
+    if (s_boot_id == 0u)
+        s_boot_id = boot_id_generate();
+    log_record_seal(r, s_seq++, s_boot_id);
 
     MessageBufferHandle_t q = s_queue;
     if (q == NULL || xMessageBufferSend(q, r, sizeof *r, 0) != sizeof *r)
@@ -96,6 +100,33 @@ static size_t write_front(size_t fill, size_t len)
     return fill - len;
 }
 
+#define LOG_NUM_MAX 999u
+
+/* One past the highest existing log number, so the highest number is always the latest run;
+ * FR_DENIED once LOG_999.BIN exists. */
+static FRESULT next_log_number(unsigned *out)
+{
+    DIR dir;
+    FRESULT res = f_opendir(&dir, SDPath);
+    if (res != FR_OK)
+        return res;
+    unsigned highest = 0u;
+    FILINFO fno;
+    while ((res = f_readdir(&dir, &fno)) == FR_OK && fno.fname[0] != '\0')
+    {
+        const unsigned n = log_file_number(fno.fname);
+        if (n > highest)
+            highest = n;
+    }
+    (void)f_closedir(&dir);
+    if (res != FR_OK)
+        return res;
+    if (highest >= LOG_NUM_MAX)
+        return FR_DENIED;
+    *out = highest + 1u;
+    return FR_OK;
+}
+
 /* Publish the failure and blink LD2 fast forever: the log cannot start. */
 static void halt_failed(sd_log_state_t state, FRESULT res)
 {
@@ -121,19 +152,15 @@ void StartSDTask(void *argument)
     if (res != FR_OK)
         halt_failed(SD_LOG_MOUNT_FAILED, res);
 
-    char filename[sizeof s_filename];
-    uint16_t log_num = 1;
-    for (; log_num <= 999; log_num++)
-    {
-        snprintf(filename, sizeof filename, "LOG_%03u.BIN", log_num);
-        FILINFO fno;
-        if (f_stat(filename, &fno) != FR_OK)
-            break;
-    }
-    if (log_num > 999)
-        snprintf(filename, sizeof filename, "LOG_999.BIN");
+    unsigned log_num = 0u;
+    res = next_log_number(&log_num);
+    if (res != FR_OK)
+        halt_failed(SD_LOG_OPEN_FAILED, res);
 
-    res = f_open(&s_file, filename, FA_WRITE | FA_CREATE_ALWAYS);
+    char filename[sizeof s_filename];
+    snprintf(filename, sizeof filename, "LOG_%03u.BIN", log_num);
+    /* Never truncate an existing log. */
+    res = f_open(&s_file, filename, FA_WRITE | FA_CREATE_NEW);
     if (res != FR_OK)
         halt_failed(SD_LOG_OPEN_FAILED, res);
     /* Contiguous clusters up front: no FAT updates mid-flight. The decoder stops at

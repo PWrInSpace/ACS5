@@ -137,7 +137,7 @@ for the first failing unit, most critical first. It never beeps outside STANDBY.
 |---|---|
 | 1 | IMU: reads failing (re-init attempts every second) |
 | 2 | barometer: init failed or no fresh sample |
-| 3 | SD: not mounted or log file not open |
+| 3 | SD: not mounted or log file not open (also with `LOG_999.BIN` already on the card) |
 | 4 | magnetometer: init failed, or no plausible sample for 1 s (dead, or \|B\| more than 30 % off its pad reference) |
 
 No chime and no beeps: the IMU is dead and the flight loop is halted
@@ -163,7 +163,8 @@ No chime and no beeps: the IMU is dead and the flight loop is halted
 
 ## Flight log
 
-Card: microSD(HC), FAT32, up to 32 GB (exFAT is not enabled). Decode on a PC:
+Card: microSD(HC), FAT32, up to 32 GB (exFAT is not enabled). Every boot opens a
+new file; the highest number is the latest. Decode on a PC:
 
 ```bash
 python3 tools/decode_log.py LOG_001.BIN -o LOG_001.csv

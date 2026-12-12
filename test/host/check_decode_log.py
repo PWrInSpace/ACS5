@@ -28,6 +28,10 @@ rows: list[dict[str, Any]] = [dict(zip(decode_log.COLUMNS, r, strict=True)) for 
 
 assert len(decode_log.COLUMNS) == len(set(decode_log.COLUMNS))
 assert (records, gaps, corrupt, tail) == (3, 1, 0, 1024), (records, gaps, corrupt, tail)
+full_stats = decode_log.Stats()
+_ = list(decode_log.decode(buf, full_stats))
+assert full_stats.foreign_records == 2, full_stats
+assert all(r["boot_id"] == 0xB0070001 for r in rows)
 assert [r["seq"] for r in rows] == [0, 1, 3]
 assert [r["pos_z"] for r in rows] == [100.0, 101.0, 102.0]
 assert all(r["state"] == "FREE_FLT" and r["gnss_fix"] == 1 and r["rate_fresh"] == 1 for r in rows)

@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #define LOG_RECORD_MAGIC   0x474C3541u   /* "A5LG" read as bytes */
-#define LOG_RECORD_VERSION 4u
+#define LOG_RECORD_VERSION 5u
 
 /* log_record_t.flags */
 #define LOG_FLAG_GNSS_FIX         (1u << 0)
@@ -25,6 +25,7 @@ typedef struct __attribute__((packed))
     uint16_t version;
     uint16_t size;              /* sizeof(log_record_t) */
     uint32_t seq;               /* consecutive per record published, dropped ones included */
+    uint32_t boot_id;           /* random per boot: tells this run's records from older ones */
     uint32_t tick_ms;
 
     uint8_t  flight_state;
@@ -66,13 +67,16 @@ typedef struct __attribute__((packed))
 } log_record_t;
 
 /* tools/decode_log.py hard-codes this size; change both together. */
-_Static_assert(sizeof(log_record_t) == 250, "log_record_t layout changed");
+_Static_assert(sizeof(log_record_t) == 254, "log_record_t layout changed");
 
-/* CRC-32 as computed by zlib.crc32 (reflected, poly 0xEDB88320). */
+/* CRC-32 as computed by zlib.crc32 (reflected, poly 0xEDB88320). Not reentrant on first call. */
 uint32_t log_crc32(const void *data, size_t len);
 
-/* Fill magic, version, size and seq, then the CRC over the finished record. */
-void log_record_seal(log_record_t *r, uint32_t seq);
+/* Fill magic, version, size, seq and boot_id, then the CRC over the finished record. */
+void log_record_seal(log_record_t *r, uint32_t seq, uint32_t boot_id);
+
+/* N of a log file name LOG_NNN.BIN; 0 for any other name. */
+unsigned log_file_number(const char *name);
 
 /* True when magic, version, size and CRC all match. */
 bool log_record_valid(const log_record_t *r);

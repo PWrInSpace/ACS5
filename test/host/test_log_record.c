@@ -5,7 +5,13 @@
 
 #include "test_assert.h"
 
+#include "control/att_ctrl.h"
+#include "flight/arming.h"
+#include "flight/flight_sm.h"
 #include "log/log_record.h"
+
+#define BOOT_ID       0xB0070001u
+#define OLDER_BOOT_ID 0xB0070002u
 
 #define RAMP3(v, base) ((v)[0] = (base), (v)[1] = (base) + 1.0f, (v)[2] = (base) + 2.0f)
 
@@ -15,9 +21,9 @@ static log_record_t sample(uint32_t i)
     log_record_t r;
     memset(&r, 0, sizeof r);
     r.tick_ms        = 1000u + 8u * i;
-    r.flight_state   = 2;
-    r.ctrl_phase     = 3;
-    r.ctrl_arm       = 2;
+    r.flight_state   = FLIGHT_STATE_FREE_FLIGHT;
+    r.ctrl_phase     = ATT_CTRL_HOLD;
+    r.ctrl_arm       = CTRL_ARM_SPENT;
     r.flags          = LOG_FLAG_GNSS_FIX | LOG_FLAG_RATE_FRESH | LOG_FLAG_LOCK_OPEN |
                        (i > 0 ? LOG_FLAG_LAUNCH_CONFIRMED : 0u);
     r.pos_m[0]       = -1.5f;
@@ -73,15 +79,15 @@ static void test_crc32_check_value(void)
 static void test_sealed_record_is_valid(void)
 {
     log_record_t r = sample(0);
-    log_record_seal(&r, 7u);
-    CHECK(r.magic == LOG_RECORD_MAGIC && r.seq == 7u && r.size == sizeof r);
+    log_record_seal(&r, 7u, BOOT_ID);
+    CHECK(r.magic == LOG_RECORD_MAGIC && r.seq == 7u && r.boot_id == BOOT_ID && r.size == sizeof r);
     CHECK(log_record_valid(&r));
 }
 
 static void test_any_flipped_bit_is_caught(void)
 {
     log_record_t r = sample(1);
-    log_record_seal(&r, 1u);
+    log_record_seal(&r, 1u, BOOT_ID);
     unsigned char *b = (unsigned char *)&r;
     for (size_t i = 0; i < sizeof r; i++) {
         b[i] ^= 0x10u;
@@ -91,7 +97,19 @@ static void test_any_flipped_bit_is_caught(void)
     CHECK(log_record_valid(&r));
 }
 
-/* Three records with seq 0, 1, 3 (one dropped), then 1 KiB of zeros as a preallocated tail. */
+static void test_log_file_number(void)
+{
+    CHECK(log_file_number("LOG_001.BIN") == 1u);
+    CHECK(log_file_number("LOG_999.BIN") == 999u);
+    CHECK(log_file_number("LOG_01.BIN") == 0u);
+    CHECK(log_file_number("LOG_0011.BIN") == 0u);
+    CHECK(log_file_number("LOG_00A.BIN") == 0u);
+    CHECK(log_file_number("LOG_001.TXT") == 0u);
+    CHECK(log_file_number("DATA_001.BIN") == 0u);
+}
+
+/* Three records with seq 0, 1, 3 (one dropped), two records of an older boot left on the card,
+ * then 1 KiB of zeros as a preallocated tail. */
 static int write_sample(const char *path)
 {
     FILE *f = fopen(path, "wb");
@@ -100,7 +118,12 @@ static int write_sample(const char *path)
     for (uint32_t i = 0; i < 3; i++) {
         log_record_t r = sample(i);
         r.log_dropped = (i == 2) ? 1u : 0u;
-        log_record_seal(&r, seqs[i]);
+        log_record_seal(&r, seqs[i], BOOT_ID);
+        fwrite(&r, sizeof r, 1, f);
+    }
+    for (uint32_t i = 0; i < 2; i++) {
+        log_record_t r = sample(i);
+        log_record_seal(&r, 4u + i, OLDER_BOOT_ID);
         fwrite(&r, sizeof r, 1, f);
     }
     static const unsigned char zeros[1024];
@@ -115,5 +138,6 @@ int main(int argc, char **argv)
     test_crc32_check_value();
     test_sealed_record_is_valid();
     test_any_flipped_bit_is_caught();
+    test_log_file_number();
     return test_report("log_record");
 }

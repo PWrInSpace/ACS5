@@ -90,6 +90,7 @@ set(ACS5_SOURCES
     Core/Src/utils/timestamp.c
     Core/Src/utils/fault_record.c
     Core/Src/utils/watchdog.c
+    Core/Src/utils/boot_id.c
     Core/Src/buzzer/buzzer.c
     Core/Src/buzzer/buzzer_code.c
 )
