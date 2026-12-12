@@ -26,6 +26,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - name: Ruff
         run: uv run --directory tools/aero ruff check . ../decode_log.py ../../test/host
+      - name: Ruff format
+        run: uv run --directory tools/aero ruff format --check . ../decode_log.py ../../test/host
       - name: Mypy
         run: uv run --directory tools/aero mypy src tests ../decode_log.py ../../test/host
 

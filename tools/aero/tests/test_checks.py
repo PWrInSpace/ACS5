@@ -83,9 +83,7 @@ def test_high_qbar_floor_fails_coast(base_rocket: Rocket, k360: Motor, cached_fl
     assert _has_failure(report, "coast")
 
 
-def test_unstable_rocket_reports_instead_of_raising(
-    base_rocket: Rocket, k360: Motor, cached_fly: None
-) -> None:
+def test_unstable_rocket_reports_instead_of_raising(base_rocket: Rocket, k360: Motor, cached_fly: None) -> None:
     tail = replace(base_rocket.tail, span_m=0.02)
     report = run_checks(replace(base_rocket, tail=tail), k360)
     assert report.min_margin_cal < 0.0
@@ -95,7 +93,10 @@ def test_unstable_rocket_reports_instead_of_raising(
 
 
 def test_coast_ends_at_apogee_when_qbar_stays_above_floor(
-    base_rocket: Rocket, k360: Motor, base_flights: dict[float, Trajectory], cached_fly: None,
+    base_rocket: Rocket,
+    k360: Motor,
+    base_flights: dict[float, Trajectory],
+    cached_fly: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(checks, "turn_to_vertical", lambda *a: TurnResult(1.0, 0.0, 10.0))
@@ -133,4 +134,3 @@ def test_turn_without_drag_or_lift_is_ballistic(
     # Horizontal air speed of 35 m/s keeps qbar above the floor, so the window closes at apogee.
     assert result.window_s == pytest.approx(v0 * math.cos(gamma0) / G, abs=0.01)
     assert result.body_angle_at_window_end_deg == pytest.approx(90.0, abs=0.1)
-

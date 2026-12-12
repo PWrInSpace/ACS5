@@ -13,6 +13,7 @@ from acs5_aero.trajectory import Trajectory, fly
 
 pytestmark = pytest.mark.openrocket
 
+
 @pytest.fixture(scope="session")
 def jar() -> Path:
     pytest.importorskip("jpype")

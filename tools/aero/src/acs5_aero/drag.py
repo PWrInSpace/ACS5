@@ -95,9 +95,7 @@ def drag(rocket: Rocket, motor: Motor, mach: float, altitude_m: float, motor_on:
     body_wetted = nose_wetted_area_m2(rocket) + math.pi * d * rocket.body.length_m
     fineness = length / d
     fin_sets = (rocket.tail, rocket.canards.fins)
-    friction_area = (1 + 1 / (2 * fineness)) * body_wetted + sum(
-        _fin_friction_area_m2(f) for f in fin_sets
-    )
+    friction_area = (1 + 1 / (2 * fineness)) * body_wetted + sum(_fin_friction_area_m2(f) for f in fin_sets)
     friction = cf * friction_area / s_ref
     nose = _nose_pressure(rocket)
     fins = sum(_fin_pressure_area_m2(f, mach) for f in fin_sets) / s_ref

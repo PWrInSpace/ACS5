@@ -24,8 +24,15 @@ def test_minimal_values(simple_rocket: Rocket) -> None:
     assert r.body.diameter_m == 0.098
     assert r.body.roughness_m == 2.0e-6
     assert r.tail == FinSet(
-        count=4, root_chord_m=0.15, tip_chord_m=0.06, span_m=0.10, sweep_m=0.08,
-        thickness_m=0.003, x_root_le_m=1.65, density_kgm3=1850.0, leading_edge="rounded",
+        count=4,
+        root_chord_m=0.15,
+        tip_chord_m=0.06,
+        span_m=0.10,
+        sweep_m=0.08,
+        thickness_m=0.003,
+        x_root_le_m=1.65,
+        density_kgm3=1850.0,
+        leading_edge="rounded",
     )
     assert r.canards.fins.count == 4
     assert r.canards.fins.x_root_le_m == 0.40
@@ -36,7 +43,12 @@ def test_minimal_values(simple_rocket: Rocket) -> None:
     assert r.motor_x_aft_m == 1.80
     assert [m.name for m in r.masses] == ["avionics", "servos", "recovery"]
     assert r.masses[1] == PointMass(
-        name="servos", mass_kg=0.20, x_m=0.45, shape="cylinder", radius_m=0.04, length_m=0.05,
+        name="servos",
+        mass_kg=0.20,
+        x_m=0.45,
+        shape="cylinder",
+        radius_m=0.04,
+        length_m=0.05,
     )
     assert r.masses[2].width_m == 0.0
     assert r.mass_override is None

@@ -245,6 +245,7 @@ left behind. `acs5-aero report <rocket.toml>` prints the report only. File forma
 ```bash
 uv run --directory tools/aero pytest
 uv run --directory tools/aero ruff check . ../decode_log.py ../../test/host         # lint
+uv run --directory tools/aero ruff format . ../decode_log.py ../../test/host        # format
 uv run --directory tools/aero mypy src tests ../decode_log.py ../../test/host  # strict typing
 ```
 

@@ -33,9 +33,7 @@ def k360_flight(simple_rocket: Rocket, k360: Motor) -> tuple[Rocket, Motor, Traj
     return simple_rocket, k360, fly(simple_rocket, k360)
 
 
-def test_vacuum_constant_thrust_matches_closed_form(
-    simple_rocket: Rocket, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_vacuum_constant_thrust_matches_closed_form(simple_rocket: Rocket, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(trajectory, "drag", lambda *a, **k: DragBreakdown(0.0, 0.0, 0.0, 0.0))
     thrust_n, burn_s = 300.0, 2.0
     motor = constant_motor(thrust_n, burn_s)

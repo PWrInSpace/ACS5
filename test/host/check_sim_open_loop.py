@@ -1,4 +1,5 @@
 """Cross-check sim6dof open-loop flights against the 3DOF trajectory of acs5_aero."""
+
 import subprocess
 import sys
 from pathlib import Path
@@ -65,15 +66,19 @@ def main() -> int:
             bound = tol * abs(three[case][key]) if relative else tol
             ok = abs(diff) <= bound
             failed |= not ok
-            print(f"tilt {case.tilt_deg:g} deg, headwind {case.headwind_mps:g} m/s: {key} 6dof {six[case][key]:.4f} "
-                  f"3dof {three[case][key]:.4f} diff {diff:+.4f} (limit {bound:.4f}) {'ok' if ok else 'MISMATCH'}")
+            print(
+                f"tilt {case.tilt_deg:g} deg, headwind {case.headwind_mps:g} m/s: {key} 6dof {six[case][key]:.4f} "
+                f"3dof {three[case][key]:.4f} diff {diff:+.4f} (limit {bound:.4f}) {'ok' if ok else 'MISMATCH'}"
+            )
 
     # Zero-AoA point mass: the 3DOF turns its thrust into the wind instantly, so it only bounds the 6DOF's turn.
     calm, windy, bound = six[TILTED][ANGLE], six[TILTED_WIND][ANGLE], three[TILTED_WIND][ANGLE]
     ok = calm < windy <= bound
     failed |= not ok
-    print(f"tilt {TILTED_WIND.tilt_deg:g} deg, headwind {TILTED_WIND.headwind_mps:g} m/s: {ANGLE} 6dof {windy:.4f} "
-          f"in (6dof calm {calm:.4f}, 3dof {bound:.4f}] {'ok' if ok else 'MISMATCH'}")
+    print(
+        f"tilt {TILTED_WIND.tilt_deg:g} deg, headwind {TILTED_WIND.headwind_mps:g} m/s: {ANGLE} 6dof {windy:.4f} "
+        f"in (6dof calm {calm:.4f}, 3dof {bound:.4f}] {'ok' if ok else 'MISMATCH'}"
+    )
     return 1 if failed else 0
 
 

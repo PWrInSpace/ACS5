@@ -61,9 +61,7 @@ def test_nose_cone_matches_toml(root: ET.Element, nominal_rocket: Rocket) -> Non
     assert _density(nose) == pytest.approx(nominal_rocket.nose.density_kgm3)
 
 
-@pytest.mark.parametrize(
-    ("shape", "or_shape", "parameter"), [("cone", "conical", None), ("vonkarman", "haack", 0.0)]
-)
+@pytest.mark.parametrize(("shape", "or_shape", "parameter"), [("cone", "conical", None), ("vonkarman", "haack", 0.0)])
 def test_nose_shapes_map_to_openrocket_shapes(
     nominal_rocket: Rocket,
     nominal_motor: Motor,
@@ -118,9 +116,7 @@ def test_square_leading_edge_maps_to_square_cross_section(
     assert sections == {"square", "rounded"}
 
 
-def test_point_masses_are_mass_components_centred_on_their_position(
-    root: ET.Element, nominal_rocket: Rocket
-) -> None:
+def test_point_masses_are_mass_components_centred_on_their_position(root: ET.Element, nominal_rocket: Rocket) -> None:
     components = list(root.iter("masscomponent"))
     assert [c.findtext("name") for c in components] == [m.name for m in nominal_rocket.masses]
     for element, pm in zip(components, nominal_rocket.masses, strict=True):

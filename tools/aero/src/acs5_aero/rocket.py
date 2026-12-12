@@ -288,8 +288,7 @@ def _mission(t: _Table) -> Mission:
 def _check_fin_extent(fins: FinSet, where: str, nose: Nose, length_m: float) -> None:
     if fins.x_root_le_m < nose.length_m:
         raise RocketFileError(
-            f"{where}.x_root_le_m = {fins.x_root_le_m} is ahead of the body tube"
-            f" (nose.length_m = {nose.length_m})"
+            f"{where}.x_root_le_m = {fins.x_root_le_m} is ahead of the body tube (nose.length_m = {nose.length_m})"
         )
     end = fins.x_root_le_m + max(fins.root_chord_m, fins.sweep_m + fins.tip_chord_m)
     if end > length_m + _FLUSH_TOL_M:
@@ -301,9 +300,7 @@ def _check_fin_extent(fins: FinSet, where: str, nose: Nose, length_m: float) -> 
 
 def _check_inside(value: float, what: str, length_m: float) -> None:
     if not 0.0 <= value <= length_m + _FLUSH_TOL_M:
-        raise RocketFileError(
-            f"{what} = {value} outside the rocket [0, {length_m}] m (nose.length_m + body.length_m)"
-        )
+        raise RocketFileError(f"{what} = {value} outside the rocket [0, {length_m}] m (nose.length_m + body.length_m)")
 
 
 def _check_geometry(rocket: Rocket) -> None:

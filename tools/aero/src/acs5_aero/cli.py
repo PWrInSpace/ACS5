@@ -25,9 +25,7 @@ def _print_report(rocket: Rocket, motor: Motor, report: CheckReport) -> None:
     sections = (
         (
             f"rocket {rocket.name}, motor {motor.designation} (burn {motor.burn_time_s:.2f} s)",
-            (
-                ("max Mach, both flights", _value(report.max_mach, ".3f"), f"<= {MACH_MAX}"),
-            ),
+            (("max Mach, both flights", _value(report.max_mach, ".3f"), f"<= {MACH_MAX}"),),
         ),
         (
             "nominal flight: vertical rail, no wind",
@@ -120,7 +118,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Check a rocket design and, if every check passes, write its .aero model.",
     )
     build.add_argument("rocket", type=Path, help="rocket TOML file")
-    build.add_argument("-o", "--output", type=Path, help=".aero file to write (default: the rocket file with .aero suffix)")
+    build.add_argument(
+        "-o", "--output", type=Path, help=".aero file to write (default: the rocket file with .aero suffix)"
+    )
     build.set_defaults(run=_build)
     report = commands.add_parser(
         "report",

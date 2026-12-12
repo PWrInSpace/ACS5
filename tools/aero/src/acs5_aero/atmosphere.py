@@ -31,9 +31,7 @@ class AtmosphereState:
 def isa(altitude_m: float) -> AtmosphereState:
     """ISA state at geopotential altitude [m] within the troposphere; raises AeroError outside it."""
     if not _MIN_ALTITUDE_M <= altitude_m <= _TROPOPAUSE_M:
-        raise AeroError(
-            f"altitude {altitude_m} m outside ISA troposphere [{_MIN_ALTITUDE_M}, {_TROPOPAUSE_M}] m"
-        )
+        raise AeroError(f"altitude {altitude_m} m outside ISA troposphere [{_MIN_ALTITUDE_M}, {_TROPOPAUSE_M}] m")
     t = _T0_K - _LAPSE_K_PER_M * altitude_m
     p = _P0_PA * (t / _T0_K) ** _PRESSURE_EXPONENT
     rho = p / (_R_AIR_JKGK * t)

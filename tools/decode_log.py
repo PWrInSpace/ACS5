@@ -3,6 +3,7 @@
 
 Record layout: Core/Inc/log/log_record.h, described in docs/log_format.md.
 """
+
 import argparse
 import csv
 import math
@@ -56,8 +57,16 @@ def _attitude(q: Sequence[float]) -> list[Cell]:
     return [w, x, y, z, *(math.degrees(a) for a in (roll, pitch, yaw, twist))]
 
 
-_FLAG_NAMES = ("gnss_fix", "accel_clipped", "gyro_clipped_x", "gyro_clipped_y", "gyro_clipped_z", "rate_fresh",
-               "lock_open", "launch_confirmed")
+_FLAG_NAMES = (
+    "gnss_fix",
+    "accel_clipped",
+    "gyro_clipped_x",
+    "gyro_clipped_y",
+    "gyro_clipped_z",
+    "rate_fresh",
+    "lock_open",
+    "launch_confirmed",
+)
 
 HEADER = "IHH"
 FIELDS = (
@@ -67,15 +76,24 @@ FIELDS = (
     _named(ARM_STATES, "ctrl_arm"),
     Field("B", 1, _FLAG_NAMES, lambda v: [(v[0] >> b) & 1 for b in range(len(_FLAG_NAMES))]),
     _plain("f", "pos_x", "pos_y", "pos_z", "vel_x", "vel_y", "vel_z", "acc_x", "acc_y", "acc_z"),
-    Field("f", 4, ("q_w", "q_x", "q_y", "q_z", "eul_x_deg", "eul_y_deg", "eul_z_deg", "roll_twist_deg"),
-          _attitude),
+    Field("f", 4, ("q_w", "q_x", "q_y", "q_z", "eul_x_deg", "eul_y_deg", "eul_z_deg", "roll_twist_deg"), _attitude),
     _degrees("ang_vel_x_dps", "ang_vel_y_dps", "ang_vel_z_dps"),
     _plain("f", "accel_raw_x", "accel_raw_y", "accel_raw_z"),
     _degrees("gyro_raw_x_dps", "gyro_raw_y_dps", "gyro_raw_z_dps"),
     _plain("f", "mag_raw_x", "mag_raw_y", "mag_raw_z", "baro_alt", "baro_press", "baro_temp"),
-    _degrees("tilt_sp_x_deg", "tilt_sp_y_deg", "tilt_meas_x_deg", "tilt_meas_y_deg",
-             "rate_sp_x_dps", "rate_sp_y_dps", "rate_sp_z_dps",
-             "fin_cmd_0_deg", "fin_cmd_1_deg", "fin_cmd_2_deg", "fin_cmd_3_deg"),
+    _degrees(
+        "tilt_sp_x_deg",
+        "tilt_sp_y_deg",
+        "tilt_meas_x_deg",
+        "tilt_meas_y_deg",
+        "rate_sp_x_dps",
+        "rate_sp_y_dps",
+        "rate_sp_z_dps",
+        "fin_cmd_0_deg",
+        "fin_cmd_1_deg",
+        "fin_cmd_2_deg",
+        "fin_cmd_3_deg",
+    ),
     _plain("H", "fin_us_0", "fin_us_1", "fin_us_2", "fin_us_3"),
     _plain("f", "qbar"),
     _plain("B", "gnss_sv", "false_launches"),
@@ -110,7 +128,7 @@ def valid(buf: bytes, off: int) -> tuple[Any, ...] | None:
     f = RECORD.unpack_from(buf, off)
     if f[0] != MAGIC or f[1] != VERSION or f[2] != SIZE:
         return None
-    if zlib.crc32(buf[off:off + SIZE - 4]) != f[-1]:
+    if zlib.crc32(buf[off : off + SIZE - 4]) != f[-1]:
         return None
     return f
 
@@ -120,7 +138,7 @@ def row(f: tuple[Any, ...]) -> list[Cell]:
     cells: list[Cell] = []
     i = SEQ
     for field in FIELDS:
-        cells += field.convert(f[i:i + field.width])
+        cells += field.convert(f[i : i + field.width])
         i += field.width
     return cells
 
@@ -218,10 +236,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as e:
         print(f"decode_log: {path}: {e.strerror or e}", file=sys.stderr)
         return 2
-    print(f"{stats.records} records, {stats.seq_missing} missing by seq, "
-          f"{stats.seq_backward} backward seq jumps, {stats.foreign_records} records of earlier boots skipped, "
-          f"{stats.corrupt_bytes} corrupt bytes skipped, "
-          f"{stats.tail_bytes} unwritten bytes after the last record", file=sys.stderr)
+    print(
+        f"{stats.records} records, {stats.seq_missing} missing by seq, "
+        f"{stats.seq_backward} backward seq jumps, {stats.foreign_records} records of earlier boots skipped, "
+        f"{stats.corrupt_bytes} corrupt bytes skipped, "
+        f"{stats.tail_bytes} unwritten bytes after the last record",
+        file=sys.stderr,
+    )
     return 0
 
 

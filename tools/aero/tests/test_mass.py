@@ -136,9 +136,7 @@ def test_two_point_masses(simple_rocket: Rocket) -> None:
 
 def test_cylinder_and_box_own_inertia(simple_rocket: Rocket) -> None:
     cyl = PointMass(name="c", mass_kg=2.0, x_m=1.0, shape="cylinder", radius_m=0.04, length_m=0.3)
-    box = PointMass(
-        name="b", mass_kg=3.0, x_m=1.0, shape="box", length_m=0.2, width_m=0.06, height_m=0.04
-    )
+    box = PointMass(name="b", mass_kg=3.0, x_m=1.0, shape="box", length_m=0.2, width_m=0.06, height_m=0.04)
     p = dry_mass_props(replace(_bare(simple_rocket), masses=(cyl, box)))
     ixx = 2.0 * 0.04**2 / 2 + 3.0 * (0.06**2 + 0.04**2) / 12
     iyy_box_y = 3.0 * (0.2**2 + 0.04**2) / 12
@@ -178,9 +176,7 @@ def test_rectangular_fin_set(simple_rocket: Rocket) -> None:
     assert p.iyy_kgm2 == pytest.approx(n * m_fin * c**2 / 12 + n / 2 * m_fin * rho2, rel=1e-12)
 
 
-def _triangle_moments(
-    p1: tuple[float, float], p2: tuple[float, float], p3: tuple[float, float]
-) -> np.ndarray:
+def _triangle_moments(p1: tuple[float, float], p2: tuple[float, float], p3: tuple[float, float]) -> np.ndarray:
     """Area, first moments (x, y) and second moments (xx, yy) of a triangle."""
     (x1, y1), (x2, y2), (x3, y3) = p1, p2, p3
     a = abs((x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1)) / 2
@@ -257,4 +253,3 @@ def test_override_scales_inertia_and_keeps_it_about_the_shifted_cg(simple_rocket
 def test_massless_rocket_rejected(simple_rocket: Rocket) -> None:
     with pytest.raises(AeroError):
         dry_mass_props(_bare(simple_rocket))
-

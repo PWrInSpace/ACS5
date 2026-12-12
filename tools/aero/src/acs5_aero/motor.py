@@ -85,9 +85,7 @@ def load_rasp(path: Path) -> Motor:
     except UnicodeDecodeError as e:
         raise AeroError(f"{path}: {e}") from e
 
-    lines = [
-        (n, line.split(";", 1)[0].split()) for n, line in enumerate(text.splitlines(), start=1)
-    ]
+    lines = [(n, line.split(";", 1)[0].split()) for n, line in enumerate(text.splitlines(), start=1)]
     lines = [(n, fields) for n, fields in lines if fields]
     if not lines:
         raise AeroError(f"{path}: no header line")
@@ -104,9 +102,7 @@ def load_rasp(path: Path) -> Motor:
     propellant_mass_kg = _positive(path, n, "propellant mass", header[4])
     total_mass_kg = _positive(path, n, "total mass", header[5])
     if propellant_mass_kg > total_mass_kg:
-        raise AeroError(
-            f"{path}:{n}: propellant mass {propellant_mass_kg} exceeds total mass {total_mass_kg}"
-        )
+        raise AeroError(f"{path}:{n}: propellant mass {propellant_mass_kg} exceeds total mass {total_mass_kg}")
 
     t_s: list[float] = []
     thrust_n: list[float] = []

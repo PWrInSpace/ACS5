@@ -12,8 +12,17 @@ from acs5_aero.rocket import Rocket
 from acs5_aero.roll import fin_mac_radius_m
 
 AERO_COLUMNS = [
-    "mach", "nose_cna", "nose_x_cp_m", "tail_cna", "tail_x_cp_m", "canard_fin_cna",
-    "tail_clp", "canard_clp", "canard_roll_forcing", "cd_off", "cd_on",
+    "mach",
+    "nose_cna",
+    "nose_x_cp_m",
+    "tail_cna",
+    "tail_x_cp_m",
+    "canard_fin_cna",
+    "tail_clp",
+    "canard_clp",
+    "canard_roll_forcing",
+    "cd_off",
+    "cd_on",
 ]
 MASS_COLUMNS = ["t_s", "thrust_n", "mass_kg", "x_cg_m", "ixx_kgm2", "iyy_kgm2"]
 

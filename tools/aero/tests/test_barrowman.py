@@ -75,9 +75,7 @@ def _total(mach: float) -> tuple[float, float]:
     return cna, (2.0 * X_NOSE + t * X_TAIL + c * X_CANARD) / cna
 
 
-@pytest.mark.parametrize(
-    ("shape", "factor"), [("cone", 2.0 / 3.0), ("ogive", 0.466), ("vonkarman", 0.5)]
-)
+@pytest.mark.parametrize(("shape", "factor"), [("cone", 2.0 / 3.0), ("ogive", 0.466), ("vonkarman", 0.5)])
 def test_nose(simple_rocket: Rocket, shape: NoseShape, factor: float) -> None:
     rocket = replace(simple_rocket, nose=replace(simple_rocket.nose, shape=shape, length_m=0.3))
     c = nose_normal(rocket, 0.3)

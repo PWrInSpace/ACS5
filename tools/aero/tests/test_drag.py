@@ -15,13 +15,10 @@ from acs5_aero.rocket import Rocket
 S_REF = math.pi * 0.049**2
 
 
-
 def test_friction_smooth_at_re_1e6() -> None:
     expected = 1 / (1.50 * math.log(1e6) - 5.6) ** 2  # 4.372e-3
     assert friction_coefficient(1e6, 0.0, roughness_m=0.0, length_m=1.8) == pytest.approx(expected)
-    assert friction_coefficient(1e6, 0.5, roughness_m=0.0, length_m=1.8) == pytest.approx(
-        expected * (1 - 0.1 * 0.25)
-    )
+    assert friction_coefficient(1e6, 0.5, roughness_m=0.0, length_m=1.8) == pytest.approx(expected * (1 - 0.1 * 0.25))
 
 
 def test_friction_low_reynolds_is_constant() -> None:
@@ -31,9 +28,7 @@ def test_friction_low_reynolds_is_constant() -> None:
 def test_friction_rough_surface_uses_roughness_limit() -> None:
     rough = 0.032 * (1e-3 / 1.8) ** 0.2  # 7.147e-3, above the smooth 4.372e-3
     assert friction_coefficient(1e6, 0.0, roughness_m=1e-3, length_m=1.8) == pytest.approx(rough)
-    assert friction_coefficient(1e6, 0.5, roughness_m=1e-3, length_m=1.8) == pytest.approx(
-        rough / (1 + 0.18 * 0.25)
-    )
+    assert friction_coefficient(1e6, 0.5, roughness_m=1e-3, length_m=1.8) == pytest.approx(rough / (1 + 0.18 * 0.25))
 
 
 def test_base_drag_at_rest(simple_rocket: Rocket, k360: Motor) -> None:
@@ -129,4 +124,3 @@ def test_friction_hand_assembled(simple_rocket: Rocket, k360: Motor) -> None:
     expected = cf * area / S_REF
     assert expected == pytest.approx(0.2384692, rel=1e-4)
     assert drag(simple_rocket, k360, 0.3, 0.0, motor_on=False).friction == pytest.approx(expected, rel=1e-4)
-

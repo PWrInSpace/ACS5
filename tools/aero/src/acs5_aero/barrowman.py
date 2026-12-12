@@ -49,10 +49,7 @@ def fin_single_cna(fins: FinSet, body_radius_m: float, ref_area_m2: float, mach:
     aspect = 2 * s**2 / area
     beta = math.sqrt(1 - mach**2)
     cos_midchord = math.cos(math.atan((fins.sweep_m + ct / 2 - cr / 2) / s))
-    isolated = (
-        2 * math.pi * aspect * (area / ref_area_m2)
-        / (2 + math.sqrt(4 + (beta * aspect / cos_midchord) ** 2))
-    )
+    isolated = 2 * math.pi * aspect * (area / ref_area_m2) / (2 + math.sqrt(4 + (beta * aspect / cos_midchord) ** 2))
     interference = 1 + body_radius_m / (s + body_radius_m)
     return interference * isolated
 
@@ -60,11 +57,7 @@ def fin_single_cna(fins: FinSet, body_radius_m: float, ref_area_m2: float, mach:
 def fin_cp_x(fins: FinSet) -> float:
     """Axial CP position of a fin from the nose tip."""
     cr, ct, xt = fins.root_chord_m, fins.tip_chord_m, fins.sweep_m
-    return (
-        fins.x_root_le_m
-        + xt * (cr + 2 * ct) / (3 * (cr + ct))
-        + (cr + ct - cr * ct / (cr + ct)) / 6
-    )
+    return fins.x_root_le_m + xt * (cr + 2 * ct) / (3 * (cr + ct)) + (cr + ct - cr * ct / (cr + ct)) / 6
 
 
 def fin_set_normal(fins: FinSet, rocket: Rocket, mach: float) -> Component:
