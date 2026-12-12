@@ -20,12 +20,14 @@
 #include "sim_math.h"
 #include "utils/control_rate.h"
 
-#define SUBSTEPS        4      /* RK4 plant steps per control tick */
-#define MAX_FLIGHT_S    300.0
-#define PAD_S           30.0   /* closed loop: still on the rail before ignition */
-#define APOGEE_TAIL_S   1.0    /* closed loop: flown past apogee unless FALLING comes first */
-#define SERVO_TAU_S     0.03
-#define SERVO_SLEW_DEGS 375.0
+#define SUBSTEPS                4      /* RK4 plant steps per control tick */
+#define MAX_FLIGHT_S            300.0
+#define PAD_S                   30.0   /* closed loop: still on the rail before ignition */
+#define APOGEE_TAIL_S           1.0    /* closed loop: flown past apogee unless FALLING comes first */
+#define SERVO_TAU_S             0.03
+#define SERVO_SLEW_DEGS         375.0
+#define ROLL_CHECK_FROM_ARM_S   1.0    /* smoke: roll rate bounded from this long after arming to the window end */
+#define SMOKE_MAX_ROLL_RATE_DPS 90.0
 
 /* Exit codes; EXIT_INPUT: usage, .aero load or CSV file error. */
 enum { EXIT_INPUT = 1, EXIT_PLANT = 2, EXIT_SMOKE = 3 };
@@ -48,6 +50,7 @@ typedef struct {
 
 typedef struct {
     double arm_t_s, burnout_tilt_deg, burnout_tilt_dir_deg, window_end_tilt_deg, apogee_m;
+    double max_roll_rate_dps;  /* plant |w_b[2]|, ROLL_CHECK_FROM_ARM_S after arming to the window end */
     char phases[128];          /* att_ctrl phases entered, IDLE left out, comma-separated */
     bool pad_ready;            /* gravity calibration, valid attitude and baro datum at ignition */
     unsigned long nonfinite_ticks;
@@ -295,7 +298,7 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
     plant_init(&p, cfg);
 
     *r = (closed_result_t){.arm_t_s = NAN, .burnout_tilt_deg = NAN, .burnout_tilt_dir_deg = NAN,
-                           .window_end_tilt_deg = NAN, .apogee_m = NAN};
+                           .window_end_tilt_deg = NAN, .apogee_m = NAN, .max_roll_rate_dps = NAN};
     double dir[2] = {NAN, NAN}, apogee_t_s = NAN;
     bool left_rail = false;
     att_ctrl_phase_t phase = ATT_CTRL_IDLE;
@@ -313,6 +316,8 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
                 r->burnout_tilt_deg = tilt_deg(p.q);
                 r->burnout_tilt_dir_deg = tilt_azimuth_deg(p.q, dir);
             }
+            if (p.t_s >= r->arm_t_s + ROLL_CHECK_FROM_ARM_S && isnan(r->window_end_tilt_deg))
+                r->max_roll_rate_dps = fmax(r->max_roll_rate_dps, fabs(p.w_b[2]) / SIM_DEG2RAD);
             if (p.t_s >= burnout_t_s && isnan(r->window_end_tilt_deg) && p.qbar_pa < AIRFRAME_QBAR_FLOOR_PA)
                 r->window_end_tilt_deg = tilt_deg(p.q);
             if (left_rail && isnan(r->apogee_m) && p.vel_w[2] <= 0.0) {
@@ -384,6 +389,11 @@ static bool check_smoke(const closed_result_t *r)
     }
     if (!(fabs(r->burnout_tilt_dir_deg) < 45.0)) {
         fprintf(stderr, "smoke: |burnout_tilt_dir_deg| %.3f not below 45\n", r->burnout_tilt_dir_deg);
+        ok = false;
+    }
+    if (!(r->max_roll_rate_dps < SMOKE_MAX_ROLL_RATE_DPS)) {
+        fprintf(stderr, "smoke: max_roll_rate_dps %.1f not below %.0f\n", r->max_roll_rate_dps,
+                SMOKE_MAX_ROLL_RATE_DPS);
         ok = false;
     }
     if (r->nonfinite_ticks > 0 || !isfinite(r->window_end_tilt_deg) || !isfinite(r->apogee_m)) {
@@ -462,6 +472,7 @@ int main(int argc, char **argv)
     printf("burnout_tilt_deg %.6f\n", r.burnout_tilt_deg);
     printf("burnout_tilt_dir_deg %.6f\n", r.burnout_tilt_dir_deg);
     printf("window_end_tilt_deg %.6f\n", r.window_end_tilt_deg);
+    printf("max_roll_rate_dps %.6f\n", r.max_roll_rate_dps);
     printf("apogee_m %.6f\n", r.apogee_m);
     if (r.nonfinite_ticks > 0)
         fprintf(stderr, "sim6dof: %lu ticks with a non-finite flight-software value\n", r.nonfinite_ticks);

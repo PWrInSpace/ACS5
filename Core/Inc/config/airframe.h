@@ -25,8 +25,8 @@
 #define AIRFRAME_ATT_KP                    4.0f        /* 1/s */
 #define AIRFRAME_RATE_KP_PY                0.05f       /* pitch and yaw (body X, Y) */
 #define AIRFRAME_RATE_KI_PY                0.05f       /* integral time KP/KI = 1 s; retune together */
-#define AIRFRAME_RATE_KP_ROLL              0.10f
-#define AIRFRAME_RATE_KI_ROLL              0.10f       /* integral time KP/KI = 1 s; retune together */
+#define AIRFRAME_RATE_KP_ROLL              0.01f
+#define AIRFRAME_RATE_KI_ROLL              0.01f       /* integral time KP/KI = 1 s; retune together */
 #define AIRFRAME_RATE_INT_LIMIT_RAD        (10.0f * DEG2RAD)
 #define AIRFRAME_ATT_QBAR_REF_PA           25828.0f    /* nominal burnout dynamic pressure, the gains' tuning point */
 #define AIRFRAME_QBAR_FLOOR_PA             150.0f      /* about 17 m/s, 1.7 s before apogee */

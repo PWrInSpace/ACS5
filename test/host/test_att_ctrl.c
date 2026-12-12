@@ -270,7 +270,9 @@ static void test_integrator_freezes_on_saturation(void)
 {
     setup();
     att_ctrl_input_t in = nominal_input();
-    in.rate_b[2] = -50.0f;   /* roll error far beyond the canard limit */
+    /* roll error whose first-tick P path alone is twice the canard limit */
+    const float err = 2.0f * cfg.max_deflection_rad / (cfg.target_lpf_alpha * cfg.kp_rate[2]);
+    in.rate_b[2] = -err;
     step(&in);
     CHECK(c.mix_scale < 1.0f);
     const float frozen = c.integ[2];
@@ -281,7 +283,7 @@ static void test_integrator_freezes_on_saturation(void)
     }
 
     /* an error that unwinds the command still integrates while saturated */
-    in.rate_b[2] = 50.0f;
+    in.rate_b[2] = err;
     step(&in);
     CHECK(c.mix_scale < 1.0f);
     CHECK(c.integ[2] < frozen);
