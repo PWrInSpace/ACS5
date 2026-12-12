@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "control/mixer_x.h"
 #include "control/tilt_setpoint.h"
 #include "utils/quat.h"
 
@@ -49,7 +50,7 @@ typedef struct
     uint16_t abort_debounce_ticks;  /* consecutive faulted ticks before ABORT; att_ctrl_init clamps 0 up to 1 */
     uint16_t recover_debounce_ticks; /* consecutive healthy ticks before ABORT resumes */
 
-    float canard_roll_pos_rad[4];   /* phi_i of canard i, from +X_b toward +Y_b */
+    float canard_roll_pos_rad[CANARD_COUNT];   /* phi_i of canard i, from +X_b toward +Y_b */
 } att_ctrl_config_t;
 
 att_ctrl_config_t att_ctrl_config_default(void);
@@ -59,8 +60,7 @@ typedef struct
     quat_t q;            /* attitude, body -> world */
     bool   q_valid;      /* estimator gravity-init complete */
     float  rate_b[3];    /* body gyro, rad/s */
-    /* rate_b is held, not measured this tick. Phrased as stale so a zeroed input struct reads as healthy. */
-    bool   rate_stale;
+    bool   rate_fresh;   /* rate_b measured this tick; false holds the canards */
     /* Dynamic pressure, Pa. <= 0 or non-finite means none: scale 1, no floor. */
     float  qbar_pa;
     /* From the arming gate. false clears all state; one-way per flight, unenforced here. */
@@ -82,7 +82,7 @@ typedef struct
 
     float filt[3];                   /* low-passed P path */
     float integ[3];                  /* rate integrators, deflection units */
-    float fin_cmd[4];                /* slew-limited canard deflections, rad */
+    float fin_cmd[CANARD_COUNT];                /* slew-limited canard deflections, rad */
     float mix_scale;                 /* mixer scale of the last mixed tick (1 = unsaturated) */
     float gain_scale;                /* applied rate-loop multiplier */
     bool  below_qbar_floor;          /* P paths dropped, integrators held */
@@ -95,4 +95,4 @@ typedef struct
 void att_ctrl_init(att_ctrl_t *c, const att_ctrl_config_t *cfg);
 
 /* One control tick of cfg.dt_s; writes canard deflections [rad], delta_i > 0 a positive roll moment. */
-void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[4]);
+void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[CANARD_COUNT]);

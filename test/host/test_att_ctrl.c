@@ -21,7 +21,7 @@
 
 static att_ctrl_config_t cfg;
 static att_ctrl_t c;
-static float fins[4];
+static float fins[CANARD_COUNT];
 
 static void setup(void)
 {
@@ -36,7 +36,7 @@ static void setup(void)
 static att_ctrl_input_t nominal_input(void)
 {
     return (att_ctrl_input_t){
-        .q = quat_identity(), .q_valid = true, .qbar_pa = cfg.qbar_ref_pa,
+        .q = quat_identity(), .q_valid = true, .rate_fresh = true, .qbar_pa = cfg.qbar_ref_pa,
         .armed = true, .dir_w = {1.0f, 0.0f},
     };
 }
@@ -51,7 +51,7 @@ static void run(const att_ctrl_input_t *in, int ticks)
 static float max_abs_fin(void)
 {
     float m = 0.0f;
-    for (int i = 0; i < 4; i++) m = fmaxf(m, fabsf(fins[i]));
+    for (int i = 0; i < CANARD_COUNT; i++) m = fmaxf(m, fabsf(fins[i]));
     return m;
 }
 
@@ -82,7 +82,7 @@ static void test_disarm_zeroes_and_rearm_reseeds(void)
     for (int i = 0; i < 10; i++) {
         fins[0] = fins[1] = fins[2] = fins[3] = 1.0f;
         step(&in);
-        for (int k = 0; k < 4; k++) CHECK(fins[k] == 0.0f);
+        for (int k = 0; k < CANARD_COUNT; k++) CHECK(fins[k] == 0.0f);
         CHECK(c.phase == ATT_CTRL_IDLE);
     }
 
@@ -94,7 +94,7 @@ static void test_disarm_zeroes_and_rearm_reseeds(void)
 
     in.armed = false;
     step(&in);
-    for (int k = 0; k < 4; k++) CHECK(fins[k] == 0.0f);
+    for (int k = 0; k < CANARD_COUNT; k++) CHECK(fins[k] == 0.0f);
     CHECK(c.phase == ATT_CTRL_IDLE);
     CHECK(c.armed_ticks == 0);
     for (int a = 0; a < 3; a++) CHECK(c.integ[a] == 0.0f && c.filt[a] == 0.0f);
@@ -240,7 +240,7 @@ static void test_rate_damping_every_axis(void)
         att_ctrl_input_t in = nominal_input();
         in.rate_b[axis] = 0.2f;
         run(&in, 20);
-        float u[3], want[4];
+        float u[3], want[CANARD_COUNT];
         for (int a = 0; a < 3; a++) {
             if (a == axis) {
                 CHECK(c.filt[a] < 0.0f && c.integ[a] < 0.0f);
@@ -250,7 +250,7 @@ static void test_rate_damping_every_axis(void)
             u[a] = c.filt[a] + c.integ[a];
         }
         mixer_x(u, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
-        for (int i = 0; i < 4; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+        for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
     }
 }
 
@@ -278,7 +278,7 @@ static void test_integrator_freezes_on_saturation(void)
 }
 
 /* First tick with a pitch-rate error at qbar_pa: P path and output. */
-static float first_step(float qbar_pa, float out[4])
+static float first_step(float qbar_pa, float out[CANARD_COUNT])
 {
     setup();
     att_ctrl_input_t in = nominal_input();
@@ -291,23 +291,23 @@ static float first_step(float qbar_pa, float out[4])
 
 static void test_gain_schedule(void)
 {
-    float out_ref[4], out_half[4];
+    float out_ref[CANARD_COUNT], out_half[CANARD_COUNT];
     const float p_ref  = first_step(cfg.qbar_ref_pa, out_ref);
     const float p_half = first_step(cfg.qbar_ref_pa / 2.0f, out_half);
     CHECK(p_ref != 0.0f);
     CHECK_NEAR(p_half, 2.0f * p_ref, 1e-6f * fabsf(p_ref));
-    for (int i = 0; i < 4; i++) CHECK_NEAR(out_half[i], 2.0f * out_ref[i], 1e-6f);
+    for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(out_half[i], 2.0f * out_ref[i], 1e-6f);
 
     const float unknown[] = {0.0f, -10.0f, NAN, INFINITY};
     for (unsigned k = 0; k < sizeof unknown / sizeof unknown[0]; k++) {
-        float out[4];
+        float out[CANARD_COUNT];
         first_step(unknown[k], out);
         CHECK(c.gain_scale == 1.0f);
         CHECK(!c.below_qbar_floor);
         CHECK(all_finite(out, 4));
     }
 
-    float out[4];
+    float out[CANARD_COUNT];
     first_step(1.0f, out);
     CHECK(c.gain_scale == cfg.gain_scale_max);
     first_step(1e7f, out);
@@ -328,20 +328,20 @@ static void test_below_floor_holds_integrator(void)
         held[a] = c.integ[a];
     }
 
-    float want[4];
+    float want[CANARD_COUNT];
     mixer_x(held, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
 
     in.qbar_pa = 0.5f * cfg.qbar_floor_pa;
     run(&in, 30);
     CHECK(c.below_qbar_floor);
-    for (int i = 0; i < 4; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+    for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
 
     in.rate_b[0] = -1.0f;
     in.rate_b[1] = 0.7f;
     in.rate_b[2] = -0.4f;
     for (int t = 0; t < 20; t++) {
         step(&in);
-        for (int i = 0; i < 4; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+        for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
     }
     for (int a = 0; a < 3; a++) CHECK(c.integ[a] == held[a]);
 }
@@ -360,7 +360,7 @@ static void test_data_fault_abort_and_resume(void)
         step(&in);
         CHECK(c.phase == ATT_CTRL_HOLD);
     }
-    float prev[4], integ_at_abort[3];
+    float prev[CANARD_COUNT], integ_at_abort[3];
     memcpy(prev, fins, sizeof fins);
     step(&in);
     CHECK(c.phase == ATT_CTRL_ABORT);
@@ -368,7 +368,7 @@ static void test_data_fault_abort_and_resume(void)
     memcpy(integ_at_abort, c.integ, sizeof integ_at_abort);
 
     for (int t = 0; t < 50; t++) {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < CANARD_COUNT; i++) {
             CHECK_NEAR(fabsf(fins[i]), fmaxf(fabsf(prev[i]) - slew_step, 0.0f), 1e-6f);
             CHECK(fins[i] * prev[i] >= 0.0f);
         }
@@ -377,7 +377,7 @@ static void test_data_fault_abort_and_resume(void)
         CHECK(c.phase == ATT_CTRL_ABORT);
         for (int a = 0; a < 3; a++) CHECK(c.integ[a] == integ_at_abort[a]);
     }
-    for (int i = 0; i < 4; i++) CHECK(fins[i] == 0.0f);
+    for (int i = 0; i < CANARD_COUNT; i++) CHECK(fins[i] == 0.0f);
 
     /* healthy again, airframe drifted 5 deg toward world +y */
     in.q_valid = true;
@@ -413,7 +413,7 @@ static int ticks_to_abort(void (*spoil)(att_ctrl_input_t *))
     return -1;
 }
 
-static void spoil_stale(att_ctrl_input_t *in) { in->rate_stale = true; }
+static void spoil_stale(att_ctrl_input_t *in) { in->rate_fresh = false; }
 static void spoil_rate_nan(att_ctrl_input_t *in) { in->rate_b[1] = NAN; }
 static void spoil_rate_inf(att_ctrl_input_t *in) { in->rate_b[2] = -INFINITY; }
 static void spoil_q_nan(att_ctrl_input_t *in) { in->q.y = NAN; }
@@ -429,17 +429,17 @@ static void test_gyro_and_quaternion_faults(void)
     setup();
     att_ctrl_input_t in = nominal_input();
     run(&in, (int)SEC_TO_TICKS(1.0f));
-    float before[4], integ[3];
+    float before[CANARD_COUNT], integ[3];
     memcpy(before, fins, sizeof fins);
     memcpy(integ, c.integ, sizeof integ);
-    in.rate_stale = true;
+    in.rate_fresh = false;
     step(&in);
     CHECK(c.phase == ATT_CTRL_HOLD);
-    for (int i = 0; i < 4; i++) CHECK(fins[i] == before[i]);
+    for (int i = 0; i < CANARD_COUNT; i++) CHECK(fins[i] == before[i]);
     for (int a = 0; a < 3; a++) CHECK(c.integ[a] == integ[a]);
 
     /* a second fault run inside ABORT keeps the phase to resume */
-    in.rate_stale = false;
+    in.rate_fresh = true;
     in.q_valid = false;
     run(&in, cfg.abort_debounce_ticks);
     CHECK(c.phase == ATT_CTRL_ABORT && c.resume_phase == ATT_CTRL_HOLD);
@@ -453,7 +453,7 @@ static void test_gyro_and_quaternion_faults(void)
     CHECK(c.phase == ATT_CTRL_HOLD);
 
     /* burnout during ABORT resumes into RETURN */
-    in.rate_stale = false;
+    in.rate_fresh = true;
     in.q_valid = false;
     run(&in, cfg.abort_debounce_ticks);
     CHECK(c.phase == ATT_CTRL_ABORT);
@@ -560,7 +560,7 @@ static float urand(float lo, float hi)
 static void test_output_bounds(void)
 {
     setup();
-    float prev[4] = {0};
+    float prev[CANARD_COUNT] = {0};
     const float slew_step = cfg.deflection_slew_rads * DT;
     for (int t = 0; t < 10000; t++) {
         att_ctrl_input_t in = nominal_input();
@@ -573,7 +573,7 @@ static void test_output_bounds(void)
         in.dir_w[1] = sinf(az);
         in.burnout = t > 6000;
         step(&in);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < CANARD_COUNT; i++) {
             CHECK(fabsf(fins[i]) <= cfg.max_deflection_rad + 1e-6f);
             CHECK(fabsf(fins[i] - prev[i]) <= slew_step + 1e-6f);
             prev[i] = fins[i];

@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "control/att_ctrl.h"
+#include "control/mixer_x.h"
 #include "filter/attitude.h"
 #include "flight/arming.h"
 #include "flight/baro_datum.h"
@@ -36,7 +37,7 @@ typedef struct
 
 typedef struct
 {
-    float fin_cmd_rad[4];         /* canard i deflection, docs/aero_format.md sign */
+    float fin_cmd_rad[CANARD_COUNT];         /* canard i deflection, docs/aero_format.md sign */
     bool  lock_open;              /* canard lock command */
     bool  baro_valid;             /* last baro sample recent enough to use */
 } flight_core_output_t;

@@ -22,7 +22,7 @@ const char *att_ctrl_phase_name(att_ctrl_phase_t p)
 
 att_ctrl_config_t att_ctrl_config_default(void)
 {
-    static const float pos_deg[4] = AIRFRAME_CANARD_ROLL_POS_DEG;
+    static const float pos_deg[CANARD_COUNT] = AIRFRAME_CANARD_ROLL_POS_DEG;
     att_ctrl_config_t c = {
         .dt_s                   = CONTROL_DT_S,
         .vertical_time_s        = AIRFRAME_VERTICAL_TIME_S,
@@ -30,21 +30,21 @@ att_ctrl_config_t att_ctrl_config_default(void)
         .tilt_max_rate_rads     = AIRFRAME_TILT_MAX_RATE_DEGS * DEG2RAD,
         .tilt_max_accel_rads2   = AIRFRAME_TILT_MAX_ACCEL_DEGS2 * DEG2RAD,
         .kp_att                 = AIRFRAME_ATT_KP,
-        .rate_limit_rads        = 120.0f * DEG2RAD,
+        .rate_limit_rads        = AIRFRAME_ATT_RATE_LIMIT_DEGS * DEG2RAD,
         .kp_rate                = {AIRFRAME_RATE_KP_PY, AIRFRAME_RATE_KP_PY, AIRFRAME_RATE_KP_ROLL},
         .ki_rate                = {AIRFRAME_RATE_KI_PY, AIRFRAME_RATE_KI_PY, AIRFRAME_RATE_KI_ROLL},
         .rate_int_limit_rad     = AIRFRAME_RATE_INT_LIMIT_DEG * DEG2RAD,
         .qbar_ref_pa            = AIRFRAME_ATT_QBAR_REF_PA,
-        .gain_scale_min         = 0.5f,
-        .gain_scale_max         = 50.0f,
+        .gain_scale_min         = AIRFRAME_GAIN_SCALE_MIN,
+        .gain_scale_max         = AIRFRAME_GAIN_SCALE_MAX,
         .qbar_floor_pa          = AIRFRAME_QBAR_FLOOR_PA,
-        .p_lpf_alpha            = 0.30f,
+        .p_lpf_alpha            = AIRFRAME_RATE_P_LPF_ALPHA,
         .max_deflection_rad     = AIRFRAME_MAX_DEFLECTION_DEG * DEG2RAD,
         .deflection_slew_rads   = AIRFRAME_CANARD_SLEW_DEGS * DEG2RAD,
         .abort_debounce_ticks   = (uint16_t)SEC_TO_TICKS(0.016f),
         .recover_debounce_ticks = (uint16_t)SEC_TO_TICKS(0.25f),
     };
-    for (int i = 0; i < 4; i++) c.canard_roll_pos_rad[i] = pos_deg[i] * DEG2RAD;
+    for (int i = 0; i < CANARD_COUNT; i++) c.canard_roll_pos_rad[i] = pos_deg[i] * DEG2RAD;
     return c;
 }
 
@@ -169,23 +169,23 @@ static void rate_loops(att_ctrl_t *c, const float rate_b[3], float u[3])
 }
 
 /* Moves each canard toward target by at most one slew step. */
-static void slew_fins(att_ctrl_t *c, const float target[4])
+static void slew_fins(att_ctrl_t *c, const float target[CANARD_COUNT])
 {
     const float max_step = c->cfg.deflection_slew_rads * c->cfg.dt_s;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < CANARD_COUNT; i++)
         c->fin_cmd[i] += clampf(target[i] - c->fin_cmd[i], -max_step, max_step);
 }
 
-void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[4])
+void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[CANARD_COUNT])
 {
     if (!in->armed) {
         att_ctrl_reset_state(c);
-        for (int i = 0; i < 4; i++) fin_out_rad[i] = 0.0f;
+        for (int i = 0; i < CANARD_COUNT; i++) fin_out_rad[i] = 0.0f;
         return;
     }
 
     const bool att_ok  = in->q_valid && quat_finite(in->q);
-    const bool gyro_ok = !in->rate_stale && isfinite(in->rate_b[0]) &&
+    const bool gyro_ok = in->rate_fresh && isfinite(in->rate_b[0]) &&
                          isfinite(in->rate_b[1]) && isfinite(in->rate_b[2]);
 
     update_gain_schedule(c, in->qbar_pa);
@@ -208,10 +208,10 @@ void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[
     update_faults(c, att_ok && gyro_ok, in->dir_w);
     run_sequencer(c, in);
 
-    float target[4];
+    float target[CANARD_COUNT];
     if (c->phase == ATT_CTRL_ABORT) {
         c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
-        for (int i = 0; i < 4; i++) target[i] = 0.0f;
+        for (int i = 0; i < CANARD_COUNT; i++) target[i] = 0.0f;
         c->mix_scale = 1.0f;
     } else {
         /* A rejected q keeps the last rate setpoint until the debounce expires. */
@@ -226,10 +226,10 @@ void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[
             c->mix_scale = mixer_x(u, c->cfg.canard_roll_pos_rad, c->cfg.max_deflection_rad, target);
         } else {
             /* No rate sample: hold the command rather than integrate a guessed rate. */
-            for (int i = 0; i < 4; i++) target[i] = c->fin_cmd[i];
+            for (int i = 0; i < CANARD_COUNT; i++) target[i] = c->fin_cmd[i];
         }
     }
 
     slew_fins(c, target);
-    for (int i = 0; i < 4; i++) fin_out_rad[i] = c->fin_cmd[i];
+    for (int i = 0; i < CANARD_COUNT; i++) fin_out_rad[i] = c->fin_cmd[i];
 }

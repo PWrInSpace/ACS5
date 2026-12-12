@@ -127,7 +127,7 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
         .q          = c->est.q,
         .q_valid    = c->est.q_valid,
         .rate_b     = { c->est.ang_vel[0], c->est.ang_vel[1], c->est.ang_vel[2] },
-        .rate_stale = !c->est.rate_fresh,
+        .rate_fresh = c->est.rate_fresh,
         .qbar_pa    = c->qbar_pa,
         .armed      = armed,
         .burnout    = c->sm.state == FLIGHT_STATE_FREE_FLIGHT,

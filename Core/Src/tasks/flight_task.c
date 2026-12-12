@@ -2,6 +2,7 @@
 #include "filter/attitude.h"
 #include "control/att_ctrl.h"
 #include "control/axes.h"
+#include "control/mixer_x.h"
 #include "utils/control_rate.h"
 #include "flight/flight_core.h"
 #include "flight/flight_sm.h"
@@ -78,6 +79,12 @@ static void halt_forever(const char *msg)
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
+
+_Static_assert(SERVO_T75_FIN_COUNT == CANARD_COUNT, "one servo channel per canard");
+_Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_us) / sizeof(uint16_t) == CANARD_COUNT,
+               "log record holds one pulse per canard");
+_Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == CANARD_COUNT,
+               "log record holds one command per canard");
 
 /* -- Timing & Logging ----------------------------------------------------- */
 #define LOG_INTERVAL_FLIGHT    SEC_TO_TICKS(0.008f)
