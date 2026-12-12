@@ -16,17 +16,6 @@
 #define AIRFRAME_LAUNCH_CONFIRM_BARO_M     10.0f
 #define AIRFRAME_LAUNCH_CONFIRM_IMU_M      1.5f
 
-/* Roll controller (control/roll_ctrl.c); gains tuned on Joust 1, K353 */
-#define AIRFRAME_ROLL_PROFILE_MAX_RATE_RADS   (105.0f * DEG2RAD)
-#define AIRFRAME_ROLL_PROFILE_MAX_ACCEL_RADS2 (210.0f * DEG2RAD)
-#define AIRFRAME_ROLL_KP_ANGLE             2.5f        /* 1/s */
-#define AIRFRAME_ROLL_KP_RATE              0.10f
-#define AIRFRAME_ROLL_KI_RATE              0.10f       /* integral time KP/KI = 1 s; retune together */
-#define AIRFRAME_ROLL_RATE_INT_LIMIT_RAD   (10.0f * DEG2RAD) /* must exceed the worst credible trim */
-#define AIRFRAME_QBAR_REF_PA               3634.0f     /* Joust 1 burnout dynamic pressure, the gains' tuning point */
-#define AIRFRAME_QBAR_FLOOR_PA             150.0f      /* about 17 m/s, 1.7 s before apogee */
-#define AIRFRAME_MAX_DEFLECTION_RAD        0.2618f     /* 15 deg canard hard limit */
-
 /* Attitude controller (control/att_ctrl.c); provisional, to be tuned in the 6DOF simulator */
 #define AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG 0.0f        /* tilt direction, from +X toward +Y; to world via maneuver_dir_w */
 #define AIRFRAME_TILT_ANGLE_DEG            10.0f
@@ -40,6 +29,8 @@
 #define AIRFRAME_RATE_KI_ROLL              0.10f       /* integral time KP/KI = 1 s; retune together */
 #define AIRFRAME_RATE_INT_LIMIT_RAD        (10.0f * DEG2RAD)
 #define AIRFRAME_ATT_QBAR_REF_PA           25828.0f    /* nominal burnout dynamic pressure, the gains' tuning point */
+#define AIRFRAME_QBAR_FLOOR_PA             150.0f      /* about 17 m/s, 1.7 s before apogee */
+#define AIRFRAME_MAX_DEFLECTION_RAD        0.2618f     /* 15 deg canard hard limit */
 
 /* Canards; canard i on J4 CH(2+i). Roll positions: read into the att_ctrl config, which passes them to
  * control/mixer_x.c. Servo signs: sensor_drivers/servos/servo_t75.c. */

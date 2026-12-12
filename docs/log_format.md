@@ -45,7 +45,7 @@ version 2 only.
 | 8 | u32 | `seq` | consecutive per record published, dropped ones included |
 | 12 | u32 | `tick_ms` | RTOS tick |
 | 16 | u8 | `flight_state` | 0 STANDBY, 1 ACCELERATION, 2 FREE_FLIGHT, 3 FALLING, 4 RECOVERY |
-| 17 | u8 | `ctrl_phase` | `roll_ctrl_phase_t` |
+| 17 | u8 | `ctrl_phase` | `att_ctrl_phase_t`: 0 IDLE, 1 VERTICAL, 2 TILT, 3 HOLD, 4 RETURN, 5 ABORT |
 | 18 | u8 | `ctrl_arm` | `ctrl_arm_state_t` |
 | 19 | u8 | `flags` | bit 0 GNSS fix, 1 accel clipped, 2–4 gyro X/Y/Z clipped (chip axes), 5 rate measured this tick |
 | 20 | f32[3] | `pos_m` | world, pad origin, m |
@@ -60,10 +60,10 @@ version 2 only.
 | 120 | f32 | `baro_alt_m` | above the pad datum |
 | 124 | f32 | `baro_press_pa` | Pa |
 | 128 | f32 | `baro_temp_c` | die temperature, °C |
-| 132 | f32 | `ctrl_theta_sp_rad` | roll angle setpoint |
-| 136 | f32 | `ctrl_rate_sp_rads` | roll rate setpoint |
-| 140 | f32 | `ctrl_theta_meas_rad` | unwrapped maneuver angle |
-| 144 | f32 | `ctrl_canard_cmd_rad` | commanded deflection, all four fins |
+| 132 | f32 | `ctrl_theta_sp_rad` | tilt setpoint magnitude: commanded angle of body +Z from world up |
+| 136 | f32 | `ctrl_rate_sp_rads` | pitch (body X) rate setpoint |
+| 140 | f32 | `ctrl_theta_meas_rad` | measured tilt: angle of body +Z from world up |
+| 144 | f32 | `ctrl_canard_cmd_rad` | commanded deflection of canard 0 |
 | 148 | u16 | `ctrl_canard_us` | fin 0 pulse after the servo slew limit |
 | 150 | u8 | `gnss_num_sv` | satellites used |
 | 151 | u8 | `false_launch_count` | launches undone by the baro/IMU check (saturates at 255) |

@@ -1,8 +1,9 @@
 # ACS5 (ORC Meteor)
 
-Roll-control flight computer firmware for the ORC Meteor board (STM32H725VGT6,
-FreeRTOS): attitude estimation, flight-phase detection, canard roll control, SD
-flight log and GNSS.
+Flight computer firmware for the ORC Meteor board (STM32H725VGT6, FreeRTOS): a
+3-axis canard attitude controller that pitches the rocket over during the motor
+burn and returns it to vertical after burnout, with attitude estimation,
+flight-phase detection, SD flight log and GNSS.
 
 ## Prerequisites
 
@@ -53,8 +54,9 @@ bash test/host/run_tests.sh     # = cmake --preset host && build && ctest --pres
 ```
 
 Host unit tests for the platform-independent code (estimator, flight state
-machine, arming, roll control, parsers, log format, sensor math) plus the roll
-simulator scenarios and Monte Carlo gate, built with ASan and UBSan. CI
+machine, arming, attitude controller, the flight tick, parsers, log format, sensor
+math) plus the host simulator's plant tests and its open-loop cross-check against
+`tools/aero`, built with ASan and UBSan. CI
 (`.github/workflows/ci.yml`) runs them and builds Debug, Release and Bench on
 every push.
 
@@ -62,15 +64,15 @@ every push.
 
 | Task | Rate | Does |
 |---|---|---|
-| flight (`tasks/flight_task.c`) | 500 Hz | IMU, baro, mag → attitude estimator → flight state machine → arming → roll controller → servos; publishes a log record every 8 ms in flight, 240 ms on the pad |
+| flight (`tasks/flight_task.c`) | 500 Hz | IMU, baro, mag → `flight_tick` (attitude estimator → flight state machine → maneuver direction → arming → attitude controller) → canard servos and lock; publishes a log record every 8 ms in flight, 240 ms on the pad |
 | SD log (`tasks/sd_log_task.c`) | on records | writes `LOG_NNN.BIN` to the card |
 | GNSS (`tasks/gnss_task.c`) | 10 Hz | UART9 DMA → UBX NAV-PVT → `gnss_fix_t` |
 
 | Directory (`Core/Inc`, `Core/Src`) | Contents | HAL |
 |---|---|---|
 | `filter/` | attitude estimator (Mahony backend) | no |
-| `flight/` | flight state machine, arming, estimator input policy, baro datum | no |
-| `control/` | roll controller, dynamic pressure, body axes | no |
+| `flight/` | `flight_tick` (one control tick, shared with the host simulator), flight state machine, arming, estimator input policy, baro datum | no |
+| `control/` | attitude controller (pitch-over sequencer, tilt and rate loops), X-layout canard mixer, tilt setpoint, trapezoid profile, dynamic pressure, body axes | no |
 | `log/` | binary log record | no |
 | `utils/` | quaternions, loop rate, geodesy, timestamps, fault record | mostly no |
 | `config/` | airframe parameters | no |
@@ -170,8 +172,9 @@ Format: `docs/log_format.md`.
 | Cameras (SPLIT V3) | PC1 MOSFET, HIGH = on; on at STANDBY → ACCELERATION |
 | Servos / lock | TIM3 CH1–4 (PA6/PA7/PB0/PB1 = J4 CH5..CH2) / TIM2_CH1 (PA5 = J4 CH6) |
 
-J4 CH1 has no MCU pin on this board revision. Flight firmware holds the canards
-neutral and the lock closed.
+J4 CH1 has no MCU pin on this board revision. Flight firmware keeps the lock
+closed on the pad and opens it at launch detection; the canards stay neutral until
+the controller arms.
 
 The GPS sheet nets `TX4/RX4` (module TXD/RXD) reach PD14/PD15, UART9 AF11.
 `TX6/RX6` on PE7/PE8 go to the external `UART6` port and are not configured.

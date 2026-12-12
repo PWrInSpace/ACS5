@@ -1,105 +1,226 @@
-// Estimator + flight state machine + input policy on a synthetic vertical flight.
+// flight_tick on a synthetic vertical flight: estimator, flight state machine, maneuver direction,
+// arming, dynamic pressure and the attitude controller, as the flight task runs them.
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "test_assert.h"
 
 #include "control/qbar.h"
-#include "filter/attitude.h"
-#include "flight/estimator_policy.h"
-#include "flight/flight_sm.h"
+#include "flight/flight_core.h"
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
+#include "utils/quat.h"
 
 #define BARO_EVERY      5          /* 100 Hz baro publishes */
 #define BOOST_SF_G      5.0f       /* specific force during boost, g */
 #define DRAG_G          0.3f       /* specific force during coast, g (aft) */
+#define JOLT_SF_G       2.0f       /* a knock on the pad, over the launch threshold */
 #define PAD_T_C         15.0f
-
-typedef struct { float h, v; } truth_t;
+#define PAD_S           21.0f      /* covers the 20 s gravity calibration */
+#define QUARTER_TURN_RADS (90.0f * DEG2RAD)   /* turns a quarter in 1 s */
 
 static float isa_pressure(float h) { return 101325.0f * powf(1.0f - h / 44330.0f, 5.255f); }
 
 typedef struct {
-    attitude_t est;
-    flight_sm_t sm;
-    float baro_alt;
-    float baro_vel_age_s;
-} pipeline_t;
+    flight_core_t c;
+    flight_core_output_t out;
+    float h, v;                 /* truth altitude AGL and vertical speed */
+    int   k;                    /* tick */
+    int   baro_last_k;          /* tick of the last baro publish; -1 = none */
+    int   k_confirm, k_arm;     /* first tick of each; -1 = not yet */
+    int   lock_mismatch;        /* ticks with lock_open != (state != STANDBY) */
+    int   fins_before_arm;      /* ticks before the first ARMED with a nonzero canard command */
+    bool  fins_moved;           /* a nonzero canard command on some tick */
+} sim_t;
 
-/* One control tick as flight_task runs it, with a level vehicle. */
-static void tick(pipeline_t *p, float sf_z, const truth_t *t, int k)
+static void sim_init(sim_t *s)
 {
-    const bool baro_fresh = (k % BARO_EVERY) == 0;
-    if (baro_fresh) p->baro_alt = t->h;
-
-    attitude_input_t in = {0};
-    in.accel_mps2[2] = sf_z;
-    in.imu_valid     = true;
-    estimator_gates_t g = estimator_gates(p->sm.state, p->est.calib.done);
-    in.corrections_inhibited = g.corrections_inhibited;
-    in.collecting_calib      = g.collecting_calib;
-    in.zupt_active           = g.zupt_active;
-    in.baro_alt_m     = p->baro_alt;
-    in.baro_valid     = true;
-    in.baro_vel_z     = p->sm.baro_vel_z;
-    in.baro_vel_valid = estimator_baro_vel_valid(p->sm.state, true, true);
-    attitude_update(&p->est, &in);
-
-    flight_sm_input_t s = {
-        .az_mps2 = p->est.acc_original[2], .alt_m = p->est.pos[2],
-        .baro_alt_m = p->baro_alt, .baro_fresh = baro_fresh,
-        .baro_dt_s = baro_fresh ? BARO_EVERY * CONTROL_DT_S : 0.0f,
-        .vel_z_mps = p->est.vel[2],
-    };
-    flight_sm_step(&p->sm, &s);
+    *s = (sim_t){ .baro_last_k = -1, .k_confirm = -1, .k_arm = -1 };
+    flight_core_init(&s->c);
 }
+
+static void observe(sim_t *s)
+{
+    const flight_core_t *c = &s->c;
+    if (s->k_confirm < 0 && c->sm.launch_confirmed) s->k_confirm = s->k;
+    if (s->k_arm < 0 && c->arm.state == CTRL_ARM_ARMED) s->k_arm = s->k;
+    if (s->out.lock_open != (c->sm.state != FLIGHT_STATE_STANDBY)) s->lock_mismatch++;
+    bool moved = false;
+    for (int i = 0; i < 4; i++) moved |= s->out.fin_cmd_rad[i] != 0.0f;
+    if (moved) s->fins_moved = true;
+    if (moved && s->k_arm < 0) s->fins_before_arm++;
+}
+
+/* One control tick of a vertical vehicle: specific force sf_z along body +Z, rate_z about it. */
+static void tick(sim_t *s, float sf_z, float rate_z)
+{
+    flight_core_input_t in = { .imu_ok = true };
+    in.accel_mps2[2] = sf_z;
+    in.gyro_rads[2]  = rate_z;
+    if (s->k % BARO_EVERY == 0) {
+        in.baro_new         = true;
+        in.baro_pressure_pa = isa_pressure(s->h);
+        in.baro_temp_c      = PAD_T_C;
+        in.baro_dt_s        = s->baro_last_k < 0 ? 0.0f : (float)(s->k - s->baro_last_k) * CONTROL_DT_S;
+        s->baro_last_k      = s->k;
+    }
+    in.baro_age_us = s->baro_last_k < 0
+                         ? UINT32_MAX
+                         : (uint32_t)(s->k - s->baro_last_k) * CONTROL_TICK_MS * 1000u;
+    flight_tick(&s->c, &in, &s->out);
+    observe(s);
+    s->k++;
+}
+
+static void pad(sim_t *s, float seconds, float rate_z)
+{
+    for (uint32_t i = 0; i < SEC_TO_TICKS(seconds); i++) tick(s, GRAVITY, rate_z);
+}
+
+/* Over the launch threshold long enough to be detected, with no climb. */
+static void jolt(sim_t *s)
+{
+    for (uint32_t i = 0; i < SEC_TO_TICKS(0.1f); i++) tick(s, JOLT_SF_G * GRAVITY, 0.0f);
+}
+
+static void boost(sim_t *s, float seconds, float rate_z)
+{
+    for (uint32_t i = 0; i < SEC_TO_TICKS(seconds); i++) {
+        s->v += (BOOST_SF_G - 1.0f) * GRAVITY * CONTROL_DT_S;
+        s->h += s->v * CONTROL_DT_S;
+        tick(s, BOOST_SF_G * GRAVITY, rate_z);
+    }
+}
+
+static void coast(sim_t *s, float seconds)
+{
+    for (uint32_t i = 0; i < SEC_TO_TICKS(seconds); i++) {
+        s->v += -(1.0f + DRAG_G) * GRAVITY * CONTROL_DT_S;
+        s->h += s->v * CONTROL_DT_S;
+        tick(s, -DRAG_G * GRAVITY, 0.0f);
+    }
+}
+
+/* Pad, a knock that is undone as a false launch, pad, then a real boost and coast. */
+static void fly_with_false_launch(sim_t *s)
+{
+    pad(s, PAD_S, 0.0f);
+    jolt(s);
+    pad(s, 2.0f, 0.0f);
+    CHECK(s->c.sm.state == FLIGHT_STATE_STANDBY);
+    CHECK(s->c.sm.false_launch_count == 1u);
+    CHECK(s->c.arm.state == CTRL_ARM_PREARM);
+    CHECK(!s->out.lock_open);
+    boost(s, 2.0f, 0.0f);
+    coast(s, 1.0f);
+    CHECK(s->c.sm.state == FLIGHT_STATE_FREE_FLIGHT);
+}
+
+static sim_t g_sim, g_sim_b, g_sim_c;
 
 static void test_boost_velocity_and_qbar_track_truth(void)
 {
-    pipeline_t p = {0};
-    attitude_config_t ecfg = attitude_config_default();
-    ecfg.require_calib = false;
-    attitude_init(&p.est, &ecfg);
-    flight_sm_config_t scfg = flight_sm_config_default();
-    flight_sm_init(&p.sm, &scfg);
+    sim_t *s = &g_sim;
+    sim_init(s);
 
-    truth_t t = {0};
-    int k = 0;
-    for (; k < (int)SEC_TO_TICKS(2.0f); k++) tick(&p, GRAVITY, &t, k);
-    CHECK(p.sm.state == FLIGHT_STATE_STANDBY);
+    pad(s, PAD_S, 0.0f);
+    CHECK(s->c.sm.state == FLIGHT_STATE_STANDBY);
+    CHECK(s->c.est.q_valid);
 
-    for (int i = 0; i < (int)SEC_TO_TICKS(2.0f); i++, k++) {
-        t.v += (BOOST_SF_G - 1.0f) * GRAVITY * CONTROL_DT_S;
-        t.h += t.v * CONTROL_DT_S;
-        tick(&p, BOOST_SF_G * GRAVITY, &t, k);
-    }
-    CHECK(p.sm.state == FLIGHT_STATE_ACCELERATION);
-    const float v_burnout_true = t.v;
-    const float v_burnout_est  = p.est.vel[2];
+    boost(s, 2.0f, 0.0f);
+    CHECK(s->c.sm.state == FLIGHT_STATE_ACCELERATION);
+    const float v_burnout_true = s->v;
+    const float v_burnout_est  = s->c.est.vel[2];
 
-    float q_half_est = 0.0f, q_half_true = 0.0f;
-    for (int i = 0; i < (int)SEC_TO_TICKS(1.0f); i++, k++) {
-        t.v += -(1.0f + DRAG_G) * GRAVITY * CONTROL_DT_S;
-        t.h += t.v * CONTROL_DT_S;
-        tick(&p, -DRAG_G * GRAVITY, &t, k);
-        if (i == (int)SEC_TO_TICKS(0.5f)) {
-            const float v_true[3] = {0.0f, 0.0f, t.v};
-            q_half_true = qbar_from_baro(true, isa_pressure(t.h), PAD_T_C, v_true);
-            q_half_est  = qbar_from_baro(true, isa_pressure(p.baro_alt), PAD_T_C, p.est.vel);
-        }
-    }
-    CHECK(p.sm.state == FLIGHT_STATE_FREE_FLIGHT);
+    coast(s, 0.5f);
+    const float v_true[3] = {0.0f, 0.0f, s->v};
+    const float q_half_true = qbar_from_baro(true, isa_pressure(s->h), PAD_T_C, v_true);
+    const float q_half_est  = s->c.qbar_pa;
+    coast(s, 0.5f);
+    CHECK(s->c.sm.state == FLIGHT_STATE_FREE_FLIGHT);
 
     printf("  burnout vz est %.1f / true %.1f m/s; +0.5 s qbar est %.0f / true %.0f Pa\n",
            v_burnout_est, v_burnout_true, q_half_est, q_half_true);
     CHECK_NEAR(v_burnout_est, v_burnout_true, 0.1f * v_burnout_true);
-    CHECK_NEAR(p.est.vel[2], t.v, 0.1f * t.v);
+    CHECK_NEAR(s->c.est.vel[2], s->v, 0.1f * s->v);
     CHECK_NEAR(q_half_est, q_half_true, 0.1f * q_half_true);
+}
+
+static void test_lock_follows_launch(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    fly_with_false_launch(s);
+    CHECK(s->lock_mismatch == 0);
+    CHECK(s->out.lock_open);
+}
+
+static void test_fins_neutral_until_armed(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    fly_with_false_launch(s);
+    CHECK(s->k_arm >= 0);
+    CHECK(s->fins_before_arm == 0);
+    CHECK(s->fins_moved);
+}
+
+static void test_arms_after_confirm(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    pad(s, PAD_S, 0.0f);
+    boost(s, 2.0f, 0.0f);
+    printf("  launch confirmed at tick %d, armed at tick %d\n", s->k_confirm, s->k_arm);
+    CHECK(s->k_confirm >= 0);
+    CHECK(s->k_arm >= 0);
+    CHECK(s->k_arm >= s->k_confirm);
+}
+
+static float azimuth_deg(const float d[2]) { return atan2f(d[1], d[0]) * RAD2DEG; }
+
+static void test_direction_latched_from_pad(void)
+{
+    static const float z_axis[3] = {0.0f, 0.0f, 1.0f};
+
+    sim_t *still = &g_sim;
+    sim_init(still);
+    pad(still, PAD_S + 1.5f, 0.0f);
+    boost(still, 1.5f, 0.0f);
+
+    sim_t *turned_on_pad = &g_sim_b;
+    sim_init(turned_on_pad);
+    pad(turned_on_pad, PAD_S, 0.0f);
+    pad(turned_on_pad, 1.0f, QUARTER_TURN_RADS);
+    pad(turned_on_pad, 0.5f, 0.0f);
+    boost(turned_on_pad, 1.5f, 0.0f);
+
+    sim_t *turned_in_flight = &g_sim_c;
+    sim_init(turned_in_flight);
+    pad(turned_in_flight, PAD_S + 1.5f, 0.0f);
+    boost(turned_in_flight, 0.5f, 0.0f);
+    CHECK(turned_in_flight->c.sm.state == FLIGHT_STATE_ACCELERATION);
+    boost(turned_in_flight, 1.0f, QUARTER_TURN_RADS);
+    CHECK_NEAR(quat_twist_angle(turned_in_flight->c.est.q, z_axis) * RAD2DEG, 90.0f, 2.0f);
+
+    const float az_still  = azimuth_deg(still->c.dir_w);
+    const float az_pad    = azimuth_deg(turned_on_pad->c.dir_w);
+    const float az_flight = azimuth_deg(turned_in_flight->c.dir_w);
+    printf("  dir_w azimuth: still %.1f, turned on the pad %.1f, turned in flight %.1f deg\n",
+           az_still, az_pad, az_flight);
+    CHECK_NEAR(hypotf(still->c.dir_w[0], still->c.dir_w[1]), 1.0f, 1e-3f);
+    CHECK_NEAR(hypotf(turned_on_pad->c.dir_w[0], turned_on_pad->c.dir_w[1]), 1.0f, 1e-3f);
+    CHECK_NEAR(az_pad - az_still, 90.0f, 2.0f);
+    CHECK_NEAR(az_flight - az_still, 0.0f, 2.0f);
 }
 
 int main(void)
 {
     test_boost_velocity_and_qbar_track_truth();
+    test_lock_follows_launch();
+    test_fins_neutral_until_armed();
+    test_arms_after_confirm();
+    test_direction_latched_from_pad();
     return test_report("flight_pipeline");
 }

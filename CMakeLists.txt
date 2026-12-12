@@ -59,11 +59,11 @@ set(ACS5_SOURCES
     Core/Src/flight/flight_sm.c
     Core/Src/flight/baro_datum.c
     Core/Src/flight/estimator_policy.c
+    Core/Src/flight/flight_core.c
     Core/Src/control/att_ctrl.c
     Core/Src/control/mixer_x.c
     Core/Src/control/qbar.c
     Core/Src/utils/quat.c
-    Core/Src/control/roll_ctrl.c
     Core/Src/control/tilt_setpoint.c
     Core/Src/control/trapezoid.c
     Core/Src/filter/attitude.c

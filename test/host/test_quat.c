@@ -1,4 +1,4 @@
-// Quaternion math used by the attitude estimator and roll controller.
+// Quaternion math used by the attitude estimator and attitude controller.
 // Anchors: axis-angle constructions with known results.
 #include "test_assert.h"
 #include <math.h>
@@ -63,8 +63,7 @@ static void test_twist_ignores_swing(void)
 
 static void test_twist_survives_double_cover(void)
 {
-    /* The estimator may emit -q for the same rotation; the roll controller
-     * accumulates twist deltas, so both signs must give the same twist. */
+    /* The estimator may emit -q for the same rotation; the logged roll twist must not depend on the sign. */
     const float z_axis[3] = {0, 0, 1};
     quat_t q  = quat_mul(axis_angle(1, 0, 0, 0.3f), axis_angle(0, 0, 1, 0.5f));
     quat_t nq = {-q.w, -q.x, -q.y, -q.z};
