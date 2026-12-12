@@ -1,4 +1,4 @@
-/* Dynamic pressure for roll-control gain scheduling. */
+/* Dynamic pressure for the attitude controller's gain scheduling. */
 #pragma once
 
 #include <stdbool.h>

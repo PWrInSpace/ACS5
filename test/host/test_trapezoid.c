@@ -1,10 +1,10 @@
-// Trapezoidal roll-angle profile. Analytic duration for 90 deg at 105 deg/s,
-// 210 deg/s^2: 2*0.5 + (1.571 - 2*0.458)/1.833 ~= 1.36 s.
+// Trapezoidal setpoint profile. Analytic duration for 90 deg at 105 deg/s,
+// 210 deg/s^2: 2*0.5 + (1.571 - 2*0.458)/1.833 = 1.357 s.
 #include "test_assert.h"
 #include <math.h>
 #include <stdio.h>
 
-#include "control/roll_ctrl.h"
+#include "control/trapezoid.h"
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 
@@ -15,34 +15,34 @@
 
 static void test_reaches_target_in_analytic_time(void)
 {
-    roll_profile_t p;
-    roll_profile_init(&p, TARGET, MAX_RATE, MAX_ACC);
+    trapezoid_t p;
+    trapezoid_init(&p, TARGET, MAX_RATE, MAX_ACC);
 
     int ticks = 0;
-    while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) { roll_profile_step(&p, DT); ticks++; }
+    while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) { trapezoid_step(&p, DT); ticks++; }
 
     float t = (float)ticks * DT;
     CHECK(p.done);
-    CHECK(t > 1.2f && t < 1.6f);                 /* ~1.36 s analytic */
-    CHECK_NEAR(p.theta, TARGET, 1e-3f);      /* snapped to target */
+    CHECK_NEAR(t, 1.357f, 0.02f);
+    CHECK(p.theta == TARGET);
     CHECK_NEAR(p.rate, 0.0f, 1e-3f);
 }
 
 static void test_limits_respected_and_monotonic(void)
 {
-    roll_profile_t p;
-    roll_profile_init(&p, TARGET, MAX_RATE, MAX_ACC);
+    trapezoid_t p;
+    trapezoid_init(&p, TARGET, MAX_RATE, MAX_ACC);
 
     float prev_theta = 0.0f, prev_rate = 0.0f;
     for (int i = 0; i < (int)SEC_TO_TICKS(10.0f) && !p.done; i++) {
-        roll_profile_step(&p, DT);
+        trapezoid_step(&p, DT);
         CHECK(p.rate <= MAX_RATE + 1e-4f && p.rate >= -1e-4f);
         /* The terminating tick snaps a sub-1e-3 rate residual to zero on top of
          * its slew step; every earlier tick is bounded by the slew alone. */
         float rate_budget = MAX_ACC * DT + (p.done ? 1e-3f : 1e-4f);
         CHECK_NEAR(p.rate, prev_rate, rate_budget);
         CHECK(p.theta >= prev_theta - 1e-5f);           /* monotonic rise */
-        CHECK(p.theta <= TARGET + 0.02f);               /* no overshoot   */
+        CHECK(p.theta <= TARGET);                       /* no overshoot   */
         prev_theta = p.theta; prev_rate = p.rate;
     }
     CHECK(p.done);
@@ -50,11 +50,11 @@ static void test_limits_respected_and_monotonic(void)
 
 static void test_negative_target(void)
 {
-    roll_profile_t p;
-    roll_profile_init(&p, -TARGET, MAX_RATE, MAX_ACC);
+    trapezoid_t p;
+    trapezoid_init(&p, -TARGET, MAX_RATE, MAX_ACC);
     int ticks = 0;
-    while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) { roll_profile_step(&p, DT); ticks++; }
-    CHECK(p.done && fabsf(p.theta + TARGET) < 1e-3f);
+    while (!p.done && ticks < (int)SEC_TO_TICKS(10.0f)) { trapezoid_step(&p, DT); ticks++; }
+    CHECK(p.done && p.theta == -TARGET);
 }
 
 int main(void)
@@ -62,5 +62,5 @@ int main(void)
     test_reaches_target_in_analytic_time();
     test_limits_respected_and_monotonic();
     test_negative_target();
-    return test_report("roll_profile");
+    return test_report("trapezoid");
 }

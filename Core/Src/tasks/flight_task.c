@@ -1,13 +1,12 @@
 #include "tasks/flight_task.h"
 #include "filter/attitude.h"
+#include "control/att_ctrl.h"
 #include "control/axes.h"
+#include "control/mixer_x.h"
 #include "utils/control_rate.h"
+#include "flight/flight_core.h"
 #include "flight/flight_sm.h"
 #include "flight/arming.h"
-#include "flight/baro_datum.h"
-#include "flight/estimator_policy.h"
-#include "control/qbar.h"
-#include "control/roll_ctrl.h"
 #include "sensor_drivers/mag/mmc5983ma_math.h"
 #include "sensor_drivers/servos/servo_t75.h"
 #include "sensor_drivers/servos/canard_lock.h"
@@ -38,16 +37,11 @@
 static iim42653_t   g_imu;
 static ms5611_t     g_baro;
 static mmc5983ma_t  g_mag;
-static attitude_t g_est;
-static const float k_roll_axis[3] = { [BODY_AXIS_ROLL] = 1.0f };
 static servo_bank_t75_t g_servos;
 
 /* Flight-loop state; static to keep the task stack small. */
 static flight_data_t  g_fd;
-static flight_sm_t    g_sm;
-static roll_ctrl_t    g_rc;
-static ctrl_arm_t     g_arm;
-static baro_datum_t   g_baro_datum;
+static flight_core_t  g_core;
 static gnss_fix_t     g_gnss;
 static uint32_t       g_loop_counter;
 static uint32_t       g_imu_fail_streak;
@@ -85,13 +79,13 @@ static void halt_forever(const char *msg)
     }
 }
 
+_Static_assert(SERVO_T75_FIN_COUNT == CANARD_COUNT, "one servo channel per canard");
+_Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_us) / sizeof(uint16_t) == CANARD_COUNT,
+               "log record holds one pulse per canard");
+_Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == CANARD_COUNT,
+               "log record holds one command per canard");
+
 /* -- Timing & Logging ----------------------------------------------------- */
-/* One MS5611 state step per call; at OSR 4096 a conversion needs 9.04 ms, so
- * 10 ms is the fastest schedulable poll that never finds the ADC busy. */
-#define BARO_INTERVAL          HZ_TO_TICKS(100.0f)
-/* Matches the MMC5983MA's continuous-measurement rate; polling faster only
- * spends an SPI status transaction to be told the sample has not changed. */
-#define MAG_INTERVAL           HZ_TO_TICKS(100.0f)
 #define LOG_INTERVAL_FLIGHT    SEC_TO_TICKS(0.008f)
 #define LOG_INTERVAL_STANDBY   SEC_TO_TICKS(0.24f)   /* bench-testing rate */
 #define STANDBY_RESET_INTERVAL SEC_TO_TICKS(24.0f)
@@ -103,11 +97,6 @@ static void halt_forever(const char *msg)
 #define IMU_REINIT_AFTER       SEC_TO_TICKS(0.1f)
 #define IMU_REINIT_EVERY       SEC_TO_TICKS(1.0f)
 
-/* 5x the worst publish gap (two polls on a temperature cycle); well inside the
- * estimator's 0.5 s baro blend, so a dead part cannot drag pos Z. */
-#define BARO_MAX_AGE_US        100000u
-/* Horizon of flight_sm's baro velocity filter: past this its output is frozen. */
-#define BARO_VEL_MAX_AGE_US    500000u
 /* A mag that has not produced a plausible sample for this long reports FAIL. */
 #define MAG_HEALTH_MAX_AGE_MS  1000u
 /* Upper bound on waiting for the SD mount before the startup chime decision. */
@@ -339,7 +328,7 @@ static uint8_t pad_error_code(const pad_health_t *h)
 /* Beeps the pad error code in STANDBY; silent in every other state. */
 static void pad_buzzer_tick(const pad_health_t *h)
 {
-    if (g_sm.state == FLIGHT_STATE_STANDBY && g_loop_counter >= PAD_CODE_GRACE &&
+    if (g_core.sm.state == FLIGHT_STATE_STANDBY && g_loop_counter >= PAD_CODE_GRACE &&
         buzzer_code_tone_on(pad_error_code(h), osKernelGetTickCount()))
         Buzzer_On();
     else
@@ -374,7 +363,7 @@ static void print_health(const pad_health_t *h)
                "spi_err=%lu gnss_err=%lu",
                ok_fail(h->imu), ok_fail(h->baro), ok_fail(h->mag), sd_text,
                gnss_fix_name(&g_gnss), (unsigned)g_gnss.pvt.num_sv,
-               g_baro_datum.set ? "SET" : "UNSET",
+               g_core.datum.set ? "SET" : "UNSET",
                (unsigned long)(g_imu.dev.errors + g_baro.dev.errors + g_mag.dev.errors),
                (unsigned long)g_gnss.errors);
     if (g_have_prev_fault && g_prev_fault.file != NULL)
@@ -417,13 +406,13 @@ static bool read_imu(void)
  * only drops mag_valid for this tick, which Mahony treats as gyro-only. */
 static bool read_mag(void)
 {
-    if (g_loop_counter % MAG_INTERVAL != 0 || !mmc5983ma_read(&g_mag, &g_fd.mag_sample))
+    if (g_loop_counter % FLIGHT_CORE_MAG_POLL_TICKS != 0 || !mmc5983ma_read(&g_mag, &g_fd.mag_sample))
         return false;
 
     /* A nearby magnet or current loop shifts |B| before it saturates. */
     bool ok = true;
     const float mag = vec3_norm(g_fd.mag_sample.field_ut);
-    if (g_mag_ref_n < MAG_REF_SAMPLES && g_sm.state == FLIGHT_STATE_STANDBY)
+    if (g_mag_ref_n < MAG_REF_SAMPLES && g_core.sm.state == FLIGHT_STATE_STANDBY)
         g_mag_ref_ut += (mag - g_mag_ref_ut) / (float)(++g_mag_ref_n);
     else
         ok = g_mag_ref_n == MAG_REF_SAMPLES &&
@@ -437,197 +426,140 @@ static bool read_mag(void)
     return ok;
 }
 
-typedef struct
+/* One ms5611_update state per call; true when a sample was published into g_fd this tick. */
+static bool poll_baro(void)
 {
-    bool  fresh;   /* a sample above the pad datum arrived this tick */
-    float dt_s;    /* driver-measured interval; 0 = no usable interval */
-} baro_tick_t;
-
-/* One ms5611_update state per call; altitude is taken against the pad datum. */
-static baro_tick_t poll_baro(void)
-{
-    baro_tick_t b = {0};
-    if (g_loop_counter % BARO_INTERVAL != 0)
-        return b;
-
+    if (g_loop_counter % FLIGHT_CORE_BARO_POLL_TICKS != 0)
+        return false;
     ms5611_update(&g_baro);
-    ms5611_sample_t s;
-    if (!ms5611_take(&g_baro, &s))
-        return b;
-
-    /* Tracking the pad pressure keeps the datum fresh through a long hold. */
-    float alt_m;
-    if (baro_datum_update(&g_baro_datum, s.pressure_pa,
-                          g_sm.state == FLIGHT_STATE_STANDBY, &alt_m))
-    {
-        g_fd.baro_sample = s;
-        g_fd.baro_alt_m  = alt_m;
-        b.dt_s  = s.dt_s;
-        b.fresh = (s.dt_s > 0.0f);
-    }
-    return b;
+    return ms5611_take(&g_baro, &g_fd.baro_sample);
 }
 
-static attitude_input_t build_est_input(bool imu_ok, bool mag_ok)
+static flight_core_input_t build_core_input(bool imu_ok, bool mag_ok, bool baro_new)
 {
-    attitude_input_t in = {0};
+    flight_core_input_t in = { .imu_ok = imu_ok, .mag_ok = mag_ok, .baro_new = baro_new };
     for (int i = 0; i < 3; i++) {
         in.accel_mps2[i] = g_fd.imu_sample.accel_mps2[i];
         in.gyro_rads[i]  = g_fd.imu_sample.gyro_rads[i];
         in.mag_ut[i]     = g_fd.mag_sample.field_ut[i];
     }
-    in.imu_valid  = imu_ok;
-    in.mag_valid  = mag_ok;
-    estimator_gates_t gates = estimator_gates(g_sm.state, g_est.calib.done);
-    in.corrections_inhibited = gates.corrections_inhibited;
-    in.collecting_calib      = gates.collecting_calib;
-    in.zupt_active           = gates.zupt_active;
-    in.baro_alt_m = g_fd.baro_alt_m;
-    /* A dead barometer keeps its last finite sample; only the age reveals it. */
-    const uint32_t now_us = timestamp_us();
-    in.baro_valid = baro_sample_fresh(g_fd.baro_sample.timestamp_us, now_us, BARO_MAX_AGE_US);
-    in.baro_vel_z     = g_sm.baro_vel_z;
-    in.baro_vel_valid = estimator_baro_vel_valid(
-        g_sm.state, g_baro_datum.set,
-        baro_sample_fresh(g_fd.baro_sample.timestamp_us, now_us, BARO_VEL_MAX_AGE_US));
+    const ms5611_sample_t *b = &g_fd.baro_sample;
+    in.baro_pressure_pa = b->pressure_pa;
+    in.baro_temp_c      = b->temperature_c;
+    in.baro_dt_s        = b->dt_s;
+    in.baro_age_us = (b->timestamp_us != 0u) ? timestamp_us() - b->timestamp_us : UINT32_MAX;
     return in;
 }
 
-static void step_state_machine(const baro_tick_t *baro)
+/* Console, camera and log-cutoff notice for a flight-state change made by this tick. */
+static void report_state_change(void)
 {
-    flight_sm_input_t sm_in = {
-        .az_mps2    = g_est.acc_original[BODY_AXIS_ROLL],
-        .alt_m      = g_est.pos[2],
-        .baro_alt_m = g_fd.baro_alt_m,
-        .baro_fresh = baro->fresh,
-        .baro_dt_s  = baro->dt_s,
-        .vel_z_mps  = g_est.vel[2],
-    };
-
-    if (!flight_sm_step(&g_sm, &sm_in))
-        return;
-
     /* Prints are off in flight; back on the pad they resume first so the
      * transition line itself goes out. */
-    if (g_sm.state == FLIGHT_STATE_STANDBY)
+    if (g_core.sm.state == FLIGHT_STATE_STANDBY)
         print_flag = true;
 
     USB_PRINTF("[STATE] -> %s | Az=%.1f m/s2  Alt=%.1f m  BaroVelZ=%.2f m/s\r\n",
-               flight_state_name(g_sm.state), sm_in.az_mps2,
-               g_est.pos[2], g_sm.baro_vel_z);
-    if (g_sm.state == FLIGHT_STATE_STANDBY)
+               flight_state_name(g_core.sm.state), g_core.est.acc_original[BODY_AXIS_ROLL],
+               g_core.est.pos[2], g_core.sm.baro_vel_z);
+    if (g_core.sm.state == FLIGHT_STATE_STANDBY)
         USB_PRINTF("[STATE] false launch #%lu - no climb on baro or IMU\r\n",
-                   (unsigned long)g_sm.false_launch_count);
+                   (unsigned long)g_core.sm.false_launch_count);
 
-    if (g_sm.state != FLIGHT_STATE_STANDBY)
+    if (g_core.sm.state != FLIGHT_STATE_STANDBY)
         print_flag = false;
 
     /* Power SPLIT V3 camera(s) as soon as we leave the pad. */
-    if (!g_camera_on && g_sm.state != FLIGHT_STATE_STANDBY)
+    if (!g_camera_on && g_core.sm.state != FLIGHT_STATE_STANDBY)
     {
         camera_set_enabled(true);
         g_camera_on = true;
         USB_PRINTF("[CAM] SPLIT V3 MOSFET HIGH\r\n");
     }
 
-    if (g_sm.state == FLIGHT_STATE_FALLING)
+    if (g_core.sm.state == FLIGHT_STATE_FALLING)
         USB_PRINTF("[LOG] cutoff in %.1f s\r\n",
-                   (float)g_sm.cfg.post_falling_timeout_ticks * CONTROL_DT_S);
+                   (float)g_core.sm.cfg.post_falling_timeout_ticks * CONTROL_DT_S);
 }
 
-/* Arming, dynamic pressure and the roll controller; returns the canard command. */
-static float step_control(bool baro_valid)
+static void report_ctrl_changes(ctrl_arm_state_t prev_arm, att_ctrl_phase_t prev_phase)
 {
-    ctrl_arm_input_t arm_in = {
-        .flight_state   = g_sm.state,
-        .alt_m          = g_fd.baro_alt_m,
-        .baro_datum_set = g_baro_datum.set,
-    };
-    ctrl_arm_state_t prev_arm = g_arm.state;
-    bool maneuver_enabled = ctrl_arm_step(&g_arm, &arm_in);
-    if (g_arm.state != prev_arm)
+    if (g_core.arm.state != prev_arm)
         USB_PRINTF("[CTRL] arm %s -> %s at %.1f m AGL\r\n",
-                   ctrl_arm_state_name(prev_arm), ctrl_arm_state_name(g_arm.state),
-                   g_fd.baro_alt_m);
-
-    /* Estimator |v| suffices: vertical is baro-anchored and the vehicle is near
-     * vertical through the maneuver. */
-    float qbar_pa = qbar_from_baro(baro_valid,
-                                   g_fd.baro_sample.pressure_pa,
-                                   g_fd.baro_sample.temperature_c,
-                                   g_est.vel);
-
-    roll_ctrl_input_t rc_in = {
-        .q                = g_est.q,
-        .q_valid          = g_est.q_valid,
-        .roll_rate_rads   = g_est.ang_vel[BODY_AXIS_ROLL],
-        .rate_stale       = !g_est.rate_fresh,
-        .qbar_pa          = qbar_pa,
-        .maneuver_enabled = maneuver_enabled,
-    };
-    roll_ctrl_phase_t prev_phase = g_rc.phase;
-    float delta_rad = roll_ctrl_step(&g_rc, &rc_in);
-    if (g_rc.phase != prev_phase)
-        USB_PRINTF("[CTRL] phase %s -> %s | theta=%.1f deg\r\n",
-                   roll_ctrl_phase_name(prev_phase), roll_ctrl_phase_name(g_rc.phase),
-                   g_rc.theta_meas * RAD2DEG);
-    return delta_rad;
+                   ctrl_arm_state_name(prev_arm), ctrl_arm_state_name(g_core.arm.state),
+                   g_core.baro_alt_m);
+    if (g_core.ctrl.phase != prev_phase)
+        USB_PRINTF("[CTRL] phase %s -> %s | tilt=%.1f deg\r\n",
+                   att_ctrl_phase_name(prev_phase), att_ctrl_phase_name(g_core.ctrl.phase),
+                   hypotf(g_core.ctrl.tilt_meas[0], g_core.ctrl.tilt_meas[1]) * RAD2DEG);
 }
 
-/* Canards held neutral and locked: delta_rad is computed and logged, not actuated. */
-static void drive_servos(void)
+/* Canard commands to the servos (per-channel sign: AIRFRAME_CANARD_SERVO_SIGN) and the lock. */
+static void drive_actuators(const flight_core_output_t *out)
 {
     for (uint8_t i = 0; i < SERVO_T75_FIN_COUNT; i++)
-        servo_bank_t75_set_angle_deg(&g_servos, i, 0.0f);
+        servo_bank_t75_set_angle_deg(&g_servos, i, out->fin_cmd_rad[i] * RAD2DEG);
     servo_bank_t75_tick(&g_servos, CONTROL_TICK_MS);
+    canard_lock_set_us(out->lock_open ? CANARD_LOCK_US_UNLOCKED : CANARD_LOCK_US_LOCKED);
 }
 
 static bool log_due(void)
 {
-    if (g_sm.mission_complete)
+    if (g_core.sm.mission_complete)
         return false;
-    return (g_sm.state == FLIGHT_STATE_STANDBY)
+    return (g_core.sm.state == FLIGHT_STATE_STANDBY)
            ? (g_loop_counter % LOG_INTERVAL_STANDBY == 0)
            : (g_loop_counter % LOG_INTERVAL_FLIGHT  == 0);
 }
 
-static void fill_log_record(log_record_t *rec, const float eul[3], float delta_rad)
+static void fill_log_record(log_record_t *rec, const flight_core_output_t *out)
 {
+    const attitude_t *est  = &g_core.est;
+    const att_ctrl_t *ctrl = &g_core.ctrl;
     *rec = (log_record_t){0};
     rec->tick_ms      = osKernelGetTickCount();
-    rec->flight_state = (uint8_t)g_sm.state;
-    rec->ctrl_phase   = (uint8_t)g_rc.phase;
-    rec->ctrl_arm     = (uint8_t)g_arm.state;
+    rec->flight_state = (uint8_t)g_core.sm.state;
+    rec->ctrl_phase   = (uint8_t)ctrl->phase;
+    rec->ctrl_arm     = (uint8_t)g_core.arm.state;
     const iim42653_sample_t *imu = &g_fd.imu_sample;
-    rec->flags = (uint8_t)((imu->accel_clipped   ? LOG_FLAG_ACCEL_CLIPPED  : 0u) |
-                           (imu->gyro_clipped[0] ? LOG_FLAG_GYRO_CLIPPED_X : 0u) |
-                           (imu->gyro_clipped[1] ? LOG_FLAG_GYRO_CLIPPED_Y : 0u) |
-                           (imu->gyro_clipped[2] ? LOG_FLAG_GYRO_CLIPPED_Z : 0u) |
-                           (g_est.rate_fresh     ? LOG_FLAG_RATE_FRESH     : 0u) |
-                           (g_gnss.fix_valid     ? LOG_FLAG_GNSS_FIX       : 0u));
+    rec->flags = (uint8_t)((imu->accel_clipped              ? LOG_FLAG_ACCEL_CLIPPED    : 0u) |
+                           (imu->gyro_clipped[0]            ? LOG_FLAG_GYRO_CLIPPED_X   : 0u) |
+                           (imu->gyro_clipped[1]            ? LOG_FLAG_GYRO_CLIPPED_Y   : 0u) |
+                           (imu->gyro_clipped[2]            ? LOG_FLAG_GYRO_CLIPPED_Z   : 0u) |
+                           (est->rate_fresh                 ? LOG_FLAG_RATE_FRESH       : 0u) |
+                           (g_gnss.fix_valid                ? LOG_FLAG_GNSS_FIX         : 0u) |
+                           (out->lock_open                  ? LOG_FLAG_LOCK_OPEN        : 0u) |
+                           (g_core.sm.launch_confirmed      ? LOG_FLAG_LAUNCH_CONFIRMED : 0u));
     for (int i = 0; i < 3; i++) {
-        rec->pos_m[i]        = g_est.pos[i];
-        rec->vel_mps[i]      = g_est.vel[i];
-        rec->acc_mps2[i]     = g_est.acc[i];
-        rec->ang_vel_rads[i] = g_est.ang_vel[i];
+        rec->pos_m[i]        = est->pos[i];
+        rec->vel_mps[i]      = est->vel[i];
+        rec->acc_mps2[i]     = est->acc[i];
+        rec->ang_vel_rads[i] = est->ang_vel[i];
         /* Before the axis remap: the one thing a log cannot re-derive if the remap is wrong. */
         rec->accel_raw_mps2[i] = imu->accel_raw_mps2[i];
         rec->gyro_raw_rads[i]  = imu->gyro_raw_rads[i];
         rec->mag_raw_ut[i]     = g_fd.mag_sample.field_raw_ut[i];
+        rec->ctrl_rate_sp_rads[i] = ctrl->rate_sp[i];
     }
-    memcpy(rec->eul_rad, eul, sizeof rec->eul_rad);
-    rec->roll_twist_rad      = quat_twist_angle(g_est.q, k_roll_axis);
-    rec->baro_alt_m          = g_fd.baro_alt_m;
-    rec->baro_press_pa       = g_fd.baro_sample.pressure_pa;
-    rec->baro_temp_c         = g_fd.baro_sample.temperature_c;
-    rec->ctrl_theta_sp_rad   = g_rc.theta_sp;
-    rec->ctrl_rate_sp_rads   = g_rc.rate_sp;
-    rec->ctrl_theta_meas_rad = g_rc.theta_meas;
-    rec->ctrl_canard_cmd_rad = delta_rad;
-    rec->ctrl_canard_us      = servo_bank_t75_current_pulse_us(&g_servos, 0);
-    rec->false_launch_count  = (uint8_t)(g_sm.false_launch_count > 255u ? 255u
-                                                                         : g_sm.false_launch_count);
-    rec->gyro_bias_n         = g_est.gyro_bias_n;
+    for (int i = 0; i < 2; i++) {
+        rec->ctrl_tilt_sp_rad[i]   = ctrl->sp.s[i];
+        rec->ctrl_tilt_meas_rad[i] = ctrl->tilt_meas[i];
+    }
+    for (uint8_t i = 0; i < SERVO_T75_FIN_COUNT; i++) {
+        rec->ctrl_fin_cmd_rad[i] = out->fin_cmd_rad[i];
+        rec->ctrl_fin_us[i]      = servo_bank_t75_current_pulse_us(&g_servos, i);
+    }
+    rec->q[0] = est->q.w;
+    rec->q[1] = est->q.x;
+    rec->q[2] = est->q.y;
+    rec->q[3] = est->q.z;
+    rec->baro_alt_m          = g_core.baro_alt_m;
+    rec->baro_press_pa       = g_core.baro_pressure_pa;
+    rec->baro_temp_c         = g_core.baro_temp_c;
+    rec->qbar_pa             = g_core.qbar_pa;
+    rec->false_launch_count  = (uint8_t)(g_core.sm.false_launch_count > 255u
+                                             ? 255u : g_core.sm.false_launch_count);
+    rec->gyro_bias_n         = est->gyro_bias_n;
 
     /* Non-blocking; a contended read keeps the previous snapshot. */
     (void)gnss_get_fix(&g_gnss);
@@ -649,7 +581,7 @@ static void print_telemetry(const float eul[3])
     g_last_report_ms = now_ms;
 
     HAL_GPIO_TogglePin(LD1_GPIO_Port, LD1_Pin);
-    USB_PRINTF("[%-7s] %.0f Hz ovr=%lu busy=%lu us | ", flight_state_name(g_sm.state),
+    USB_PRINTF("[%-7s] %.0f Hz ovr=%lu busy=%lu us | ", flight_state_name(g_core.sm.state),
                span ? (1000.0f * TELEMETRY_INTERVAL / (float)span) : 0.0f,
                (unsigned long)g_overrun_count,
                (unsigned long)(g_busy_max_cycles / CYCLES_PER_US));
@@ -661,7 +593,8 @@ static void print_telemetry(const float eul[3])
  * logging: docs/design.md#standby-drift-reset-ordering */
 static void standby_reset(const pad_health_t *h)
 {
-    attitude_reset(&g_est);
+    attitude_reset(&g_core.est);
+    const attitude_t *est = &g_core.est;
     uint32_t log_dropped, log_errors;
     log_stats(&log_dropped, &log_errors);
     USB_PRINTF("[LOG] dropped=%lu errors=%lu\r\n",
@@ -669,11 +602,11 @@ static void standby_reset(const pad_health_t *h)
     print_health(h);
     USB_PRINTF("[RESET] Standby drift reset | BaroAlt=%.1f m  AccBias=[%.3f,%.3f,%.3f]"
                "  GyroBias=[%.4f,%.4f,%.4f] deg/s n=%lu still=%.1f s\r\n",
-               g_fd.baro_alt_m,
-               g_est.acc_bias_w[0], g_est.acc_bias_w[1], g_est.acc_bias_w[2],
-               g_est.gyro_bias[0] * RAD2DEG, g_est.gyro_bias[1] * RAD2DEG,
-               g_est.gyro_bias[2] * RAD2DEG, (unsigned long)g_est.gyro_bias_n,
-               (float)g_est.still_ticks * CONTROL_DT_S);
+               g_core.baro_alt_m,
+               est->acc_bias_w[0], est->acc_bias_w[1], est->acc_bias_w[2],
+               est->gyro_bias[0] * RAD2DEG, est->gyro_bias[1] * RAD2DEG,
+               est->gyro_bias[2] * RAD2DEG, (unsigned long)est->gyro_bias_n,
+               (float)est->still_ticks * CONTROL_DT_S);
 }
 
 /* ===========================================================================
@@ -705,22 +638,10 @@ void StartFlightTask(void *argument)
     Buzzer_Init(&htim15);
     report_sd_and_chime();
 
-    attitude_config_t est_cfg = attitude_config_default();
-    attitude_init(&g_est, &est_cfg);
-
-    flight_sm_config_t sm_cfg = flight_sm_config_default();
-    flight_sm_init(&g_sm, &sm_cfg);
-
-    roll_ctrl_config_t rc_cfg = roll_ctrl_config_default();
-    roll_ctrl_init(&g_rc, &rc_cfg);
-
-    ctrl_arm_config_t arm_cfg = ctrl_arm_config_default();
-    ctrl_arm_init(&g_arm, &arm_cfg);
-
-    g_baro_datum = baro_datum_init();
+    flight_core_init(&g_core);
 
     USB_PRINTF("[BOOT] Gravity calibration starting (%d samples = %.0f s)\r\n",
-               est_cfg.n_calib, (float)est_cfg.n_calib / CONTROL_LOOP_HZ);
+               g_core.est.cfg.n_calib, (float)g_core.est.cfg.n_calib / CONTROL_LOOP_HZ);
     USB_PRINTF("[BOOT] Entering main loop @ %.0f Hz (STANDBY)\r\n", CONTROL_LOOP_HZ);
 
     /* The GNSS task latches the pad datum on its first position fix. */
@@ -733,42 +654,47 @@ void StartFlightTask(void *argument)
     {
         const uint32_t body_start = timestamp_cycles();
 
-        const bool imu_ok = read_imu();
-        const bool mag_ok = read_mag();
-        const baro_tick_t baro = poll_baro();
+        const bool imu_ok   = read_imu();
+        const bool mag_ok   = read_mag();
+        const bool baro_new = poll_baro();
+        const flight_core_input_t in = build_core_input(imu_ok, mag_ok, baro_new);
 
-        const attitude_input_t est_in = build_est_input(imu_ok, mag_ok);
-        attitude_update(&g_est, &est_in);
-        if (g_est.calib.done && !g_calib_reported) {
+        const flight_state_t   prev_state = g_core.sm.state;
+        const ctrl_arm_state_t prev_arm   = g_core.arm.state;
+        const att_ctrl_phase_t prev_phase = g_core.ctrl.phase;
+        flight_core_output_t out;
+        flight_tick(&g_core, &in, &out);
+
+        if (g_core.est.calib.done && !g_calib_reported) {
             g_calib_reported = true;
             USB_PRINTF("[CALIB] Done. |g|=%.3f m/s2 - filter is live.\r\n",
-                       g_est.calib.mag_mean);
+                       g_core.est.calib.mag_mean);
         }
-
-        step_state_machine(&baro);
-        const float delta_rad = step_control(est_in.baro_valid);
-        drive_servos();
+        if (g_core.sm.state != prev_state)
+            report_state_change();
+        report_ctrl_changes(prev_arm, prev_phase);
+        drive_actuators(&out);
 
         const bool do_log       = log_due();
         const bool do_telemetry = (g_loop_counter % TELEMETRY_INTERVAL == 0);
-        float eul[3] = {0};
-        if (do_log || do_telemetry)
-            attitude_euler(&g_est, eul);
-
         if (do_log)
         {
             log_record_t rec;
-            fill_log_record(&rec, eul, delta_rad);
+            fill_log_record(&rec, &out);
             log_publish(&rec);
         }
 
         if (do_telemetry)
+        {
+            float eul[3];
+            attitude_euler(&g_core.est, eul);
             print_telemetry(eul);
+        }
 
-        const pad_health_t health = pad_health(est_in.baro_valid);
+        const pad_health_t health = pad_health(out.baro_valid);
         pad_buzzer_tick(&health);
 
-        if (g_sm.state == FLIGHT_STATE_STANDBY &&
+        if (g_core.sm.state == FLIGHT_STATE_STANDBY &&
             g_loop_counter > 0 && g_loop_counter % STANDBY_RESET_INTERVAL == 0)
             standby_reset(&health);
 

@@ -85,6 +85,7 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
     switch (sm->state)
     {
         case FLIGHT_STATE_STANDBY:
+            sm->launch_confirmed = false;
             if (in->baro_fresh && isfinite(in->baro_alt_m)) {
                 sm->pad_baro_alt   = in->baro_alt_m;
                 sm->pad_baro_valid = true;
@@ -122,6 +123,7 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
             }
             /* Burnout before the confirm tick is ignored: the motor burn must outlast AIRFRAME_LAUNCH_CONFIRM_S. */
             if (sm->tick - sm->launch_tick < c->launch_confirm_ticks) break;
+            sm->launch_confirmed = true;
             if (in->az_mps2 <= c->burnout_accel_mps2) {
                 if (++sm->burnout_count >= c->burnout_debounce) {
                     sm->state           = FLIGHT_STATE_FREE_FLIGHT;

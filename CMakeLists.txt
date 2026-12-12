@@ -59,9 +59,13 @@ set(ACS5_SOURCES
     Core/Src/flight/flight_sm.c
     Core/Src/flight/baro_datum.c
     Core/Src/flight/estimator_policy.c
+    Core/Src/flight/flight_core.c
+    Core/Src/control/att_ctrl.c
+    Core/Src/control/mixer_x.c
     Core/Src/control/qbar.c
     Core/Src/utils/quat.c
-    Core/Src/control/roll_ctrl.c
+    Core/Src/control/tilt_setpoint.c
+    Core/Src/control/trapezoid.c
     Core/Src/filter/attitude.c
     Core/Src/filter/mahony.c
     Core/Src/tasks/flight_task.c
@@ -89,7 +93,9 @@ set(ACS5_SOURCES
     Core/Src/buzzer/buzzer_code.c
 )
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${ACS5_SOURCES})
-set_source_files_properties(${ACS5_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Werror")
+set_source_files_properties(${ACS5_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Wdouble-promotion;-Werror")
+# Console prints pass floats through printf varargs, which promote them to double by rule.
+set_source_files_properties(Core/Src/tasks/flight_task.c PROPERTIES COMPILE_OPTIONS "-Wextra;-Werror")
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE

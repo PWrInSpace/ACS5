@@ -1,107 +1,172 @@
-// Arming gate: when the roll controller is allowed to drive the canards (one-way per flight).
+// Canard lock command and arming gate: when the controller may drive the canards (one-way per flight).
 #include <string.h>
 
 #include "test_assert.h"
-#include <stdio.h>
 
 #include "flight/arming.h"
 #include "utils/control_rate.h"
 
-/* One second of control ticks: longer than any gate under test. */
-
-static ctrl_arm_config_t test_cfg(void)
+static ctrl_arm_t fresh_gate(void)
 {
-    ctrl_arm_config_t c = ctrl_arm_config_default();
-    c.min_altitude_m = 100.0f;
-    return c;
-}
-
-/* Flies the gate forward n ticks in one flight state and returns the last
- * enable decision. */
-static bool run(ctrl_arm_t *a, flight_state_t st, float alt, bool datum, int ticks)
-{
-    bool en = false;
-    for (int i = 0; i < ticks; i++) {
-        ctrl_arm_input_t in = { .flight_state = st, .alt_m = alt,
-                                .baro_datum_set = datum };
-        en = ctrl_arm_step(a, &in);
-    }
-    return en;
-}
-
-/* Altitude alone never arms on the pad, whatever the barometer reads. */
-static void test_never_arms_before_free_flight(void)
-{
-    ctrl_arm_config_t cfg = test_cfg();
+    ctrl_arm_config_t cfg = ctrl_arm_config_default();
     ctrl_arm_t a;
     ctrl_arm_init(&a, &cfg);
+    return a;
+}
 
-    CHECK(!run(&a, FLIGHT_STATE_STANDBY, 5000.0f, true, SEC_TO_TICKS(1.0f)));
-    CHECK(!run(&a, FLIGHT_STATE_ACCELERATION, 5000.0f, true, SEC_TO_TICKS(1.0f)));
+/* Powered flight with every arming condition met. */
+static ctrl_arm_input_t ready(void)
+{
+    return (ctrl_arm_input_t){ .flight_state = FLIGHT_STATE_ACCELERATION,
+                               .launch_confirmed = true, .alt_m = 31.0f,
+                               .baro_datum_set = true };
+}
+
+static ctrl_arm_input_t ready_in(flight_state_t st)
+{
+    ctrl_arm_input_t in = ready();
+    in.flight_state = st;
+    return in;
+}
+
+/* Steps the gate n ticks on one input and returns the last ARMED decision. */
+static bool run(ctrl_arm_t *a, ctrl_arm_input_t in, int ticks)
+{
+    bool armed = false;
+    for (int i = 0; i < ticks; i++)
+        armed = ctrl_arm_step(a, &in);
+    return armed;
+}
+
+/* A jolt on the pad opens the lock but never arms; back in STANDBY the lock closes. */
+static void test_false_launch_opens_the_lock_without_arming(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    CHECK(!ctrl_arm_lock_open(&a));
+
+    const ctrl_arm_input_t pad = { .flight_state = FLIGHT_STATE_STANDBY, .alt_m = 0.0f,
+                                   .baro_datum_set = true };
+    CHECK(!run(&a, pad, (int)SEC_TO_TICKS(1.0f)));
+    CHECK(!ctrl_arm_lock_open(&a));
+
+    ctrl_arm_input_t jolt = pad;
+    jolt.flight_state = FLIGHT_STATE_ACCELERATION;
+    CHECK(!run(&a, jolt, 1));
+    CHECK(ctrl_arm_lock_open(&a));
+    CHECK(!run(&a, jolt, (int)SEC_TO_TICKS(1.0f)));
+    CHECK(ctrl_arm_lock_open(&a));
+    CHECK(a.state == CTRL_ARM_PREARM);
+
+    CHECK(!run(&a, pad, 1));
+    CHECK(!ctrl_arm_lock_open(&a));
     CHECK(a.state == CTRL_ARM_PREARM);
 }
 
-/* Arming waits for the canard lock servo (about 200 ms of travel) to release. */
-static void test_waits_for_the_canard_lock_to_clear(void)
+static void test_never_arms_in_standby(void)
 {
-    ctrl_arm_config_t cfg = test_cfg();
-    ctrl_arm_t a;
-    ctrl_arm_init(&a, &cfg);
+    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_input_t in = ready_in(FLIGHT_STATE_STANDBY);
+    in.alt_m = 5000.0f;
+    CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
+    CHECK(!ctrl_arm_lock_open(&a));
+    CHECK(a.state == CTRL_ARM_PREARM);
+}
 
-    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, true,
-                (int)cfg.lock_travel_ticks - 1));
-    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, true, 2));
+/* Arms on the first tick launch confirmation arrives, the other conditions long met. */
+static void test_waits_for_launch_confirmation(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_input_t in = ready();
+    in.launch_confirmed = false;
+    CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
+    CHECK(a.state == CTRL_ARM_PREARM);
+    CHECK(run(&a, ready(), 1));
     CHECK(a.state == CTRL_ARM_ARMED);
+}
+
+static void test_respects_the_altitude_floor(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_input_t in = ready();
+    in.alt_m = 14.9f;
+    CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
+    in.alt_m = 15.0f;
+    CHECK(run(&a, in, 1));
 }
 
 /* Without a ground datum the altitude is not AGL, so the gate stays closed. */
 static void test_requires_a_baro_datum(void)
 {
-    ctrl_arm_config_t cfg = test_cfg();
-    ctrl_arm_t a;
-    ctrl_arm_init(&a, &cfg);
-
-    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, false, SEC_TO_TICKS(1.0f)));
-    CHECK(a.state == CTRL_ARM_PREARM);
+    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_input_t in = ready();
+    in.baro_datum_set = false;
+    CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
+    CHECK(run(&a, ready(), 1));
 }
 
-static void test_respects_the_altitude_floor(void)
+/* Arms once lock_travel_ticks have passed since the tick the lock was commanded open. */
+static void test_waits_for_the_canard_lock_to_clear(void)
 {
-    ctrl_arm_config_t cfg = test_cfg();
-    ctrl_arm_t a;
-    ctrl_arm_init(&a, &cfg);
-
-    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 50.0f, true, SEC_TO_TICKS(1.0f)));
-    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 150.0f, true, 1));
+    ctrl_arm_t a = fresh_gate();
+    CHECK(!run(&a, ready(), (int)a.cfg.lock_travel_ticks));
+    CHECK(run(&a, ready(), 1));
 }
 
-/* The altitude floor is checked only on the way in; later dips do not disarm. */
-static void test_altitude_noise_after_arming_does_not_disarm(void)
+/* A false launch that closed the lock restarts the travel time at the next launch detection. */
+static void test_lock_travel_restarts_after_a_false_launch(void)
 {
-    ctrl_arm_config_t cfg = test_cfg();
-    ctrl_arm_t a;
-    ctrl_arm_init(&a, &cfg);
+    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_input_t jolt = ready();
+    jolt.launch_confirmed = false;
+    CHECK(!run(&a, jolt, (int)SEC_TO_TICKS(2.0f)));
+    CHECK(!run(&a, ready_in(FLIGHT_STATE_STANDBY), 1));
 
-    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 150.0f, true, SEC_TO_TICKS(1.0f)));
-    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 20.0f, true, 1));
-    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 150.0f, true, 1));
+    CHECK(!run(&a, ready(), (int)a.cfg.lock_travel_ticks));
+    CHECK(run(&a, ready(), 1));
+}
+
+/* A floor first crossed after burnout still arms, in FREE_FLIGHT. */
+static void test_arms_in_free_flight_when_the_floor_is_late(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_input_t in = ready();
+    in.alt_m = 10.0f;
+    CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
+    in.flight_state = FLIGHT_STATE_FREE_FLIGHT;
+    CHECK(!run(&a, in, (int)SEC_TO_TICKS(1.0f)));
+    in.alt_m = 15.0f;
+    CHECK(run(&a, in, 1));
     CHECK(a.state == CTRL_ARM_ARMED);
 }
 
-/* Leaving FREE_FLIGHT (apogee) disarms. */
-static void test_disarms_at_apogee_and_never_rearms(void)
+/* Armed through burnout; leaving FREE_FLIGHT spends the gate for good. */
+static void test_spent_at_falling_and_never_rearms(void)
 {
-    ctrl_arm_config_t cfg = test_cfg();
-    ctrl_arm_t a;
-    ctrl_arm_init(&a, &cfg);
+    ctrl_arm_t a = fresh_gate();
+    CHECK(run(&a, ready(), (int)SEC_TO_TICKS(1.0f)));
+    CHECK(run(&a, ready_in(FLIGHT_STATE_FREE_FLIGHT), (int)SEC_TO_TICKS(1.0f)));
 
-    CHECK(run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, true, SEC_TO_TICKS(1.0f)));
-    CHECK(!run(&a, FLIGHT_STATE_FALLING, 200.0f, true, 1));
+    CHECK(!run(&a, ready_in(FLIGHT_STATE_FALLING), 1));
     CHECK(a.state == CTRL_ARM_SPENT);
+    CHECK(ctrl_arm_lock_open(&a));
 
-    /* Disarm is permanent, even if FREE_FLIGHT is reported again. */
-    CHECK(!run(&a, FLIGHT_STATE_FREE_FLIGHT, 200.0f, true, SEC_TO_TICKS(1.0f)));
+    CHECK(!run(&a, ready(), (int)SEC_TO_TICKS(1.0f)));
+    CHECK(!run(&a, ready_in(FLIGHT_STATE_FREE_FLIGHT), (int)SEC_TO_TICKS(1.0f)));
     CHECK(a.state == CTRL_ARM_SPENT);
+}
+
+/* The altitude floor is checked only on the way in; later dips do not disarm. */
+static void test_altitude_dip_after_arming_does_not_disarm(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    CHECK(run(&a, ready(), (int)SEC_TO_TICKS(1.0f)));
+
+    ctrl_arm_input_t low = ready();
+    low.alt_m = 5.0f;
+    CHECK(run(&a, low, 1));
+    low.flight_state = FLIGHT_STATE_FREE_FLIGHT;
+    CHECK(run(&a, low, 1));
+    CHECK(a.state == CTRL_ARM_ARMED);
 }
 
 static void test_state_names(void)
@@ -112,12 +177,16 @@ static void test_state_names(void)
 
 int main(void)
 {
-    test_never_arms_before_free_flight();
-    test_waits_for_the_canard_lock_to_clear();
-    test_requires_a_baro_datum();
+    test_false_launch_opens_the_lock_without_arming();
+    test_never_arms_in_standby();
+    test_waits_for_launch_confirmation();
     test_respects_the_altitude_floor();
-    test_altitude_noise_after_arming_does_not_disarm();
-    test_disarms_at_apogee_and_never_rearms();
+    test_requires_a_baro_datum();
+    test_waits_for_the_canard_lock_to_clear();
+    test_lock_travel_restarts_after_a_false_launch();
+    test_arms_in_free_flight_when_the_floor_is_late();
+    test_spent_at_falling_and_never_rearms();
+    test_altitude_dip_after_arming_does_not_disarm();
     test_state_names();
     return test_report("arming");
 }

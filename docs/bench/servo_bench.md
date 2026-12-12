@@ -26,8 +26,8 @@ enumeration, no messages, no LED activity. Check the Y1 assembly and C34/C35
    `[OK] Servos armed (neutral), canards locked`, then
    `[BENCH] Servo bench build - flight loop disabled`.
 2. For each socket CH2–CH5 the terminal prints `[BENCH] J4 CHx +10 deg`, `-10 deg`,
-   `+0 deg`, one per second. Only the servo in CHx moves. Record which fin on the
-   airframe it is and which way the trailing edge moves at `+10`.
+   `+0 deg`, one per second. Only the servo in CHx moves. Record the roll position
+   of its canard and which way the trailing edge moves at `+10` (see Results).
 3. `[BENCH] LOCK OPEN` → lock open; after 3 s `[BENCH] LOCK CLOSED` → closed.
 4. The cycle repeats every 18 s.
 
@@ -37,12 +37,31 @@ enumeration, no messages, no LED activity. Check the Y1 assembly and C34/C35
 2. After start-up: lock sequence (open 3 s → closed), canards neutral, no servo
    movement in STANDBY.
 3. LED_1 (PA8) blinks with the telemetry; the servos do not twitch with it.
+4. A knock on the board can trigger launch detection: the lock opens for about 1 s
+   until the false launch is undone, then closes again. The servos stay neutral
+   throughout.
 
 ## Results
 
+φ_i and the servo sign of each row go into `Core/Inc/config/airframe.h`, entry i for
+fin i. Directions are seen from the nose, looking aft.
+
+- φ_i → `AIRFRAME_CANARD_ROLL_POS_DEG[i]`: roll position of the canard on that socket,
+  in degrees from +X_b toward +Y_b (body axes: README, "Board (ORC Meteor)" →
+  "Mechanics"); seen from the nose, +X_b toward +Y_b is counterclockwise.
+- Servo sign → `AIRFRAME_CANARD_SERVO_SIGN[i]`: the sign that makes δ_i > 0 produce a
+  positive roll moment, right-handed about the nose-pointing +Z_b, which is
+  counterclockwise seen from the nose. A canard rolls the airframe counterclockwise
+  when its trailing edge moves clockwise. If the trailing edge moves clockwise at
+  `+10`, keep the `AIRFRAME_CANARD_SERVO_SIGN[i]` of the flashed build; if
+  counterclockwise, negate it.
+
+After updating both arrays, reflash the bench build and check that every trailing
+edge moves clockwise at `+10`.
+
 Date: — Board: — Tested by: —
 
-| J4 socket | Physical fin (position on the airframe, seen from the nose) | Trailing-edge direction at +10° | Neutral [µs] |
+| J4 socket | φ_i [deg] | Servo sign (+1 / −1) | Neutral [µs] |
 |---|---|---|---|
 | CH2 (fin 0) | | | |
 | CH3 (fin 1) | | | |

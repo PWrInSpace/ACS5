@@ -9,21 +9,6 @@
 #include "sensor_drivers/servos/servo_t75_math.h"
 #include "stm32h7xx_hal.h" // TIM_HandleTypeDef
 
-#define SERVO_T75_FIN_COUNT 4
-
-typedef struct
-{
-    uint16_t neutral_us[SERVO_T75_FIN_COUNT];      // per-servo neutral
-    uint16_t min_us[SERVO_T75_FIN_COUNT];
-    uint16_t max_us[SERVO_T75_FIN_COUNT];
-    int8_t   direction_sign[SERVO_T75_FIN_COUNT];  // +1 or -1
-    float    us_per_deg;
-    float    max_angle_deg;
-    float    slew_us_per_ms;
-} servo_t75_config_t;
-
-servo_t75_config_t servo_t75_config_rocket_default(void);
-
 typedef struct
 {
     TIM_HandleTypeDef *htim;

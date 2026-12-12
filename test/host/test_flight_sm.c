@@ -66,7 +66,6 @@ static void test_full_flight(float dt)
     step_n(&sm, 1, 20.0f, 110, 110, false, dt);
     step_n(&sm, cfg.burnout_debounce - 1, 0.5f, 200, 200, false, dt);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
-    /* The aggregator keys the canard unlock off the transition flag. */
     CHECK(step_n(&sm, 1, 0.5f, 200, 200, false, dt));
     CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
     CHECK(!step_n(&sm, 1, 0.5f, 200, 200, false, dt));
@@ -165,9 +164,11 @@ static void test_false_launch_reverts_to_standby(void)
     for (uint32_t i = 0; i < cfg.launch_confirm_ticks; i++) tick_baro(&sm, GRAVITY, 0.1f);
     CHECK(sm.state == FLIGHT_STATE_STANDBY);
     CHECK(sm.false_launch_count == 1u);
+    CHECK(!sm.launch_confirmed);
 
     for (int i = 0; i < cfg.launch_debounce; i++) tick_baro(&sm, 5.0f * GRAVITY, 0.0f);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
+    CHECK(!sm.launch_confirmed);
 }
 
 /* A weak motor (thrust 1.6 g) climbs only metres in the window; the IMU still confirms it. */
@@ -276,6 +277,46 @@ static void test_real_launch_reaches_free_flight(void)
     CHECK(sm.false_launch_count == 0u);
 }
 
+/* One tick at constant az with a fresh baro sample; v and h carry the integrated climb. */
+static void climb_tick(flight_sm_t *sm, float az, float *v, float *h)
+{
+    *v += (az - GRAVITY) * CONTROL_DT_S;
+    *h += *v * CONTROL_DT_S;
+    tick_baro(sm, az, *h);
+}
+
+/* launch_confirmed rises on the confirm tick of a climbing launch and holds to the end of the flight. */
+static void test_launch_confirmed_from_the_confirm_tick(void)
+{
+    flight_sm_config_t cfg = flight_sm_config_default();
+    flight_sm_t sm;
+    flight_sm_init(&sm, &cfg);
+    for (int i = 0; i < 100; i++) tick_baro(&sm, GRAVITY, 0.0f);
+    CHECK(!sm.launch_confirmed);
+
+    const float az = 5.0f * GRAVITY;
+    float v = 0.0f, h = 0.0f;
+    for (int i = 0; i < cfg.launch_debounce; i++) climb_tick(&sm, az, &v, &h);
+    CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
+    bool early = sm.launch_confirmed;
+    for (uint32_t i = 1; i < cfg.launch_confirm_ticks; i++) {
+        climb_tick(&sm, az, &v, &h);
+        early = early || sm.launch_confirmed;
+    }
+    CHECK(!early);
+    climb_tick(&sm, az, &v, &h);
+    CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
+    CHECK(sm.launch_confirmed);
+
+    for (int i = 0; i < cfg.burnout_debounce; i++) climb_tick(&sm, 0.0f, &v, &h);
+    CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
+    CHECK(sm.launch_confirmed);
+
+    step_n(&sm, (int)cfg.max_coast_ticks, 0.0f, h, h, false, CONTROL_DT_S);
+    CHECK(sm.state == FLIGHT_STATE_FALLING);
+    CHECK(sm.launch_confirmed);
+}
+
 /* Coast to a 400 m peak in FREE_FLIGHT; returns the peak altitude. */
 static float coast_to_peak(flight_sm_t *sm, float dt)
 {
@@ -343,6 +384,7 @@ int main(void)
     test_burnout_seeds_baro_velocity();
     test_early_burnout_still_faces_launch_confirm();
     test_real_launch_reaches_free_flight();
+    test_launch_confirmed_from_the_confirm_tick();
     test_sink_without_alt_drop_stays_free_flight();
     test_alt_drop_without_sink_stays_free_flight();
     test_fast_descent_stays_falling();

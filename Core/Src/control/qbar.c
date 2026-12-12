@@ -8,7 +8,6 @@
 float qbar_from_baro(bool baro_valid, float pressure_pa, float temperature_c,
                      const float vel_mps[3])
 {
-    /* roll_ctrl reads 0 as "no measurement" and falls back to fixed gains. */
     if (!baro_valid || !isfinite(pressure_pa) || !isfinite(temperature_c))
         return 0.0f;
 

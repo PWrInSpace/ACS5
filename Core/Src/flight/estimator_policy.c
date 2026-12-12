@@ -25,8 +25,3 @@ bool estimator_baro_vel_valid(flight_state_t state, bool baro_datum_set, bool ba
         default:                       return false;
     }
 }
-
-bool baro_sample_fresh(uint32_t sample_us, uint32_t now_us, uint32_t max_age_us)
-{
-    return sample_us != 0u && (uint32_t)(now_us - sample_us) < max_age_us;
-}

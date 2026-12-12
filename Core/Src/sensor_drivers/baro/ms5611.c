@@ -22,10 +22,6 @@ typedef enum
     STATE_WAIT_D2,    /* wait for D2 -> read D2 + compute + send D1 */
 } ms5611_state_t;
 
-/* Pressure samples between temperature refreshes; at a 10 ms poll the
- * compensation temperature stays under ~0.2 s old. */
-#define MS5611_TEMP_EVERY_N 16U
-
 /* Datasheet SCLK maximum for the SPI protocol. */
 #define MS5611_MAX_SCK_HZ 20000000U
 

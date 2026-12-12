@@ -7,15 +7,17 @@
 #include <stdint.h>
 
 #define LOG_RECORD_MAGIC   0x474C3541u   /* "A5LG" read as bytes */
-#define LOG_RECORD_VERSION 2u
+#define LOG_RECORD_VERSION 4u
 
 /* log_record_t.flags */
-#define LOG_FLAG_GNSS_FIX       (1u << 0)
-#define LOG_FLAG_ACCEL_CLIPPED  (1u << 1)
-#define LOG_FLAG_GYRO_CLIPPED_X (1u << 2)   /* chip axes, before the board remap */
-#define LOG_FLAG_GYRO_CLIPPED_Y (1u << 3)
-#define LOG_FLAG_GYRO_CLIPPED_Z (1u << 4)
-#define LOG_FLAG_RATE_FRESH     (1u << 5)
+#define LOG_FLAG_GNSS_FIX         (1u << 0)
+#define LOG_FLAG_ACCEL_CLIPPED    (1u << 1)
+#define LOG_FLAG_GYRO_CLIPPED_X   (1u << 2)   /* chip axes, before the board remap */
+#define LOG_FLAG_GYRO_CLIPPED_Y   (1u << 3)
+#define LOG_FLAG_GYRO_CLIPPED_Z   (1u << 4)
+#define LOG_FLAG_RATE_FRESH       (1u << 5)
+#define LOG_FLAG_LOCK_OPEN        (1u << 6)   /* canard lock commanded open */
+#define LOG_FLAG_LAUNCH_CONFIRMED (1u << 7)   /* flight_sm_t.launch_confirmed */
 
 typedef struct __attribute__((packed))
 {
@@ -26,15 +28,14 @@ typedef struct __attribute__((packed))
     uint32_t tick_ms;
 
     uint8_t  flight_state;
-    uint8_t  ctrl_phase;
+    uint8_t  ctrl_phase;        /* att_ctrl_phase_t */
     uint8_t  ctrl_arm;
     uint8_t  flags;             /* LOG_FLAG_* */
 
     float    pos_m[3];          /* world, pad origin */
     float    vel_mps[3];
     float    acc_mps2[3];       /* world, gravity removed */
-    float    eul_rad[3];        /* ZYX Euler; [2] is about body Z, the airframe roll axis */
-    float    roll_twist_rad;    /* twist of the attitude about body Z */
+    float    q[4];              /* attitude, body -> world, (w, x, y, z) */
     float    ang_vel_rads[3];   /* body, gyro bias removed */
     float    accel_raw_mps2[3]; /* chip axes, before the board remap */
     float    gyro_raw_rads[3];
@@ -42,11 +43,12 @@ typedef struct __attribute__((packed))
     float    baro_alt_m;        /* above the pad datum */
     float    baro_press_pa;
     float    baro_temp_c;
-    float    ctrl_theta_sp_rad;
-    float    ctrl_rate_sp_rads;
-    float    ctrl_theta_meas_rad;
-    float    ctrl_canard_cmd_rad;
-    uint16_t ctrl_canard_us;    /* fin 0 pulse after the servo slew limit */
+    float    ctrl_tilt_sp_rad[2];   /* tilt vector, world (x, y): control/tilt_setpoint.h */
+    float    ctrl_tilt_meas_rad[2]; /* measured tilt vector */
+    float    ctrl_rate_sp_rads[3];  /* body X, Y, Z rate setpoints */
+    float    ctrl_fin_cmd_rad[4];   /* canard i deflection after the controller slew limit */
+    uint16_t ctrl_fin_us[4];        /* canard i pulse after the servo slew limit */
+    float    qbar_pa;               /* dynamic pressure fed to the controller; 0 = unknown */
     uint8_t  gnss_num_sv;
     uint8_t  false_launch_count;
     float    gnss_ned_m[3];     /* Down positive */
@@ -64,7 +66,7 @@ typedef struct __attribute__((packed))
 } log_record_t;
 
 /* tools/decode_log.py hard-codes this size; change both together. */
-_Static_assert(sizeof(log_record_t) == 212, "log_record_t layout changed");
+_Static_assert(sizeof(log_record_t) == 250, "log_record_t layout changed");
 
 /* CRC-32 as computed by zlib.crc32 (reflected, poly 0xEDB88320). */
 uint32_t log_crc32(const void *data, size_t len);
