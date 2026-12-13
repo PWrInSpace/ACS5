@@ -73,8 +73,14 @@ acs5_host_test(sim/test_aero_file   LIBS sim_lib)
 acs5_host_test(sim/test_plant       LIBS sim_lib)
 acs5_host_test(sim/test_mixer_plant control/mixer_x.c LIBS sim_lib)
 
+# Closed-loop run metrics and acceptance criteria, on the plant and the flight core.
+add_library(sim_run STATIC sim/metrics.c sim/criteria.c)
+target_link_libraries(sim_run PUBLIC sim_lib flight_core_lib)
+
+acs5_host_test(sim/test_metrics     LIBS sim_run)
+
 add_executable(sim6dof sim/sim6dof.c)
-target_link_libraries(sim6dof PRIVATE sim_lib flight_core_lib)
+target_link_libraries(sim6dof PRIVATE sim_run)
 
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 add_test(NAME log_sample_write

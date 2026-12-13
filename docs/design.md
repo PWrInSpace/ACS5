@@ -227,6 +227,32 @@ Servos (`test/host/sim/servo_model.c`): each canard command goes through the fli
 
 The closed loop does not model the IMU filter bandwidth and aliasing, sensor scale factor, misalignment, accelerometer bias or clipping; magnetometer iron effects and the flight task's magnetometer magnitude check; barometer die-temperature lag and port effects; servo hinge-moment loading, backlash and pulse quantisation; the canard lock (the canards follow their commands from the start); the flight task's standby drift reset; or loop timing jitter.
 
-The estimator's world frame shares the vertical with the plant's but not the heading. The tilt azimuth `burnout_tilt_dir_deg` is measured from `dir_w` carried into plant axes by the rotation from the latched pad attitude to the plant attitude on the rail. The window of `window_end_tilt_deg` ends when the plant's dynamic pressure first drops below `AIRFRAME_QBAR_FLOOR_PA` after burnout, or at apogee, as in the canard authority check.
+The metrics (`test/host/sim/metrics.c`) are measured on the plant's attitude, so estimator error counts against the controller. The commanded direction is computed from the plant, not taken from `dir_w`: `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG` made world-horizontal at the plant attitude on the rail at ignition; a wrong mapping in `maneuver_dir_w` shows up as a direction error. Definitions and thresholds are in [Acceptance](#acceptance).
 
-`--check-smoke` exits 3 unless the run completed its calibration and datum before ignition, armed 0.9 to 1.3 s after ignition, entered VERTICAL, TILT, HOLD and RETURN in that order with no other phase, tilted more than 3° at burnout within 45° of `dir_w`, ended the window below half the burnout tilt, kept the plant's roll rate below 90 °/s from 1 s after arming to the end of the window (`max_roll_rate_dps`), and produced no non-finite value. Other exit codes: 1 for a usage, `.aero` or CSV file error, 2 for a plant error.
+`--check-smoke` exits 3 unless the run completed its calibration and datum before ignition, armed 0.9 to 1.3 s after ignition, entered VERTICAL, TILT, HOLD and RETURN in that order with no other phase, tilted more than 3° at burnout within 45° of the commanded direction, ended the window below half the burnout tilt, kept the plant's roll rate below 90 °/s from 1 s after arming to the end of the window (`max_roll_rate_dps`), and produced no non-finite value. `--check-nominal` exits 3 unless the [nominal criteria](#acceptance) hold. Other exit codes: 1 for a usage, `.aero` or CSV file error, 2 for a plant error.
+
+### Acceptance
+
+t0 is the first armed tick. The window runs from t0 to the first tick after burnout with the plant's dynamic pressure below `AIRFRAME_QBAR_FLOOR_PA`, or to apogee. Tilt is the angle of body +Z from world up.
+
+| Metric | Measured |
+|---|---|
+| `pre_tilt_max_deg` | maximum tilt from t0 + 0.25 s to the tick TILT is entered, inclusive |
+| `hold_tilt_min_deg`, `hold_tilt_max_deg` | tilt range from t0 + 1.0 s to burnout |
+| `burnout_tilt_deg`, `burnout_dir_err_deg` | tilt and lean azimuth from the commanded direction, first tick at or after burnout |
+| `return_t_s` | from burnout until the tilt stays below 2° to the window end; unknown if it is not below 2° there |
+| `window_end_tilt_deg` | tilt at the window end |
+| `max_roll_rate_dps` | maximum plant roll rate from t0 + 1.0 s to the window end |
+| `saturation_frac` | share of window ticks with any canard command at `AIRFRAME_MAX_DEFLECTION_DEG` |
+| `max_mach` | maximum Mach from ignition to the end of the run |
+
+Every run must have the calibration and baro datum before ignition, arm, enter VERTICAL, TILT, HOLD and RETURN in that order with no other phase, stay at or below Mach 0.8 and produce no non-finite value. The nominal flight (vertical rail, no wind) must also meet:
+
+| Criterion | Threshold |
+|---|---|
+| Vertical before the pitch-over | `pre_tilt_max_deg` ≤ 2° |
+| Tilt held to burnout | `AIRFRAME_TILT_ANGLE_DEG` ± 2° |
+| Tilt direction | \|`burnout_dir_err_deg`\| ≤ 5° |
+| Return to vertical | `return_t_s` ≤ 2 s |
+| Roll rate | `max_roll_rate_dps` ≤ 30 °/s |
+| Canard saturation | `saturation_frac` ≤ 0.20 |
