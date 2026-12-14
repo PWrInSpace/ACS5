@@ -39,13 +39,14 @@ flight_sm_config_t flight_sm_config_default(void);
 
 typedef struct
 {
-    float az_mps2;    /* body-Z accel, ring-buffer averaged (acc_original[2]) */
-    bool imu_lost;    /* accel stale past the estimator's limit: az_mps2 is frozen */
-    float alt_m;      /* fused altitude (estimator pos[2]), or baro altitude while imu_lost */
-    float baro_alt_m; /* raw barometric altitude */
-    bool baro_fresh;  /* new baro sample this tick */
-    float baro_dt_s;  /* measured baro publish interval, s; valid when baro_fresh */
-    float vel_z_mps;  /* estimator vertical velocity; seeds baro_vel_z at burnout */
+    float az_mps2;       /* body-Z accel, ring-buffer averaged (acc_original[2]) */
+    bool imu_lost;       /* accel stale past the estimator's limit: az_mps2 is frozen */
+    float alt_m;         /* fused altitude (estimator pos[2]), or baro altitude while imu_lost */
+    float baro_alt_m;    /* barometric altitude above the pad datum; finite */
+    bool baro_fresh;     /* new baro sample this tick */
+    float baro_dt_s;     /* measured baro publish interval, s; > 0 when baro_fresh */
+    bool baro_datum_set; /* the pad datum, 0 m, is the launch reference */
+    float vel_z_mps;     /* estimator vertical velocity; seeds baro_vel_z at burnout */
 } flight_sm_input_t;
 
 typedef struct
@@ -57,15 +58,12 @@ typedef struct
     float prev_baro_alt;
     float baro_span_s; /* elapsed time since prev_baro_alt was taken */
     float baro_vel_z;
-    bool baro_vel_seeded;
     uint32_t tick;
     uint32_t falling_entry_tick;
     uint32_t coast_entry_tick;
     bool mission_complete;
 
     /* launch confirmation */
-    float pad_baro_alt; /* last finite baro altitude seen in STANDBY */
-    bool pad_baro_valid;
     uint32_t launch_tick;
     float boost_baro_max; /* highest baro altitude since launch */
     bool boost_baro_seen;

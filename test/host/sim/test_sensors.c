@@ -70,7 +70,6 @@ static void test_baro_silent_from_the_failure_tick(void)
         if (in.baro_new) last_new = k;
     }
     CHECK(last_new > 150 && last_new < 200);
-    CHECK(in.baro_age_us >= (399u - last_new) * CONTROL_TICK_MS * 1000u);
 }
 
 static void test_gust_length_scales_follow_mil_f_8785c(void)

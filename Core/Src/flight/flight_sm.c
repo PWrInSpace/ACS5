@@ -51,21 +51,8 @@ const char *flight_state_name(flight_state_t s)
  * Why the span is fixed, not the publish interval: docs/design.md#baro-velocity */
 static void update_baro_vel(flight_sm_t *sm, const flight_sm_input_t *in)
 {
-    /* The low-pass cannot recover from NaN, and it feeds the only exits from FREE_FLIGHT
-     * and FALLING. The negated compare also rejects a NaN dt, which "dt <= 0" would pass. */
-    if (!in->baro_fresh || !(in->baro_dt_s > 0.0f)) return;
-    if (!sm->baro_vel_seeded) {
-        if (!isfinite(in->baro_alt_m)) return;
-        sm->prev_baro_alt   = in->baro_alt_m;
-        sm->baro_span_s     = 0.0f;
-        sm->baro_vel_seeded = true;
-        return;
-    }
-
-    /* Accumulated before the sample is vetted: a rejected sample still consumed time,
-     * and the divisor must equal the interval prev_baro_alt was measured over. */
+    if (!in->baro_fresh) return;
     sm->baro_span_s += in->baro_dt_s;
-    if (!isfinite(in->baro_alt_m)) return;
     if (sm->baro_span_s < sm->cfg.baro_vel_min_span_s) return;
 
     const float raw   = (in->baro_alt_m - sm->prev_baro_alt) / sm->baro_span_s;
@@ -84,17 +71,13 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
     switch (sm->state) {
         case FLIGHT_STATE_STANDBY:
             sm->launch_confirmed = false;
-            if (in->baro_fresh && isfinite(in->baro_alt_m)) {
-                sm->pad_baro_alt   = in->baro_alt_m;
-                sm->pad_baro_valid = true;
-            }
             if (in->az_mps2 > c->launch_accel_mps2) {
                 if (++sm->launch_count >= c->launch_debounce) {
                     sm->state           = FLIGHT_STATE_ACCELERATION;
                     sm->launch_count    = 0;
                     sm->launch_tick     = sm->tick;
                     sm->boost_baro_seen = false;
-                    sm->boost_baro_max  = sm->pad_baro_alt;
+                    sm->boost_baro_max  = 0.0f;
                     sm->boost_imu_v     = 0.0f;
                     sm->boost_imu_h     = 0.0f;
                 }
@@ -105,14 +88,14 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
         case FLIGHT_STATE_ACCELERATION:
             sm->boost_imu_v += (in->az_mps2 - GRAVITY) * CONTROL_DT_S;
             sm->boost_imu_h += sm->boost_imu_v * CONTROL_DT_S;
-            if (in->baro_fresh && isfinite(in->baro_alt_m)) {
+            if (in->baro_fresh) {
                 sm->boost_baro_seen = true;
                 if (in->baro_alt_m > sm->boost_baro_max) sm->boost_baro_max = in->baro_alt_m;
             }
             /* Without baro on both sides of the launch there is no evidence
              * against it, and undoing a real launch is the worse error. */
-            if (sm->tick - sm->launch_tick == c->launch_confirm_ticks && sm->pad_baro_valid &&
-                sm->boost_baro_seen && sm->boost_baro_max - sm->pad_baro_alt < c->launch_confirm_baro_m &&
+            if (sm->tick - sm->launch_tick == c->launch_confirm_ticks && in->baro_datum_set &&
+                sm->boost_baro_seen && sm->boost_baro_max < c->launch_confirm_baro_m &&
                 sm->boost_imu_h < c->launch_confirm_imu_m) {
                 sm->state         = FLIGHT_STATE_STANDBY;
                 sm->burnout_count = 0;
@@ -136,9 +119,6 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
                 sm->peak_alt         = in->alt_m;
                 sm->prev_baro_alt    = in->baro_alt_m;
                 sm->baro_span_s      = 0.0f;
-                /* A NaN seed would poison every later difference; update_baro_vel
-                 * seeds from the next good sample instead. */
-                sm->baro_vel_seeded = isfinite(in->baro_alt_m);
             }
             break;
 

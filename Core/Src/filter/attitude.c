@@ -245,13 +245,7 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     float raw_ay = isfinite(in->accel_mps2[1]) ? in->accel_mps2[1] : est->last_good_acc_original[1];
     float raw_az = isfinite(in->accel_mps2[2]) ? in->accel_mps2[2] : est->last_good_acc_original[2];
 
-    float baro_alt = in->baro_alt_m;
-    if (isfinite(baro_alt)) {
-        est->last_good_baro_alt       = baro_alt;
-        est->last_good_baro_alt_valid = true;
-    } else {
-        baro_alt = est->last_good_baro_alt_valid ? est->last_good_baro_alt : est->pos[2];
-    }
+    const float baro_alt = in->baro_alt_m;
 
     const float raw_a[3] = {raw_ax, raw_ay, raw_az};
     for (int i = 0; i < 3; i++) {

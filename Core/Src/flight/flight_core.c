@@ -11,7 +11,7 @@
 
 /* 5x the worst publish gap (two polls on a temperature cycle); well inside the estimator's baro blends,
  * so a dead part can drag neither pos Z nor, through its frozen velocity, vel Z. */
-#define BARO_MAX_AGE_US 100000u
+#define BARO_MAX_AGE_TICKS SEC_TO_TICKS(0.1f)
 /* |B| reference: mean of the first pad samples; later samples must stay within MAG_REF_TOL. */
 #define MAG_REF_SAMPLES 100u
 #define MAG_REF_TOL     0.3f
@@ -33,34 +33,33 @@ void flight_core_init(flight_core_t *c)
     c->datum              = baro_datum_init();
     c->pad_q              = c->est.q;
     c->mag.ticks_since_ok = UINT32_MAX;
+    c->baro_ticks_since   = UINT32_MAX;
 }
 
 void flight_core_inhibit_control(flight_core_t *c) { ctrl_arm_inhibit(&c->arm); }
 
-typedef struct
+/* A new sample against the pad datum; a non-finite or non-positive pressure is dropped here, so every
+ * consumer sees a finite altitude. */
+static void update_baro(flight_core_t *c, const flight_core_input_t *in)
 {
-    bool fresh; /* a sample above the pad datum arrived this tick */
-    float dt_s; /* its publish interval; 0 = no usable interval */
-} baro_tick_t;
-
-/* Altitude of a new sample against the pad datum. */
-static baro_tick_t update_baro(flight_core_t *c, const flight_core_input_t *in)
-{
-    baro_tick_t b = {0};
-    if (!in->baro_new) return b;
+    c->baro_fresh = false;
+    c->baro_dt_s  = 0.0f;
+    if (c->baro_ticks_since < UINT32_MAX) c->baro_ticks_since++;
+    if (!in->baro_new || !isfinite(in->baro_pressure_pa) || !(in->baro_pressure_pa > 0.0f)) return;
 
     /* Tracking the pad pressure keeps the datum fresh through a long hold. */
     float alt_m;
     if (baro_datum_update(&c->datum, in->baro_pressure_pa, c->sm.state == FLIGHT_STATE_STANDBY, &alt_m)) {
-        c->baro_accepted    = true;
         c->baro_alt_m       = alt_m;
         c->baro_pressure_pa = in->baro_pressure_pa;
         c->baro_temp_c      = in->baro_temp_c;
-        b.dt_s              = in->baro_dt_s;
-        b.fresh             = (in->baro_dt_s > 0.0f);
+        c->baro_ticks_since = 0;
+        c->baro_fresh       = in->baro_dt_s > 0.0f;
+        c->baro_dt_s        = c->baro_fresh ? in->baro_dt_s : 0.0f;
     }
-    return b;
 }
+
+static bool baro_recent(const flight_core_t *c) { return c->baro_ticks_since < BARO_MAX_AGE_TICKS; }
 
 /* A nearby magnet or current loop shifts |B| before it saturates; a rejected sample only drops
  * mag valid for this tick, which Mahony treats as gyro-only. */
@@ -84,7 +83,11 @@ static void update_mag(flight_core_t *c, const flight_core_input_t *in)
 
 flight_core_health_t flight_core_health(const flight_core_t *c)
 {
-    return (flight_core_health_t){.mag = c->mag.ticks_since_ok < MAG_HEALTH_MAX_AGE_TICKS};
+    return (flight_core_health_t){
+        .imu  = !attitude_imu_lost(&c->est),
+        .baro = baro_recent(c),
+        .mag  = c->mag.ticks_since_ok < MAG_HEALTH_MAX_AGE_TICKS,
+    };
 }
 
 static attitude_input_t build_est_input(const flight_core_t *c, const flight_core_input_t *in)
@@ -102,26 +105,26 @@ static attitude_input_t build_est_input(const flight_core_t *c, const flight_cor
     e.collecting_calib            = gates.collecting_calib;
     e.zupt_active                 = gates.zupt_active;
     e.baro_alt_m                  = c->baro_alt_m;
-    /* A dead barometer keeps its last finite sample; only the age reveals it. The age describes the
-       last accepted sample only after the datum accepted one: it rejects the first pad sample. */
-    e.baro_valid     = c->baro_accepted && in->baro_age_us < BARO_MAX_AGE_US;
+    /* A dead barometer keeps its last sample; only its age reveals it. */
+    e.baro_valid     = baro_recent(c);
     e.baro_vel_z     = c->sm.baro_vel_z;
-    e.baro_vel_valid = estimator_baro_vel_valid(c->sm.state, in->baro_age_us < BARO_MAX_AGE_US);
+    e.baro_vel_valid = estimator_baro_vel_valid(c->sm.state, e.baro_valid);
     return e;
 }
 
-static void step_state_machine(flight_core_t *c, const baro_tick_t *baro)
+static void step_state_machine(flight_core_t *c)
 {
     /* Without the IMU the estimator's altitude and velocity freeze: fall back to the baro. */
     const bool imu_lost           = attitude_imu_lost(&c->est);
     const flight_sm_input_t sm_in = {
-        .az_mps2    = c->est.acc_original[BODY_AXIS_ROLL],
-        .imu_lost   = imu_lost,
-        .alt_m      = imu_lost ? c->baro_alt_m : c->est.pos[2],
-        .baro_alt_m = c->baro_alt_m,
-        .baro_fresh = baro->fresh,
-        .baro_dt_s  = baro->dt_s,
-        .vel_z_mps  = imu_lost ? NAN : c->est.vel[2],
+        .az_mps2        = c->est.acc_original[BODY_AXIS_ROLL],
+        .imu_lost       = imu_lost,
+        .alt_m          = imu_lost ? c->baro_alt_m : c->est.pos[2],
+        .baro_alt_m     = c->baro_alt_m,
+        .baro_fresh     = c->baro_fresh,
+        .baro_dt_s      = c->baro_dt_s,
+        .baro_datum_set = c->datum.set,
+        .vel_z_mps      = imu_lost ? NAN : c->est.vel[2],
     };
     (void)flight_sm_step(&c->sm, &sm_in);
 }
@@ -137,14 +140,14 @@ static void update_maneuver_dir(flight_core_t *c, flight_state_t prev_state)
 
 void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_output_t *out)
 {
-    const baro_tick_t baro = update_baro(c, in);
+    update_baro(c, in);
     update_mag(c, in);
 
     const attitude_input_t est_in = build_est_input(c, in);
     attitude_update(&c->est, &est_in);
 
     const flight_state_t prev_state = c->sm.state;
-    step_state_machine(c, &baro);
+    step_state_machine(c);
     update_maneuver_dir(c, prev_state);
 
     const ctrl_arm_input_t arm_in = {
@@ -171,6 +174,5 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
         .dir_w      = {c->dir_w[0], c->dir_w[1]},
     };
     att_ctrl_step(&c->ctrl, &ctrl_in, out->fin_cmd_rad);
-    out->lock_open  = ctrl_arm_lock_open(&c->arm);
-    out->baro_valid = est_in.baro_valid;
+    out->lock_open = ctrl_arm_lock_open(&c->arm);
 }

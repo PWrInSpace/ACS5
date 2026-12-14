@@ -44,7 +44,7 @@ typedef struct
     float accel_mps2[3];
     float gyro_rads[3];
     float mag_ut[3];
-    float baro_alt_m;
+    float baro_alt_m; /* above the pad datum; finite */
     float baro_vel_z; /* smoothed baro vertical velocity (soft-aid) */
     bool baro_valid;  /* false = no baro sample, or one too old to fuse */
     bool baro_vel_valid;
@@ -91,8 +91,6 @@ typedef struct
     int buf_idx, buf_count;
     int imu_stale_ticks;
     float last_good_acc_original[3];
-    float last_good_baro_alt;
-    bool last_good_baro_alt_valid;
 
     mahony_t mahony;
     float acc_bias_w[3];

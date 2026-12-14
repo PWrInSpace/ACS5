@@ -44,8 +44,10 @@ typedef struct
     bool fins_moved;              /* a nonzero canard command on some tick */
     bool imu_dead;                /* feed imu_ok = false */
     bool baro_dead;               /* publish no more baro samples */
-    bool mag_on;                  /* feed mag_ut on every magnetometer poll */
-    float mag_ut[3];              /* body-frame field fed while mag_on */
+    bool baro_bad;                /* publish baro_bad_pa instead of the truth */
+    float baro_bad_pa;
+    bool mag_on;     /* feed mag_ut on every magnetometer poll */
+    float mag_ut[3]; /* body-frame field fed while mag_on */
 } sim_t;
 
 static void sim_init(sim_t *s)
@@ -80,13 +82,11 @@ static void tick(sim_t *s, float sf_z, float rate_z)
     }
     if (s->k % BARO_EVERY == 0 && !s->baro_dead) {
         in.baro_new         = true;
-        in.baro_pressure_pa = isa_pressure(s->h);
+        in.baro_pressure_pa = s->baro_bad ? s->baro_bad_pa : isa_pressure(s->h);
         in.baro_temp_c      = PAD_T_C;
         in.baro_dt_s        = s->baro_last_k < 0 ? 0.0f : (float)(s->k - s->baro_last_k) * CONTROL_DT_S;
         s->baro_last_k      = s->k;
     }
-    in.baro_age_us =
-        s->baro_last_k < 0 ? UINT32_MAX : (uint32_t)(s->k - s->baro_last_k) * CONTROL_TICK_MS * 1000u;
     flight_tick(&s->c, &in, &s->out);
     observe(s);
     s->k++;
@@ -146,7 +146,7 @@ static void test_boost_velocity_and_qbar_track_truth(void)
     pad(s, PAD_S, 0.0f);
     CHECK(s->c.sm.state == FLIGHT_STATE_STANDBY);
     CHECK(s->c.est.q_valid);
-    CHECK(s->out.baro_valid);
+    CHECK(flight_core_health(&s->c).baro);
 
     boost(s, 2.0f, 0.0f);
     CHECK(s->c.sm.state == FLIGHT_STATE_ACCELERATION);
@@ -203,7 +203,7 @@ static void test_qbar_tracks_truth_after_baro_loss(void)
     coast(s, 0.5f);
     s->baro_dead = true;
     coast(s, 1.0f);
-    CHECK(!s->out.baro_valid);
+    CHECK(!flight_core_health(&s->c).baro);
 
     const float v_true[3] = {0.0f, 0.0f, s->v};
     qbar_anchor_t anchor  = {0};
@@ -309,6 +309,31 @@ static void test_mag_gate_learns_the_pad_field_and_rejects_a_shifted_one(void)
     CHECK(flight_core_health(&s->c).mag);
 }
 
+/* A non-finite or non-positive pressure is dropped at the input: the datum and altitude stay finite. */
+static void test_bad_baro_samples_are_rejected_at_the_input(void)
+{
+    static const float bad_pa[] = {NAN, INFINITY, 0.0f, -100.0f};
+    for (size_t i = 0; i < sizeof bad_pa / sizeof bad_pa[0]; i++) {
+        sim_t *s = &g_sim;
+        sim_init(s);
+        pad(s, PAD_S, 0.0f);
+        const float pad_pa = s->c.datum.pad_pa;
+        CHECK(flight_core_health(&s->c).baro);
+
+        s->baro_bad    = true;
+        s->baro_bad_pa = bad_pa[i];
+        pad(s, 0.2f, 0.0f);
+        CHECK(s->c.datum.pad_pa == pad_pa);
+        CHECK(isfinite(s->c.baro_alt_m));
+        CHECK(isfinite(s->c.est.pos[2]));
+        CHECK(!flight_core_health(&s->c).baro);
+
+        s->baro_bad = false;
+        pad(s, 0.1f, 0.0f);
+        CHECK(flight_core_health(&s->c).baro);
+    }
+}
+
 static float azimuth_deg(const float d[2]) { return atan2f(d[1], d[0]) * RAD2DEG; }
 
 static void test_direction_latched_from_pad(void)
@@ -356,5 +381,6 @@ int main(void)
     test_direction_latched_from_pad();
     test_inhibited_core_keeps_canards_neutral_and_locked();
     test_mag_gate_learns_the_pad_field_and_rejects_a_shifted_one();
+    test_bad_baro_samples_are_rejected_at_the_input();
     return test_report("flight_pipeline");
 }

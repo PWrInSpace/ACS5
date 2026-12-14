@@ -121,5 +121,4 @@ void sensors_sample(sensors_t *s, const plant_t *p, double site_altitude_m, uint
     out->baro_pressure_pa = s->baro_pub_pa;
     out->baro_temp_c      = s->baro_pub_temp_c;
     out->baro_dt_s        = s->baro_pub_dt_s;
-    out->baro_age_us = s->baro_published ? (tick - s->baro_pub_tick) * CONTROL_TICK_MS * 1000u : UINT32_MAX;
 }

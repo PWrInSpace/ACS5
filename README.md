@@ -171,7 +171,7 @@ No chime and no beeps: the IMU is dead and the flight loop is halted
 
 | Field | Values |
 |---|---|
-| `IMU`, `BARO`, `MAG` | `OK` / `FAIL`, as for the buzzer codes; IMU fails while reads fail |
+| `IMU`, `BARO`, `MAG` | `OK` / `FAIL`, as for the buzzer codes; IMU fails after 0.1 s of failed reads |
 | `SD` | log file name, `MOUNTING`, or the FatFs error (`FR_NOT_READY`, ...) |
 | `GNSS` | `START`, `LINK_FAIL`, `NOFIX`, `2D`, `3D`, `3D+DR`; `sv` satellites used |
 | `datum` | `SET` once the barometer has a pad reference (required for arming) |

@@ -329,12 +329,13 @@ typedef struct
     bool imu, baro, mag, sd;
 } pad_health_t;
 
-static pad_health_t pad_health(bool baro_valid)
+static pad_health_t pad_health(void)
 {
+    const flight_core_health_t core = flight_core_health(&g_core);
     return (pad_health_t){
-        .imu  = g_imu_fail_streak == 0u,
-        .baro = g_baro_up && baro_valid,
-        .mag  = flight_core_health(&g_core).mag,
+        .imu  = core.imu,
+        .baro = core.baro,
+        .mag  = core.mag,
         .sd   = sd_log_state() == SD_LOG_RUNNING,
     };
 }
@@ -459,7 +460,6 @@ static flight_core_input_t build_core_input(bool imu_ok, bool mag_new, bool baro
     in.baro_pressure_pa      = b->pressure_pa;
     in.baro_temp_c           = b->temperature_c;
     in.baro_dt_s             = b->dt_s;
-    in.baro_age_us           = (b->timestamp_us != 0u) ? timestamp_us() - b->timestamp_us : UINT32_MAX;
     return in;
 }
 
@@ -668,7 +668,7 @@ void StartFlightTask(void *argument)
             print_telemetry(eul);
         }
 
-        const pad_health_t health = pad_health(out.baro_valid);
+        const pad_health_t health = pad_health();
         /* First report once baro and mag have had their grace period. */
         if (g_loop_counter == PAD_CODE_GRACE) print_health(&health);
         if (g_core.est.calib.done && !g_calib_reported) {

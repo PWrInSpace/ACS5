@@ -114,27 +114,6 @@ static void test_launch_debounce_resets(void)
     CHECK(sm.state == FLIGHT_STATE_STANDBY); /* counter restarted */
 }
 
-static void test_nan_baro_sample_is_ignored(float dt)
-{
-    flight_sm_config_t cfg = flight_sm_config_default();
-    flight_sm_t sm;
-    flight_sm_init(&sm, &cfg);
-
-    /* Boost + burnout to reach FREE_FLIGHT, then coast up as in a real flight. */
-    launch_and_boost(&sm, dt);
-    step_n(&sm, cfg.burnout_debounce, 0.5f, 200, 200, false, dt);
-    CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
-    float alt = ramp(&sm, 200.0f, 33.3f, 6.0f, dt);
-
-    /* A NaN sample mid-coast must leave the velocity filter usable. */
-    step_n(&sm, 1, 0.0f, alt, nanf(""), true, dt);
-    CHECK(isfinite(sm.baro_vel_z));
-
-    /* Apogee must still be detected afterwards. */
-    ramp(&sm, alt, -33.3f, 0.7f, dt);
-    CHECK(sm.state == FLIGHT_STATE_FALLING);
-}
-
 /* Baro velocity is independent of the publish cadence. */
 static void test_vel_is_cadence_independent(void)
 {
@@ -159,11 +138,12 @@ static void test_vel_is_cadence_independent(void)
 /* One control tick with a fresh baro sample. */
 static void tick_baro(flight_sm_t *sm, float az, float baro_alt)
 {
-    flight_sm_input_t in = {.az_mps2    = az,
-                            .alt_m      = baro_alt,
-                            .baro_alt_m = baro_alt,
-                            .baro_fresh = true,
-                            .baro_dt_s  = CONTROL_DT_S};
+    flight_sm_input_t in = {.az_mps2        = az,
+                            .alt_m          = baro_alt,
+                            .baro_alt_m     = baro_alt,
+                            .baro_fresh     = true,
+                            .baro_dt_s      = CONTROL_DT_S,
+                            .baro_datum_set = true};
     flight_sm_step(sm, &in);
 }
 
@@ -227,6 +207,17 @@ static void test_launch_without_baro_is_kept(void)
     flight_sm_init(&sm, &cfg);
     step_n(&sm, cfg.launch_debounce, 2.0f * GRAVITY, 0, 0, false, CONTROL_DT_S);
     step_n(&sm, (int)cfg.launch_confirm_ticks + 10, GRAVITY, 0, 0, false, CONTROL_DT_S);
+    CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
+}
+
+/* Without a pad datum there is no launch reference: a flat baro does not undo the launch. */
+static void test_launch_without_datum_is_kept(void)
+{
+    flight_sm_config_t cfg = flight_sm_config_default();
+    flight_sm_t sm;
+    flight_sm_init(&sm, &cfg);
+    step_n(&sm, cfg.launch_debounce, 2.0f * GRAVITY, 0, 0, true, CONTROL_DT_S);
+    step_n(&sm, (int)cfg.launch_confirm_ticks + 10, GRAVITY, 0, 0, true, CONTROL_DT_S);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
 }
 
@@ -306,35 +297,6 @@ static void test_nan_velocity_at_burnout_seeds_zero(void)
     }
     CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
     CHECK(sm.baro_vel_z == 0.0f);
-}
-
-/* A NaN baro sample on the burnout tick must not poison the filter that detects apogee. */
-static void test_nan_baro_at_burnout_still_finds_apogee(void)
-{
-    flight_sm_config_t cfg = flight_sm_config_default();
-    flight_sm_t sm;
-    flight_sm_init(&sm, &cfg);
-    reach_free_flight(&sm, nanf(""));
-    CHECK(sm.state == FLIGHT_STATE_FREE_FLIGHT);
-    CHECK(!sm.baro_vel_seeded);
-    step_n(&sm, 1, 0.0f, 200.0f, nanf(""), true, BARO_DT_SLOW);
-    CHECK(!sm.baro_vel_seeded);
-
-    float alt = ramp(&sm, 200.0f, 30.0f, 3.0f, BARO_DT_SLOW);
-    ramp(&sm, alt, -30.0f, 1.5f, BARO_DT_SLOW);
-    CHECK(sm.state == FLIGHT_STATE_FALLING);
-    CHECK_LT((float)(sm.falling_entry_tick - sm.coast_entry_tick), (float)cfg.max_coast_ticks / 2.0f);
-}
-
-static void test_nan_baro_on_pad_keeps_pad_altitude(void)
-{
-    flight_sm_config_t cfg = flight_sm_config_default();
-    flight_sm_t sm;
-    flight_sm_init(&sm, &cfg);
-    tick_baro(&sm, GRAVITY, 5.0f);
-    tick_baro(&sm, GRAVITY, nanf(""));
-    CHECK(sm.pad_baro_valid);
-    CHECK(sm.pad_baro_alt == 5.0f);
 }
 
 /* One slow-descent tick between fast ones restarts the recovery debounce. */
@@ -489,19 +451,16 @@ int main(void)
     test_full_flight(BARO_DT_SLOW);
     test_full_flight(BARO_DT_FAST);
     test_launch_debounce_resets();
-    test_nan_baro_sample_is_ignored(BARO_DT_SLOW);
-    test_nan_baro_sample_is_ignored(BARO_DT_FAST);
     test_vel_is_cadence_independent();
     test_false_launch_reverts_to_standby();
     test_weak_real_launch_is_kept();
     test_launch_without_baro_is_kept();
+    test_launch_without_datum_is_kept();
     test_coast_timeout_reaches_falling();
     test_burn_timeout_reaches_free_flight();
     test_imu_loss_after_confirm_reaches_free_flight();
     test_burnout_seeds_baro_velocity();
     test_nan_velocity_at_burnout_seeds_zero();
-    test_nan_baro_at_burnout_still_finds_apogee();
-    test_nan_baro_on_pad_keeps_pad_altitude();
     test_recovery_debounce_restarts();
     test_early_burnout_still_faces_launch_confirm();
     test_real_launch_reaches_free_flight();

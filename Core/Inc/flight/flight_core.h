@@ -32,15 +32,13 @@ typedef struct
     bool baro_new;   /* a sample published this tick: the three fields below */
     float baro_pressure_pa;
     float baro_temp_c;
-    float baro_dt_s;      /* interval since the previous published sample; 0 = unknown */
-    uint32_t baro_age_us; /* age of the last published sample; UINT32_MAX = none yet */
+    float baro_dt_s; /* interval since the previous published sample; 0 = unknown */
 } flight_core_input_t;
 
 typedef struct
 {
     float fin_cmd_rad[CANARD_COUNT]; /* canard i deflection, docs/aero_format.md sign */
     bool lock_open;                  /* canard lock command */
-    bool baro_valid;                 /* last baro sample recent enough to use */
 } flight_core_output_t;
 
 /* Magnetometer plausibility: |B| against a reference learned on the pad. */
@@ -55,7 +53,7 @@ typedef struct
 /* Per-unit pad health. */
 typedef struct
 {
-    bool mag;
+    bool imu, baro, mag;
 } flight_core_health_t;
 
 typedef struct
@@ -65,11 +63,14 @@ typedef struct
     ctrl_arm_t arm;
     att_ctrl_t ctrl;
     baro_datum_t datum;
-    bool baro_accepted; /* a sample above the pad datum has arrived */
-    float baro_alt_m;   /* above the pad datum, last accepted sample */
+    /* Barometer: the last accepted sample, finite and above the pad datum. */
+    float baro_alt_m;
     float baro_pressure_pa;
     float baro_temp_c;
-    float qbar_pa; /* 0 = unknown */
+    bool baro_fresh;           /* accepted this tick with a usable publish interval */
+    float baro_dt_s;           /* that interval, s */
+    uint32_t baro_ticks_since; /* since the last accepted sample; UINT32_MAX = none yet */
+    float qbar_pa;             /* 0 = unknown */
     qbar_anchor_t qbar_anchor;
     quat_t pad_q;   /* attitude on the last STANDBY tick */
     float dir_w[2]; /* maneuver direction latched at launch detection */

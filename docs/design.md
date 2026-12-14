@@ -75,7 +75,7 @@ The input is raw barometric AGL on a vehicle at tens of metres per second, where
 
 Differencing altitude over a span S gives velocity noise sigma_h * sqrt(2) / S, so the span sets the SNR, and the low-pass recovers only sqrt(S / tau) of what a short span throws away. The MS5611 at OSR 4096 resolves about 1.2 Pa RMS (about 0.1 m); over 0.05 s with tau 0.34 s that leaves roughly 1 m/s of noise on vz, already the width of the -1.0 m/s apogee gate. Differencing across every publish would scale that by sqrt(0.05 / dt) and drown the gate; compensating with tau alone would need tau near 2 s, slower than the altitude-drop term the apogee gate is ANDed with. So the span is fixed and the publish rate is free to change.
 
-The low-pass has no path back out of NaN, and `baro_vel_z` feeds the only exits from FREE_FLIGHT and FALLING, so non-finite samples and intervals are rejected before they reach it.
+The low-pass has no path back out of NaN, and `baro_vel_z` feeds the only exits from FREE_FLIGHT and FALLING. `flight_tick` therefore drops a non-finite or non-positive pressure before the pad datum sees it, and marks a sample fresh only with a positive publish interval; every module downstream gets a finite altitude.
 
 ## Attitude controller
 
