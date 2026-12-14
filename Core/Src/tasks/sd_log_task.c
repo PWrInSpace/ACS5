@@ -16,12 +16,14 @@
 #define LOG_QUEUE_RECORDS  64u /* ~0.5 s at the flight log rate */
 #define LOG_PREALLOC_BYTES (32u * 1024u * 1024u)
 #define LOG_SECTOR         512u
-#define LOG_WBUF_BYTES     1024u
-#define LOG_SYNC_MS        400u
-#define LOG_IDLE_FLUSH_MS  1000u
-#define LOG_FAIL_BLINK_MS  100u
+/* Multi-sector writes: each SD command pays the card's busy time, so fewer and larger is cheaper. */
+#define LOG_WRITE_BYTES   (16u * LOG_SECTOR)
+#define LOG_WBUF_BYTES    (LOG_WRITE_BYTES + LOG_SECTOR)
+#define LOG_SYNC_MS       400u
+#define LOG_IDLE_FLUSH_MS 1000u
+#define LOG_FAIL_BLINK_MS 100u
 
-_Static_assert(LOG_WBUF_BYTES >= LOG_SECTOR + sizeof(log_record_t), "write buffer too small");
+_Static_assert(LOG_WBUF_BYTES >= LOG_WRITE_BYTES + sizeof(log_record_t), "write buffer too small");
 
 static StaticMessageBuffer_t s_queue_ctrl;
 static uint8_t s_queue_storage[LOG_QUEUE_RECORDS * (sizeof(log_record_t) + sizeof(size_t)) + 1u];
@@ -171,9 +173,10 @@ void StartSDTask(void *argument)
     __atomic_store_n(&s_state, SD_LOG_RUNNING, __ATOMIC_RELEASE);
     HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
 
-    size_t fill        = 0;
-    uint32_t last_sync = osKernelGetTickCount();
-    bool dirty         = false;
+    size_t fill         = 0;
+    uint32_t last_sync  = osKernelGetTickCount();
+    uint32_t last_write = last_sync;
+    bool dirty          = false;
 
     for (;;) {
         log_record_t r;
@@ -183,16 +186,19 @@ void StartSDTask(void *argument)
             fill += sizeof r;
         }
 
-        /* Whole sectors while records flow; everything once they stop (end of mission). */
-        if (fill >= LOG_SECTOR) {
-            fill  = write_front(fill, fill - fill % LOG_SECTOR);
-            dirty = true;
+        /* Whole sectors once a write's worth has gathered, or at the sync interval at the slow pad rate;
+         * everything once records stop (end of mission). */
+        const uint32_t now = osKernelGetTickCount();
+        if (fill >= LOG_WRITE_BYTES || (fill >= LOG_SECTOR && now - last_write >= LOG_SYNC_MS)) {
+            fill       = write_front(fill, fill - fill % LOG_SECTOR);
+            dirty      = true;
+            last_write = now;
         } else if (n == 0 && fill > 0) {
-            fill  = write_front(fill, fill);
-            dirty = true;
+            fill       = write_front(fill, fill);
+            dirty      = true;
+            last_write = now;
         }
 
-        const uint32_t now = osKernelGetTickCount();
         if (dirty && (now - last_sync >= LOG_SYNC_MS || n == 0)) {
             if (f_sync(&s_file) != FR_OK) write_failed();
             last_sync = now;
