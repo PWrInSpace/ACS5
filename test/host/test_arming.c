@@ -228,6 +228,16 @@ static void test_roll_hold_window(void)
     run(&b, ready_in(FLIGHT_STATE_STANDBY), 1);
     CHECK(!ctrl_arm_roll_hold(&b));
 
+    ctrl_arm_t g         = fresh_gate();
+    ctrl_arm_input_t low = in;
+    low.alt_m            = 2.0f;
+    run(&g, low, (int)travel + 5);
+    CHECK(!ctrl_arm_roll_hold(&g));
+    low.alt_m          = 31.0f;
+    low.baro_datum_set = false;
+    run(&g, low, 1);
+    CHECK(!ctrl_arm_roll_hold(&g));
+
     ctrl_arm_t f             = fresh_gate();
     ctrl_arm_input_t falling = ready_in(FLIGHT_STATE_FALLING);
     falling.launch_confirmed = false;

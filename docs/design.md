@@ -44,7 +44,7 @@ The period, not the rate, is primary. The loop wakes on `osDelayUntil` against a
 
 ### Arming trigger
 
-The canard lock opens at launch detection, on entry to ACCELERATION, and closes in STANDBY. Once it has cleared, the canards [hold the roll rate](#roll-hold-before-arming) until the controller arms; a false launch therefore moves them for up to `AIRFRAME_LAUNCH_CONFIRM_S`, and the return to STANDBY sets them to neutral and closes the lock again.
+The canard lock opens at launch detection, on entry to ACCELERATION, and closes in STANDBY. Once it has cleared and the altitude floor is passed, the canards [hold the roll rate](#roll-hold-before-arming) until the controller arms; on the pad the floor keeps them neutral through a false launch, and the return to STANDBY closes the lock again.
 
 The controller arms on the first tick in ACCELERATION or FREE_FLIGHT that meets all of:
 
@@ -59,7 +59,7 @@ Arming is one-way per flight. Dropping back to disarmed would clear the whole co
 
 ### Roll hold before arming
 
-From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT until arming, the attitude controller runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A tail fin cant spins the rocket up from rail exit, about 90 °/s by launch confirmation in the worst Monte Carlo runs; holding roll from the lock instead lets the roll integrator build the trim before the pitch-over and carries it into arming. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
+From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT, with the baro datum set and the [altitude floor](#altitude-floor) passed, until arming, the attitude controller runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A gyro fault holds the canards for `abort_debounce_ticks`, then sends them to neutral until the gyro is back. A tail fin cant spins the rocket up from rail exit, about 90 °/s by launch confirmation in the worst Monte Carlo runs; holding roll from the lock instead lets the roll integrator build the trim before the pitch-over and carries it into arming. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
 
 ### Altitude floor
 
@@ -307,4 +307,4 @@ Per run, `--check-dispersed` reports:
 | `saturation` | `saturation_frac` ≤ 0.20 | 100 % |
 | `gyro_bias` | `gyro_bias_residual_dps` ≤ 0.05 °/s | 100 % |
 
-A run stopped by a plant error, such as Mach above the table, fails every criterion. The gate needs at least 500 runs. The report also gives the share of runs whose `max_roll_rate_dps` exceeds 30 °/s, without gating it. With the gains of [Gain tuning](#gain-tuning) about 9 % do, for a median 0.17 s and at most 1.5 s, while the roll integrator reaches its trim: the canard roll moment per degree varies about 46-fold across the ranges above (effectiveness, inertia and canard–tail interaction together), and roll gains that settle the weakest airframe faster set the strongest into a limit cycle.
+A run stopped by a plant error, such as Mach above the table, fails every criterion. The gate needs at least 500 runs. The report also gives the share of runs whose `max_roll_rate_dps` exceeds 30 °/s, without gating it. With the gains of [Gain tuning](#gain-tuning) about 10 % do, for a median 0.16 s and at most 1.5 s, while the roll integrator reaches its trim: the canard roll moment per degree varies about 46-fold across the ranges above (effectiveness, inertia and canard–tail interaction together), and roll gains that settle the weakest airframe faster set the strongest into a limit cycle.

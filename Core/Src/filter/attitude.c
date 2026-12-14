@@ -23,6 +23,7 @@ attitude_config_t attitude_config_default(void)
         .still_rate_max_rads = 5.0f * DEG2RAD,
         .still_tilt_rad      = 0.1f * DEG2RAD,
         .still_dir_tau_s     = 0.5f,
+        .still_learn_delay_s = 0.6f,
         .still_mag_tol       = 0.05f,
         .still_time_s        = 3.0f,
     };
@@ -35,11 +36,13 @@ void attitude_init(attitude_t *est, const attitude_config_t *cfg)
     if (est->cfg.n_avg < 1) est->cfg.n_avg = 1;
     if (est->cfg.n_avg > ATTITUDE_N_AVG) est->cfg.n_avg = ATTITUDE_N_AVG;
     if (est->cfg.n_calib < 1) est->cfg.n_calib = 1;
-    est->baro_alpha          = cfg->baro_tau_s / (cfg->baro_tau_s + cfg->dt_s);
-    est->q                   = quat_identity();
-    est->last_good_q         = quat_identity();
-    est->calib.mag_mean      = GRAVITY;
-    est->still_need_ticks    = (uint32_t)(est->cfg.still_time_s / est->cfg.dt_s + 0.5f);
+    est->baro_alpha       = cfg->baro_tau_s / (cfg->baro_tau_s + cfg->dt_s);
+    est->q                = quat_identity();
+    est->last_good_q      = quat_identity();
+    est->calib.mag_mean   = GRAVITY;
+    est->still_need_ticks = (uint32_t)(est->cfg.still_time_s / est->cfg.dt_s + 0.5f);
+    est->gyro_delay_ticks = (uint32_t)(est->cfg.still_learn_delay_s / est->cfg.dt_s + 0.5f);
+    if (est->gyro_delay_ticks > ATTITUDE_GYRO_DELAY - 1u) est->gyro_delay_ticks = ATTITUDE_GYRO_DELAY - 1u;
     est->mahony.ref_mag_h[0] = 1.0f;
 }
 
@@ -136,16 +139,24 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
     return est->still_ticks >= est->still_need_ticks;
 }
 
-/* Running mean while few samples exist, then an EMA with gyro_bias_tau_s. */
+/* Running mean while few samples exist, then an EMA with gyro_bias_tau_s, of the sample gyro_delay_ticks
+   old once the still run has lasted that long past it. */
 static void gyro_bias_update(attitude_t *est, const attitude_input_t *in, const float acc[3])
 {
     if (!in->zupt_active) return;
-    if (!pad_is_still(est, in->gyro_rads, acc)) return;
+    const bool still = pad_is_still(est, in->gyro_rads, acc);
+    /* The gate sees slow motion only after its low-pass delay; samples inside it must not be learned. */
+    const uint32_t delay = est->gyro_delay_ticks;
+    for (int i = 0; i < 3; i++) est->gyro_delay[est->gyro_delay_head][i] = in->gyro_rads[i];
+    const float *old =
+        est->gyro_delay[(est->gyro_delay_head + ATTITUDE_GYRO_DELAY - delay) % ATTITUDE_GYRO_DELAY];
+    est->gyro_delay_head = (est->gyro_delay_head + 1u) % ATTITUDE_GYRO_DELAY;
+    if (!still || est->still_ticks < est->still_need_ticks + delay) return;
 
     if (est->gyro_bias_n < UINT32_MAX) est->gyro_bias_n++;
     float alpha =
         fmaxf(1.0f / (float)est->gyro_bias_n, est->cfg.dt_s / fmaxf(est->cfg.gyro_bias_tau_s, est->cfg.dt_s));
-    for (int i = 0; i < 3; i++) est->gyro_bias[i] += alpha * (in->gyro_rads[i] - est->gyro_bias[i]);
+    for (int i = 0; i < 3; i++) est->gyro_bias[i] += alpha * (old[i] - est->gyro_bias[i]);
 }
 
 bool attitude_imu_lost(const attitude_t *est)

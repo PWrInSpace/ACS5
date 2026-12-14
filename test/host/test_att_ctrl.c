@@ -651,6 +651,21 @@ static void test_roll_hold_before_arming(void)
     step(&in);
     CHECK(c.integ[2] == 0.0f);
     CHECK(max_abs_fin() == 0.0f);
+
+    /* a gyro outage holds the roll command through the debounce, then the canards slew to neutral */
+    setup();
+    in           = nominal_input();
+    in.armed     = false;
+    in.roll_hold = true;
+    in.rate_b[2] = 0.5f;
+    run(&in, 50);
+    const float before = fins[0];
+    CHECK(before < 0.0f);
+    in.rate_fresh = false;
+    run(&in, cfg.abort_debounce_ticks - 1);
+    CHECK(fins[0] == before);
+    run(&in, (int)SEC_TO_TICKS(0.5f));
+    CHECK(max_abs_fin() == 0.0f);
 }
 
 int main(void)

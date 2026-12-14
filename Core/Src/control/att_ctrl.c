@@ -179,6 +179,14 @@ static void roll_hold_step(att_ctrl_t *c, const att_ctrl_input_t *in, bool gyro_
                            float target[CANARD_COUNT])
 {
     c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
+    if (gyro_ok)
+        c->abort_count = 0;
+    else if (c->abort_count < c->cfg.abort_debounce_ticks)
+        c->abort_count++;
+    if (c->abort_count >= c->cfg.abort_debounce_ticks) {
+        for (int i = 0; i < CANARD_COUNT; i++) target[i] = 0.0f;
+        return;
+    }
     if (!gyro_ok || c->below_qbar_floor) {
         for (int i = 0; i < CANARD_COUNT; i++) target[i] = c->fin_cmd[i];
         return;

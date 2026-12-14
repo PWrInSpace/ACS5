@@ -32,10 +32,10 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
     /* The count includes the opening tick. */
     const bool lock_clear =
         powered_or_coasting(in->flight_state) && a->lock_open_ticks > c->lock_travel_ticks;
+    const bool off_ground = in->baro_datum_set && in->alt_m >= c->min_altitude_m;
     switch (a->state) {
         case CTRL_ARM_PREARM:
-            if (lock_clear && in->launch_confirmed && in->baro_datum_set && in->alt_m >= c->min_altitude_m)
-                a->state = CTRL_ARM_ARMED;
+            if (lock_clear && off_ground && in->launch_confirmed) a->state = CTRL_ARM_ARMED;
             break;
 
         case CTRL_ARM_ARMED:
@@ -45,7 +45,7 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
 
         case CTRL_ARM_SPENT: break;
     }
-    a->roll_hold = a->state == CTRL_ARM_PREARM && lock_clear;
+    a->roll_hold = a->state == CTRL_ARM_PREARM && lock_clear && off_ground;
 
     return a->state == CTRL_ARM_ARMED;
 }

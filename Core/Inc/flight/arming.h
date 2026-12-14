@@ -50,6 +50,7 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in);
 /* Canard lock command for the last tick stepped: open outside STANDBY. */
 bool ctrl_arm_lock_open(const ctrl_arm_t *a);
 
-/* For the last tick stepped: PREARM in ACCELERATION or FREE_FLIGHT with the lock cleared, when the
- * canards may hold the roll rate before arming: docs/design.md#roll-hold-before-arming */
+/* For the last tick stepped: PREARM in ACCELERATION or FREE_FLIGHT with the lock cleared, the baro datum
+ * set and the altitude floor passed, when the canards may hold the roll rate before arming:
+ * docs/design.md#roll-hold-before-arming */
 bool ctrl_arm_roll_hold(const ctrl_arm_t *a);

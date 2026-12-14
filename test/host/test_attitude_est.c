@@ -469,7 +469,8 @@ static void test_slow_rail_raise_is_not_learned_as_bias(void)
         attitude_update(&est, &in);
         worst = fmaxf(worst, fabsf(est.gyro_bias[0] - bias_x));
     }
-    CHECK_NEAR(worst, 0.0f, 0.1f * rate);
+    printf("  rail raise: worst bias error %.4f deg/s\n", worst / DEG2RAD);
+    CHECK_NEAR(worst, 0.0f, 0.01f * DEG2RAD);
 }
 
 /* rate_fresh reports whether ang_vel was measured this tick. */

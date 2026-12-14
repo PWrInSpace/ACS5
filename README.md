@@ -190,8 +190,9 @@ Format: `docs/log_format.md`.
 J4 CH1 has no MCU pin on this board revision.
 
 The flight build keeps the lock closed on the pad, opens it at launch detection,
-holds the roll rate with the canards once the lock has cleared, and flies the
-full maneuver once the controller arms, about 1 s after launch detection.
+holds the roll rate with the canards once the lock has cleared and the rocket is
+above the altitude floor, and flies the full maneuver once the controller arms,
+about 1 s after launch detection.
 Do not fly it before the servo sign test (`docs/bench/servo_bench.md`) has filled
 `AIRFRAME_CANARD_ROLL_POS_DEG` and `AIRFRAME_CANARD_SERVO_SIGN` and the controller
 gains have been tuned in the simulator.
