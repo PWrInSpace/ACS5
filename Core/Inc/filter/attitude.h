@@ -22,7 +22,6 @@ typedef struct
 
 typedef struct
 {
-    float dt_s;            /* fixed loop period, s */
     float baro_tau_s;      /* complementary blend time constant on pos Z */
     float imu_max_stale_s; /* q_valid drops after this long without IMU data */
     int n_avg;             /* accel ring length (capped by ATTITUDE_N_AVG) */

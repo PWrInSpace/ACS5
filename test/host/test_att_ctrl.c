@@ -99,7 +99,7 @@ static void test_disarm_zeroes_and_rearm_reseeds(void)
     CHECK(c.phase == ATT_CTRL_IDLE);
     CHECK(c.armed_ticks == 0);
     for (int a = 0; a < 3; a++) CHECK(c.integ[a] == 0.0f);
-    CHECK(c.cfg.kp_att == cfg.kp_att && c.cfg.dt_s == cfg.dt_s);
+    CHECK(c.cfg.kp_att == cfg.kp_att);
 
     /* re-armed tilted 5 deg toward world +y: a fresh setpoint from the measured axis */
     in.mode = ATT_CTRL_MODE_ARMED;

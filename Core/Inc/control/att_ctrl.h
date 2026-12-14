@@ -37,8 +37,6 @@ att_ctrl_phase_t att_ctrl_reported_phase(const att_ctrl_t *c);
 
 typedef struct
 {
-    float dt_s; /* tick period; must be finite and > 0, unchecked */
-
     /* maneuver: docs/design.md#maneuver-sequence */
     float vertical_time_s; /* armed time before the pitch-over starts */
     float tilt_angle_rad;
@@ -107,5 +105,5 @@ struct att_ctrl
 
 void att_ctrl_init(att_ctrl_t *c, const att_ctrl_config_t *cfg);
 
-/* One control tick of cfg.dt_s; writes canard deflections [rad], delta_i > 0 a positive roll moment. */
+/* One control tick of CONTROL_DT_S; writes canard deflections [rad], delta_i > 0 a positive roll moment. */
 void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[CANARD_COUNT]);

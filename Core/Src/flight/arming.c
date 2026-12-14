@@ -2,16 +2,13 @@
 #include "config/airframe.h"
 #include "utils/control_rate.h"
 
-ctrl_arm_config_t ctrl_arm_config_default(void)
-{
-    return (ctrl_arm_config_t){
-        .lock_travel_ticks = SEC_TO_TICKS(AIRFRAME_CANARD_LOCK_TRAVEL_S),
-        /* A ground interlock, not a trigger: docs/design.md#altitude-floor */
-        .min_altitude_m = AIRFRAME_ARM_MIN_ALTITUDE_M,
-    };
-}
+const ctrl_arm_config_t ctrl_arm_config = {
+    .lock_travel_ticks = SEC_TO_TICKS(AIRFRAME_CANARD_LOCK_TRAVEL_S),
+    /* A ground interlock, not a trigger: docs/design.md#altitude-floor */
+    .min_altitude_m = AIRFRAME_ARM_MIN_ALTITUDE_M,
+};
 
-void ctrl_arm_init(ctrl_arm_t *a, const ctrl_arm_config_t *cfg) { *a = (ctrl_arm_t){.cfg = *cfg}; }
+void ctrl_arm_init(ctrl_arm_t *a) { *a = (ctrl_arm_t){0}; }
 
 void ctrl_arm_inhibit(ctrl_arm_t *a) { a->inhibited = true; }
 
@@ -23,7 +20,7 @@ static bool powered_or_coasting(flight_state_t s)
 
 att_ctrl_mode_t ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
 {
-    const ctrl_arm_config_t *c = &a->cfg;
+    const ctrl_arm_config_t *c = &ctrl_arm_config;
     if (a->inhibited) {
         a->lock_open_ticks = 0;
         return ATT_CTRL_MODE_OFF;

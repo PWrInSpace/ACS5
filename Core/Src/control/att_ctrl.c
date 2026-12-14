@@ -30,7 +30,6 @@ att_ctrl_config_t att_ctrl_config_default(void)
 {
     static const float pos_deg[CANARD_COUNT] = AIRFRAME_CANARD_ROLL_POS_DEG;
     att_ctrl_config_t c                      = {
-                             .dt_s                   = CONTROL_DT_S,
                              .vertical_time_s        = AIRFRAME_VERTICAL_TIME_S,
                              .tilt_angle_rad         = AIRFRAME_TILT_ANGLE_DEG * DEG2RAD,
                              .tilt_max_rate_rads     = AIRFRAME_TILT_MAX_RATE_DEGS * DEG2RAD,
@@ -115,10 +114,10 @@ static void run_sequencer(att_ctrl_t *c, const att_ctrl_input_t *in)
     if (in->burnout && c->phase != ATT_CTRL_RETURN) {
         enter_phase(c, ATT_CTRL_RETURN, in->dir_w);
     } else if (c->phase == ATT_CTRL_VERTICAL &&
-               c->armed_ticks >= (uint32_t)lroundf(k->vertical_time_s / k->dt_s)) {
+               c->armed_ticks >= (uint32_t)lroundf(k->vertical_time_s / CONTROL_DT_S)) {
         enter_phase(c, ATT_CTRL_TILT, in->dir_w);
     }
-    tilt_sp_step(&c->sp, k->dt_s);
+    tilt_sp_step(&c->sp, CONTROL_DT_S);
     if (c->phase == ATT_CTRL_TILT && tilt_sp_done(&c->sp)) c->phase = ATT_CTRL_HOLD;
 }
 
@@ -163,7 +162,7 @@ static void rate_loops(att_ctrl_t *c, const float rate_b[3], bool roll_only, flo
         const float p     = k->kp_rate[a] * c->gain_scale * err;
         const bool deeper = c->mix_scale < 1.0f && err * (p + c->integ[a]) > 0.0f;
         if (!deeper)
-            c->integ[a] = clampf(c->integ[a] + k->ki_rate[a] * c->gain_scale * err * k->dt_s,
+            c->integ[a] = clampf(c->integ[a] + k->ki_rate[a] * c->gain_scale * err * CONTROL_DT_S,
                                  -k->rate_int_limit_rad, k->rate_int_limit_rad);
         u[a] = p + c->integ[a];
     }
@@ -172,7 +171,7 @@ static void rate_loops(att_ctrl_t *c, const float rate_b[3], bool roll_only, flo
 /* Moves each canard toward target by at most one slew step. */
 static void slew_fins(att_ctrl_t *c, const float target[CANARD_COUNT])
 {
-    const float max_step = c->cfg.deflection_slew_rads * c->cfg.dt_s;
+    const float max_step = c->cfg.deflection_slew_rads * CONTROL_DT_S;
     for (int i = 0; i < CANARD_COUNT; i++)
         c->fin_cmd[i] += clampf(target[i] - c->fin_cmd[i], -max_step, max_step);
 }

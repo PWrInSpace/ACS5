@@ -138,7 +138,7 @@ static void test_imu_dropout_drops_q_valid(void)
     CHECK(est.q.w == q_before.w && est.q.x == q_before.x);
 
     /* Past imu_max_stale_s the attitude is declared lost. */
-    int limit_ticks = (int)(cfg.imu_max_stale_s / cfg.dt_s);
+    int limit_ticks = (int)(cfg.imu_max_stale_s / CONTROL_DT_S);
     for (int i = 0; i < limit_ticks; i++) attitude_update(&est, &in);
     CHECK(!est.q_valid);
 }
@@ -156,7 +156,7 @@ static void test_imu_stall_in_flight_recovers_validity(void)
     /* Coast: corrections inhibited, then the IMU stops answering. */
     in.corrections_inhibited = true;
     in.imu_valid             = false;
-    int limit_ticks          = (int)(cfg.imu_max_stale_s / cfg.dt_s) + 10;
+    int limit_ticks          = (int)(cfg.imu_max_stale_s / CONTROL_DT_S) + 10;
     for (int i = 0; i < limit_ticks; i++) attitude_update(&est, &in);
     CHECK(!est.q_valid);
 
@@ -218,9 +218,9 @@ static float rotation_error_deg(const float w_body[3], float secs, bool mag_on, 
     in.mag_valid = mag_on;
 
     quat_t truth = quat_identity();
-    int n        = (int)(secs / cfg.dt_s);
+    int n        = (int)(secs / CONTROL_DT_S);
     for (int i = 0; i < n; i++) {
-        truth = truth_step(truth, w_body, cfg.dt_s);
+        truth = truth_step(truth, w_body, CONTROL_DT_S);
         float a[3], m[3];
         body_gravity(truth, a);
         body_field(truth, m);
@@ -278,7 +278,7 @@ static void test_mag_bounds_heading_drift(void)
         for (int k = 0; k < 3; k++) in.mag_ut[k] = m[k];
         in.gyro_rads[2] = bias;
 
-        for (int i = 0; i < (int)(30.0f / cfg.dt_s); i++) attitude_update(&est, &in);
+        for (int i = 0; i < (int)(30.0f / CONTROL_DT_S); i++) attitude_update(&est, &in);
 
         const float axis[3] = {0.0f, 0.0f, 1.0f};
         drift[mag_on]       = fabsf(quat_twist_angle(est.q, axis)) * RAD2DEG;
@@ -298,10 +298,10 @@ static void test_coning_does_not_leak_into_roll(void)
     in.corrections_inhibited = true;
 
     quat_t truth = quat_identity();
-    for (int i = 0; i < (int)(4.0f / cfg.dt_s); i++) {
-        float t    = (float)i * cfg.dt_s;
+    for (int i = 0; i < (int)(4.0f / CONTROL_DT_S); i++) {
+        float t    = (float)i * CONTROL_DT_S;
         float w[3] = {0.35f * cosf(2.0f * t), 0.35f * sinf(2.0f * t), 1.5f};
-        truth      = truth_step(truth, w, cfg.dt_s);
+        truth      = truth_step(truth, w, CONTROL_DT_S);
         for (int k = 0; k < 3; k++) in.gyro_rads[k] = w[k];
         attitude_update(&est, &in);
     }

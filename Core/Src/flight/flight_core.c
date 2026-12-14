@@ -24,10 +24,8 @@ void flight_core_init(flight_core_t *c)
 
     const attitude_config_t est_cfg = attitude_config_default();
     attitude_init(&c->est, &est_cfg);
-    const flight_sm_config_t sm_cfg = flight_sm_config_default();
-    flight_sm_init(&c->sm, &sm_cfg);
-    const ctrl_arm_config_t arm_cfg = ctrl_arm_config_default();
-    ctrl_arm_init(&c->arm, &arm_cfg);
+    flight_sm_init(&c->sm);
+    ctrl_arm_init(&c->arm);
     const att_ctrl_config_t ctrl_cfg = att_ctrl_config_default();
     att_ctrl_init(&c->ctrl, &ctrl_cfg);
     c->datum              = baro_datum_init();

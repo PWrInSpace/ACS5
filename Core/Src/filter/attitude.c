@@ -15,7 +15,6 @@
 attitude_config_t attitude_config_default(void)
 {
     return (attitude_config_t){
-        .dt_s                = CONTROL_DT_S,
         .baro_tau_s          = 0.5f,
         .imu_max_stale_s     = 0.1f,
         .n_avg               = ATTITUDE_N_AVG,
@@ -37,11 +36,11 @@ void attitude_init(attitude_t *est, const attitude_config_t *cfg)
     if (est->cfg.n_avg < 1) est->cfg.n_avg = 1;
     if (est->cfg.n_avg > ATTITUDE_N_AVG) est->cfg.n_avg = ATTITUDE_N_AVG;
     if (est->cfg.n_calib < 1) est->cfg.n_calib = 1;
-    est->baro_alpha          = cfg->baro_tau_s / (cfg->baro_tau_s + cfg->dt_s);
+    est->baro_alpha          = cfg->baro_tau_s / (cfg->baro_tau_s + CONTROL_DT_S);
     est->q                   = quat_identity();
     est->calib.mag_mean      = G0_MS2;
-    est->still_need_ticks    = (uint32_t)(est->cfg.still_time_s / est->cfg.dt_s + 0.5f);
-    est->learn_delay_ticks   = (uint32_t)(est->cfg.still_learn_delay_s / est->cfg.dt_s + 0.5f);
+    est->still_need_ticks    = (uint32_t)(est->cfg.still_time_s / CONTROL_DT_S + 0.5f);
+    est->learn_delay_ticks   = (uint32_t)(est->cfg.still_learn_delay_s / CONTROL_DT_S + 0.5f);
     const float sin_tilt     = sinf(est->cfg.still_tilt_rad);
     est->still_tilt_sin_sq   = sin_tilt * sin_tilt;
     est->mahony.ref_mag_h[0] = 1.0f;
@@ -96,7 +95,7 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
 
     /* Low-passed: a per-sample tilt test over 3 s fails on one noise spike among 1500 samples. */
     if (mag > 0.0f) {
-        const float a = est->still_dir_valid ? c->dt_s / fmaxf(c->still_dir_tau_s, c->dt_s) : 1.0f;
+        const float a = est->still_dir_valid ? CONTROL_DT_S / fmaxf(c->still_dir_tau_s, CONTROL_DT_S) : 1.0f;
         for (int i = 0; i < 3; i++) est->still_dir[i] += a * (acc[i] / mag - est->still_dir[i]);
         est->still_dir_valid = true;
     }
@@ -137,7 +136,7 @@ static void gyro_bias_update(attitude_t *est, const attitude_input_t *in, const 
 
     if (est->bias_learning.n < UINT32_MAX) est->bias_learning.n++;
     const float alpha = fmaxf(1.0f / (float)est->bias_learning.n,
-                              est->cfg.dt_s / fmaxf(est->cfg.gyro_bias_tau_s, est->cfg.dt_s));
+                              CONTROL_DT_S / fmaxf(est->cfg.gyro_bias_tau_s, CONTROL_DT_S));
     for (int i = 0; i < 3; i++)
         est->bias_learning.bias[i] += alpha * (in->gyro_rads[i] - est->bias_learning.bias[i]);
 
@@ -151,7 +150,7 @@ static void gyro_bias_update(attitude_t *est, const attitude_input_t *in, const 
 
 bool attitude_imu_lost(const attitude_t *est)
 {
-    return (float)est->imu_stale_ticks * est->cfg.dt_s > est->cfg.imu_max_stale_s;
+    return (float)est->imu_stale_ticks * CONTROL_DT_S > est->cfg.imu_max_stale_s;
 }
 
 /* Heading error of the body-frame field mag_ut against the pad reference, added to e (body frame) with
@@ -193,7 +192,7 @@ static void mahony_step(attitude_t *est, const attitude_input_t *in, const float
 
     mahony_t *m     = &est->mahony;
     quat_t *q       = &est->q;
-    const float dt  = est->cfg.dt_s;
+    const float dt  = CONTROL_DT_S;
     float e[3]      = {0.0f, 0.0f, 0.0f};
     float accel_mag = vec3_norm(avg);
     /* A decelerating airframe can read about 1 g of drag, so the flight phase gates the
@@ -226,10 +225,8 @@ static void mahony_step(attitude_t *est, const attitude_input_t *in, const float
 
 void attitude_update(attitude_t *est, const attitude_input_t *in)
 {
-    const float dt  = est->cfg.dt_s;
+    const float dt  = CONTROL_DT_S;
     const int n_avg = est->cfg.n_avg;
-
-    if (!isfinite(dt) || dt <= 0.0001f) return;
 
     if (!in->imu_valid) {
         est->rate_fresh = false;

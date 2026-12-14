@@ -15,14 +15,14 @@ typedef enum
 
 typedef struct
 {
-    float launch_accel_mps2;  /* STANDBY->ACCEL when az exceeds this */
-    int launch_debounce;      /* consecutive ticks required */
-    float burnout_accel_mps2; /* ACCEL->FREE_FLIGHT when az at/below this */
-    int burnout_debounce;
+    float launch_accel_mps2;        /* STANDBY->ACCEL when az exceeds this */
+    uint32_t launch_debounce_ticks; /* consecutive ticks required */
+    float burnout_accel_mps2;       /* ACCEL->FREE_FLIGHT when az at/below this */
+    uint32_t burnout_debounce_ticks;
     float apogee_vel_mps;    /* baro-derived vz below this ... */
     float apogee_alt_drop_m; /* ... AND this far below peak -> FALLING */
     float recovery_vel_mps;  /* FALLING->RECOVERY when vz above this */
-    int recovery_debounce;
+    uint32_t recovery_debounce_ticks;
     float baro_vel_tau_s;                /* vz low-pass time constant, s */
     float baro_vel_min_span_s;           /* shortest span the vz difference is taken over, s */
     uint32_t post_falling_timeout_ticks; /* mission_complete latches this long after FALLING entry */
@@ -35,7 +35,7 @@ typedef struct
     float launch_confirm_imu_m;
 } flight_sm_config_t;
 
-flight_sm_config_t flight_sm_config_default(void);
+extern const flight_sm_config_t flight_sm_config;
 
 typedef struct
 {
@@ -51,9 +51,8 @@ typedef struct
 
 typedef struct
 {
-    flight_sm_config_t cfg;
     flight_state_t state;
-    int launch_count, burnout_count, recovery_count;
+    uint32_t launch_count, burnout_count, recovery_count;
     float peak_alt;
     float prev_baro_alt;
     float baro_span_s; /* elapsed time since prev_baro_alt was taken */
@@ -72,6 +71,8 @@ typedef struct
     bool launch_confirmed; /* climb confirmed at the confirm tick; cleared in STANDBY */
 } flight_sm_t;
 
-void flight_sm_init(flight_sm_t *sm, const flight_sm_config_t *cfg);
+void flight_sm_init(flight_sm_t *sm);
+
+/* One control tick; true when the state changed. */
 bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in);
 const char *flight_state_name(flight_state_t s);

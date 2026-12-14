@@ -9,9 +9,8 @@
 
 static ctrl_arm_t fresh_gate(void)
 {
-    ctrl_arm_config_t cfg = ctrl_arm_config_default();
     ctrl_arm_t a;
-    ctrl_arm_init(&a, &cfg);
+    ctrl_arm_init(&a);
     return a;
 }
 
@@ -95,9 +94,9 @@ static void test_respects_the_altitude_floor(void)
 {
     ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = ready();
-    in.alt_m            = nextafterf(a.cfg.min_altitude_m, 0.0f);
+    in.alt_m            = nextafterf(ctrl_arm_config.min_altitude_m, 0.0f);
     CHECK(!run(&a, in, (int)SEC_TO_TICKS(2.0f)));
-    in.alt_m = a.cfg.min_altitude_m;
+    in.alt_m = ctrl_arm_config.min_altitude_m;
     CHECK(run(&a, in, 1));
 }
 
@@ -124,7 +123,7 @@ static void test_requires_a_baro_datum(void)
 static void test_waits_for_the_canard_lock_to_clear(void)
 {
     ctrl_arm_t a = fresh_gate();
-    CHECK(!run(&a, ready(), (int)a.cfg.lock_travel_ticks));
+    CHECK(!run(&a, ready(), (int)ctrl_arm_config.lock_travel_ticks));
     CHECK(run(&a, ready(), 1));
 }
 
@@ -137,7 +136,7 @@ static void test_lock_travel_restarts_after_a_false_launch(void)
     CHECK(!run(&a, jolt, (int)SEC_TO_TICKS(2.0f)));
     CHECK(!run(&a, ready_in(FLIGHT_STATE_STANDBY), 1));
 
-    CHECK(!run(&a, ready(), (int)a.cfg.lock_travel_ticks));
+    CHECK(!run(&a, ready(), (int)ctrl_arm_config.lock_travel_ticks));
     CHECK(run(&a, ready(), 1));
 }
 
@@ -220,7 +219,7 @@ static void test_roll_hold_from_lock_clear_to_arming(void)
 {
     ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = climbing_unconfirmed();
-    CHECK(run_mode(&a, in, (int)a.cfg.lock_travel_ticks) == ATT_CTRL_MODE_OFF);
+    CHECK(run_mode(&a, in, (int)ctrl_arm_config.lock_travel_ticks) == ATT_CTRL_MODE_OFF);
     CHECK(run_mode(&a, in, 1) == ATT_CTRL_MODE_ROLL_HOLD);
     in.launch_confirmed = true;
     CHECK(run_mode(&a, in, 1) == ATT_CTRL_MODE_ARMED);
@@ -229,7 +228,8 @@ static void test_roll_hold_from_lock_clear_to_arming(void)
 static void test_roll_hold_ends_back_in_standby(void)
 {
     ctrl_arm_t a = fresh_gate();
-    CHECK(run_mode(&a, climbing_unconfirmed(), (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_ROLL_HOLD);
+    CHECK(run_mode(&a, climbing_unconfirmed(), (int)ctrl_arm_config.lock_travel_ticks + 5) ==
+          ATT_CTRL_MODE_ROLL_HOLD);
     CHECK(run_mode(&a, ready_in(FLIGHT_STATE_STANDBY), 1) == ATT_CTRL_MODE_OFF);
 }
 
@@ -238,9 +238,9 @@ static void test_roll_hold_keeps_the_ground_interlocks(void)
 {
     ctrl_arm_t a        = fresh_gate();
     ctrl_arm_input_t in = climbing_unconfirmed();
-    in.alt_m            = a.cfg.min_altitude_m - 1.0f;
-    CHECK(run_mode(&a, in, (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
-    in.alt_m          = a.cfg.min_altitude_m + 1.0f;
+    in.alt_m            = ctrl_arm_config.min_altitude_m - 1.0f;
+    CHECK(run_mode(&a, in, (int)ctrl_arm_config.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
+    in.alt_m          = ctrl_arm_config.min_altitude_m + 1.0f;
     in.baro_datum_set = false;
     CHECK(run_mode(&a, in, 1) == ATT_CTRL_MODE_OFF);
 }
@@ -250,7 +250,7 @@ static void test_no_roll_hold_while_falling(void)
     ctrl_arm_t a             = fresh_gate();
     ctrl_arm_input_t falling = ready_in(FLIGHT_STATE_FALLING);
     falling.launch_confirmed = false;
-    CHECK(run_mode(&a, falling, (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
+    CHECK(run_mode(&a, falling, (int)ctrl_arm_config.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
 }
 
 /* Safe mode: through a whole flight the lock stays closed and the controller stays off. */
@@ -261,7 +261,8 @@ static void test_inhibited_gate_never_opens_or_arms(void)
     static const flight_state_t flight[] = {FLIGHT_STATE_ACCELERATION, FLIGHT_STATE_FREE_FLIGHT,
                                             FLIGHT_STATE_FALLING};
     for (size_t i = 0; i < sizeof flight / sizeof flight[0]; i++) {
-        CHECK(run_mode(&a, ready_in(flight[i]), (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
+        CHECK(run_mode(&a, ready_in(flight[i]), (int)ctrl_arm_config.lock_travel_ticks + 5) ==
+              ATT_CTRL_MODE_OFF);
         CHECK(!ctrl_arm_lock_open(&a));
     }
     CHECK(a.state == CTRL_ARM_PREARM);

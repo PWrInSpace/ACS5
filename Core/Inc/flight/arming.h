@@ -25,7 +25,7 @@ typedef struct
     float min_altitude_m;       /* AGL floor; a ground interlock, not a trigger */
 } ctrl_arm_config_t;
 
-ctrl_arm_config_t ctrl_arm_config_default(void);
+extern const ctrl_arm_config_t ctrl_arm_config;
 
 typedef struct
 {
@@ -37,13 +37,12 @@ typedef struct
 
 typedef struct
 {
-    ctrl_arm_config_t cfg;
     ctrl_arm_state_t state;
     uint32_t lock_open_ticks; /* ticks the lock has been open, this one included; 0 in STANDBY */
     bool inhibited;           /* safe mode: lock closed and controller off for good */
 } ctrl_arm_t;
 
-void ctrl_arm_init(ctrl_arm_t *a, const ctrl_arm_config_t *cfg);
+void ctrl_arm_init(ctrl_arm_t *a);
 
 /* Keeps the lock closed and the controller off from now on. */
 void ctrl_arm_inhibit(ctrl_arm_t *a);

@@ -5,35 +5,27 @@
 
 #include <math.h>
 
-flight_sm_config_t flight_sm_config_default(void)
-{
-    return (flight_sm_config_t){
-        .launch_accel_mps2  = 1.5f * G0_MS2,
-        .launch_debounce    = (int)SEC_TO_TICKS(0.040f),
-        .burnout_accel_mps2 = 1.0f,
-        .burnout_debounce   = (int)SEC_TO_TICKS(0.032f),
-        .apogee_vel_mps     = -1.0f,
-        .apogee_alt_drop_m  = 7.5f,
-        .recovery_vel_mps   = -5.0f,
-        /* Ticks, not baro samples: at 0.05 s per vz update this spans only one or two vz values. */
-        .recovery_debounce          = (int)SEC_TO_TICKS(0.064f),
-        .baro_vel_tau_s             = 0.34f,
-        .baro_vel_min_span_s        = 0.05f,
-        .post_falling_timeout_ticks = SEC_TO_TICKS(240.0f),
-        .max_burn_ticks             = SEC_TO_TICKS(AIRFRAME_MAX_BURN_S),
-        .max_coast_ticks            = SEC_TO_TICKS(AIRFRAME_MAX_COAST_S),
-        .launch_confirm_ticks       = SEC_TO_TICKS(AIRFRAME_LAUNCH_CONFIRM_S),
-        .launch_confirm_baro_m      = AIRFRAME_LAUNCH_CONFIRM_BARO_M,
-        .launch_confirm_imu_m       = AIRFRAME_LAUNCH_CONFIRM_IMU_M,
-    };
-}
+const flight_sm_config_t flight_sm_config = {
+    .launch_accel_mps2      = 1.5f * G0_MS2,
+    .launch_debounce_ticks  = SEC_TO_TICKS(0.040f),
+    .burnout_accel_mps2     = 1.0f,
+    .burnout_debounce_ticks = SEC_TO_TICKS(0.032f),
+    .apogee_vel_mps         = -1.0f,
+    .apogee_alt_drop_m      = 7.5f,
+    .recovery_vel_mps       = -5.0f,
+    /* Ticks, not baro samples: at 0.05 s per vz update this spans only one or two vz values. */
+    .recovery_debounce_ticks    = SEC_TO_TICKS(0.064f),
+    .baro_vel_tau_s             = 0.34f,
+    .baro_vel_min_span_s        = 0.05f,
+    .post_falling_timeout_ticks = SEC_TO_TICKS(240.0f),
+    .max_burn_ticks             = SEC_TO_TICKS(AIRFRAME_MAX_BURN_S),
+    .max_coast_ticks            = SEC_TO_TICKS(AIRFRAME_MAX_COAST_S),
+    .launch_confirm_ticks       = SEC_TO_TICKS(AIRFRAME_LAUNCH_CONFIRM_S),
+    .launch_confirm_baro_m      = AIRFRAME_LAUNCH_CONFIRM_BARO_M,
+    .launch_confirm_imu_m       = AIRFRAME_LAUNCH_CONFIRM_IMU_M,
+};
 
-void flight_sm_init(flight_sm_t *sm, const flight_sm_config_t *cfg)
-{
-    *sm       = (flight_sm_t){0};
-    sm->cfg   = *cfg;
-    sm->state = FLIGHT_STATE_STANDBY;
-}
+void flight_sm_init(flight_sm_t *sm) { *sm = (flight_sm_t){.state = FLIGHT_STATE_STANDBY}; }
 
 const char *flight_state_name(flight_state_t s)
 {
@@ -53,10 +45,10 @@ static void update_baro_vel(flight_sm_t *sm, const flight_sm_input_t *in)
 {
     if (!in->baro_fresh) return;
     sm->baro_span_s += in->baro_dt_s;
-    if (sm->baro_span_s < sm->cfg.baro_vel_min_span_s) return;
+    if (sm->baro_span_s < flight_sm_config.baro_vel_min_span_s) return;
 
     const float raw   = (in->baro_alt_m - sm->prev_baro_alt) / sm->baro_span_s;
-    const float a     = sm->cfg.baro_vel_tau_s / (sm->cfg.baro_vel_tau_s + sm->baro_span_s);
+    const float a     = flight_sm_config.baro_vel_tau_s / (flight_sm_config.baro_vel_tau_s + sm->baro_span_s);
     sm->baro_vel_z    = a * sm->baro_vel_z + (1.0f - a) * raw;
     sm->prev_baro_alt = in->baro_alt_m;
     sm->baro_span_s   = 0.0f;
@@ -64,7 +56,7 @@ static void update_baro_vel(flight_sm_t *sm, const flight_sm_input_t *in)
 
 bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
 {
-    const flight_sm_config_t *c = &sm->cfg;
+    const flight_sm_config_t *c = &flight_sm_config;
     flight_state_t entry_state  = sm->state;
     sm->tick++;
 
@@ -72,7 +64,7 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
         case FLIGHT_STATE_STANDBY:
             sm->launch_confirmed = false;
             if (in->az_mps2 > c->launch_accel_mps2) {
-                if (++sm->launch_count >= c->launch_debounce) {
+                if (++sm->launch_count >= c->launch_debounce_ticks) {
                     sm->state           = FLIGHT_STATE_ACCELERATION;
                     sm->launch_count    = 0;
                     sm->launch_tick     = sm->tick;
@@ -110,7 +102,7 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
             else
                 sm->burnout_count = 0;
             /* A frozen accelerometer would hold az at its boost value indefinitely. */
-            if (sm->burnout_count >= c->burnout_debounce || in->imu_lost ||
+            if (sm->burnout_count >= c->burnout_debounce_ticks || in->imu_lost ||
                 sm->tick - sm->launch_tick >= c->max_burn_ticks) {
                 sm->state            = FLIGHT_STATE_FREE_FLIGHT;
                 sm->burnout_count    = 0;
@@ -135,7 +127,7 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
         case FLIGHT_STATE_FALLING:
             update_baro_vel(sm, in);
             if (sm->baro_vel_z > c->recovery_vel_mps) {
-                if (++sm->recovery_count >= c->recovery_debounce) {
+                if (++sm->recovery_count >= c->recovery_debounce_ticks) {
                     sm->state          = FLIGHT_STATE_RECOVERY;
                     sm->recovery_count = 0;
                 }

@@ -36,7 +36,7 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 
 ## Control loop rate
 
-`CONTROL_TICK_MS` in `Core/Inc/utils/control_rate.h` is the single statement of the loop rate. The flight task derives its tick period from it, the estimator and the attitude controller default `dt_s` to it, and the host tests integrate their plants on it. Every rate-dependent count (flight-task loop intervals, tick-denominated debounces in `flight_sm` and `att_ctrl`) goes through `SEC_TO_TICKS` / `HZ_TO_TICKS`; a bare tick literal would be silently rescaled by a rate change.
+`CONTROL_TICK_MS` in `Core/Inc/utils/control_rate.h` is the single statement of the loop rate. The flight task derives its tick period from it, the estimator and the attitude controller step by `CONTROL_DT_S`, and the host tests integrate their plants on it. Every rate-dependent count (flight-task loop intervals, tick-denominated debounces in `flight_sm` and `att_ctrl`) goes through `SEC_TO_TICKS` / `HZ_TO_TICKS`; a bare tick literal would be silently rescaled by a rate change.
 
 The period, not the rate, is primary. The loop wakes on `osDelayUntil` against a 1 kHz FreeRTOS tick, so only whole-millisecond periods are schedulable, and `dt` must be the period actually slept. A rate chosen independently could be one the scheduler rounds away, leaving `dt` describing a loop that does not exist.
 
