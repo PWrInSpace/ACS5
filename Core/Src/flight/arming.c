@@ -19,7 +19,7 @@ static bool powered_or_coasting(flight_state_t s)
     return s == FLIGHT_STATE_ACCELERATION || s == FLIGHT_STATE_FREE_FLIGHT;
 }
 
-bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
+att_ctrl_mode_t ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
 {
     const ctrl_arm_config_t *c = &a->cfg;
 
@@ -45,14 +45,12 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
 
         case CTRL_ARM_SPENT: break;
     }
-    a->roll_hold = a->state == CTRL_ARM_PREARM && lock_clear && off_ground;
-
-    return a->state == CTRL_ARM_ARMED;
+    if (a->state == CTRL_ARM_ARMED) return ATT_CTRL_MODE_ARMED;
+    if (a->state == CTRL_ARM_PREARM && lock_clear && off_ground) return ATT_CTRL_MODE_ROLL_HOLD;
+    return ATT_CTRL_MODE_OFF;
 }
 
 bool ctrl_arm_lock_open(const ctrl_arm_t *a) { return a->lock_open_ticks > 0u; }
-
-bool ctrl_arm_roll_hold(const ctrl_arm_t *a) { return a->roll_hold; }
 
 const char *ctrl_arm_state_name(ctrl_arm_state_t s)
 {

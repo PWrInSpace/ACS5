@@ -32,7 +32,7 @@ typedef struct
     float still_rate_max_rads; /* |gyro| per axis below this */
     float still_tilt_rad;      /* low-passed gravity direction within this of its anchor */
     float still_dir_tau_s;     /* time constant of that low-pass */
-    float still_learn_delay_s; /* the bias learns a sample only once the still run outlasts it by this */
+    float still_learn_delay_s; /* the published bias lags learning by at least this; a break undoes it */
     float still_mag_tol;       /* |accel| within this fraction of g */
     float still_time_s;        /* ...continuously for this long */
 } attitude_config_t;
@@ -57,8 +57,7 @@ typedef struct
     bool zupt_active;      /* STANDBY - clamp XY vel/pos, estimate accel bias */
 } attitude_input_t;
 
-#define ATTITUDE_N_AVG      20
-#define ATTITUDE_GYRO_DELAY 320 /* gyro samples kept for still_learn_delay_s */
+#define ATTITUDE_N_AVG 20
 
 typedef struct
 {
@@ -100,15 +99,20 @@ typedef struct
     float acc_bias_w[3];
     /* Learned on the pad while still, frozen after: in flight the vertical is gyro-only. */
     float gyro_bias[3];
-    uint32_t gyro_bias_n; /* samples averaged so far, saturating */
+    uint32_t gyro_bias_n; /* samples averaged into gyro_bias, saturating */
     float still_dir[3];   /* low-passed unit gravity direction */
     bool still_dir_valid;
     float still_anchor[3]; /* still_dir, normalised, where the still run began */
     bool still_anchor_valid;
     uint32_t still_ticks; /* consecutive still ticks, saturating */
     uint32_t still_need_ticks;
-    float gyro_delay[ATTITUDE_GYRO_DELAY][3]; /* recent gyro samples, for delayed bias learning */
-    uint32_t gyro_delay_head, gyro_delay_ticks;
+    /* Bias learning ahead of gyro_bias, and its checkpoint that gyro_bias takes every learn_delay_ticks. */
+    struct
+    {
+        float bias[3];
+        uint32_t n;
+    } bias_learning, bias_newer;
+    uint32_t bias_newer_age, learn_delay_ticks;
 } attitude_t;
 
 void attitude_init(attitude_t *est, const attitude_config_t *cfg);

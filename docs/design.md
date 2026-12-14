@@ -59,7 +59,7 @@ Arming is one-way per flight. Dropping back to disarmed would clear the whole co
 
 ### Roll hold before arming
 
-From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT, with the baro datum set and the [altitude floor](#altitude-floor) passed, until arming, the attitude controller runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A gyro fault holds the canards for `abort_debounce_ticks`, then sends them to neutral until the gyro is back. A tail fin cant spins the rocket up from rail exit; holding roll from the lock instead lets the roll integrator build the trim before the pitch-over and carries it into arming. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
+From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT, with the baro datum set and the [altitude floor](#altitude-floor) passed, until arming, the attitude controller is in ROLL_HOLD: it runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A gyro fault goes through the same [abort and resume](#data-fault-abort-and-resume) as an armed phase; the quaternion is not needed. A tail fin cant spins the rocket up from rail exit; holding roll from the lock lets the roll integrator build the trim before the pitch-over and carries it into arming. Arming during an ABORT from ROLL_HOLD resumes into VERTICAL. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
 
 ### Altitude floor
 
@@ -151,7 +151,7 @@ During powered flight and coast the accelerometer measures thrust and drag, not 
 
 ### Pad stillness gate
 
-The gyro bias learns on the pad only after `still_time_s` (3 s) of continuous stillness: every gyro axis below `still_rate_max_rads`, |accel| within `still_mag_tol` of g, and the gravity direction within `still_tilt_rad` (0.1°) of where the still run began. The direction is low-passed with `still_dir_tau_s` (0.5 s) before that test: the run needs 1500 consecutive passes, and a per-sample test fails on a single accel noise spike. The low-pass also delays the detection of slow motion, so the bias learns the gyro sample `still_learn_delay_s` (0.6 s, longer than the low-pass) old, and only once the still run covers that sample: gyro samples from the start of an undetected movement are never learned. The delay line (`ATTITUDE_GYRO_DELAY`) holds 320 samples, 0.64 s at 500 Hz; a longer configured delay is cut to it.
+The gyro bias learns on the pad only after `still_time_s` (3 s) of continuous stillness: every gyro axis below `still_rate_max_rads`, |accel| within `still_mag_tol` of g, and the gravity direction within `still_tilt_rad` (0.1°) of where the still run began. The direction is low-passed with `still_dir_tau_s` (0.5 s) before that test: the run needs 1500 consecutive passes, and a per-sample test fails on a single accel noise spike. The low-pass also delays the detection of slow motion, so learning runs ahead of the published `gyro_bias`: a checkpoint of it is published every `still_learn_delay_s` (0.6 s, longer than the low-pass), and a break of the still run discards everything not yet published. Gyro samples from the start of an undetected movement therefore never reach the bias.
 
 ### Attitude recovery after an IMU stall
 

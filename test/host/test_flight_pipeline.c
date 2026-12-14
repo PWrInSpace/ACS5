@@ -25,19 +25,20 @@ typedef struct
 {
     flight_core_t c;
     flight_core_output_t out;
-    float h, v;           /* truth altitude AGL and vertical speed */
-    int k;                /* tick */
-    int baro_last_k;      /* tick of the last baro publish; -1 = none */
-    int k_confirm, k_arm; /* first tick of each; -1 = not yet */
-    int lock_mismatch;    /* ticks with lock_open != (state != STANDBY) */
-    int fins_before_arm;  /* ticks before the first ARMED with a nonzero canard command */
-    bool fins_moved;      /* a nonzero canard command on some tick */
-    bool imu_dead;        /* feed imu_ok = false */
+    float h, v;                   /* truth altitude AGL and vertical speed */
+    int k;                        /* tick */
+    int baro_last_k;              /* tick of the last baro publish; -1 = none */
+    int k_confirm, k_hold, k_arm; /* first tick of launch confirmation, ROLL_HOLD, ARMED; -1 = not yet */
+    int lock_mismatch;            /* ticks with lock_open != (state != STANDBY) */
+    int fins_before_hold;         /* ticks before ROLL_HOLD or ARMED with a nonzero canard command */
+    int fins_in_hold;             /* ticks in ROLL_HOLD with a nonzero canard command */
+    bool fins_moved;              /* a nonzero canard command on some tick */
+    bool imu_dead;                /* feed imu_ok = false */
 } sim_t;
 
 static void sim_init(sim_t *s)
 {
-    *s = (sim_t){.baro_last_k = -1, .k_confirm = -1, .k_arm = -1};
+    *s = (sim_t){.baro_last_k = -1, .k_confirm = -1, .k_hold = -1, .k_arm = -1};
     flight_core_init(&s->c);
 }
 
@@ -45,12 +46,14 @@ static void observe(sim_t *s)
 {
     const flight_core_t *c = &s->c;
     if (s->k_confirm < 0 && c->sm.launch_confirmed) s->k_confirm = s->k;
+    if (s->k_hold < 0 && c->ctrl.phase == ATT_CTRL_ROLL_HOLD) s->k_hold = s->k;
     if (s->k_arm < 0 && c->arm.state == CTRL_ARM_ARMED) s->k_arm = s->k;
     if (s->out.lock_open != (c->sm.state != FLIGHT_STATE_STANDBY)) s->lock_mismatch++;
     bool moved = false;
     for (int i = 0; i < 4; i++) moved |= s->out.fin_cmd_rad[i] != 0.0f;
     if (moved) s->fins_moved = true;
-    if (moved && s->k_arm < 0) s->fins_before_arm++;
+    if (moved && s->k_hold < 0 && s->k_arm < 0) s->fins_before_hold++;
+    if (moved && c->ctrl.phase == ATT_CTRL_ROLL_HOLD) s->fins_in_hold++;
 }
 
 /* One control tick of a vertical vehicle: specific force sf_z along body +Z, rate_z about it. */
@@ -157,8 +160,21 @@ static void test_lock_and_fins_through_false_launch(void)
     CHECK(s->lock_mismatch == 0);
     CHECK(s->out.lock_open);
     CHECK(s->k_arm >= 0);
-    CHECK(s->fins_before_arm == 0);
+    CHECK(s->fins_before_hold == 0);
     CHECK(s->fins_moved);
+}
+
+/* A roll rate in boost: the canards stay neutral until the lock clears, then roll hold drives them. */
+static void test_roll_hold_moves_canards_before_arming(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    pad(s, PAD_S, 0.0f);
+    boost(s, 2.0f, 0.5f);
+    CHECK(s->k_hold >= 0);
+    CHECK(s->k_arm > s->k_hold);
+    CHECK(s->fins_before_hold == 0);
+    CHECK(s->fins_in_hold > 0);
 }
 
 static void test_arms_after_confirm(void)
@@ -251,6 +267,7 @@ int main(void)
 {
     test_boost_velocity_and_qbar_track_truth();
     test_lock_and_fins_through_false_launch();
+    test_roll_hold_moves_canards_before_arming();
     test_arms_after_confirm();
     test_imu_loss_after_arming_aborts();
     test_imu_loss_in_boost_reaches_falling_on_baro();

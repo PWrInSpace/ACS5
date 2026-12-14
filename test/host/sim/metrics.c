@@ -112,7 +112,7 @@ void metrics_tick(run_metrics_t *m, const plant_t *p, const flight_core_t *core,
     const bool tilt_entry = core->ctrl.phase == ATT_CTRL_TILT && m->phase != ATT_CTRL_TILT;
     if (core->ctrl.phase != m->phase) {
         m->phase = core->ctrl.phase;
-        if (m->phase != ATT_CTRL_IDLE)
+        if (m->phase != ATT_CTRL_IDLE && m->phase != ATT_CTRL_ROLL_HOLD)
             append_phase(m->phases, sizeof m->phases, att_ctrl_phase_name(m->phase));
     }
     if (m->window_closed) return;

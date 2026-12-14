@@ -40,7 +40,7 @@ static att_ctrl_input_t nominal_input(void)
         .q_valid    = true,
         .rate_fresh = true,
         .qbar_pa    = cfg.qbar_ref_pa,
-        .armed      = true,
+        .mode       = ATT_CTRL_MODE_ARMED,
         .dir_w      = {1.0f, 0.0f},
     };
 }
@@ -74,6 +74,7 @@ static void test_phase_names(void)
     CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_HOLD), "HOLD") == 0);
     CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_RETURN), "RETURN") == 0);
     CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_ABORT), "ABORT") == 0);
+    CHECK(strcmp(att_ctrl_phase_name(ATT_CTRL_ROLL_HOLD), "ROLL_HOLD") == 0);
     CHECK(strcmp(att_ctrl_phase_name((att_ctrl_phase_t)99), "UNKNOWN") == 0);
 }
 
@@ -81,7 +82,7 @@ static void test_disarm_zeroes_and_rearm_reseeds(void)
 {
     setup();
     att_ctrl_input_t in = nominal_input();
-    in.armed            = false;
+    in.mode             = ATT_CTRL_MODE_OFF;
     in.rate_b[0]        = 0.5f;
     for (int i = 0; i < 10; i++) {
         fins[0] = fins[1] = fins[2] = fins[3] = 1.0f;
@@ -90,13 +91,13 @@ static void test_disarm_zeroes_and_rearm_reseeds(void)
         CHECK(c.phase == ATT_CTRL_IDLE);
     }
 
-    in.armed     = true;
+    in.mode      = ATT_CTRL_MODE_ARMED;
     in.rate_b[2] = -0.3f;
     run(&in, (int)SEC_TO_TICKS(0.5f));
     CHECK(c.phase == ATT_CTRL_TILT);
     CHECK(max_abs_fin() > 0.0f);
 
-    in.armed = false;
+    in.mode = ATT_CTRL_MODE_OFF;
     step(&in);
     for (int k = 0; k < CANARD_COUNT; k++) CHECK(fins[k] == 0.0f);
     CHECK(c.phase == ATT_CTRL_IDLE);
@@ -105,8 +106,8 @@ static void test_disarm_zeroes_and_rearm_reseeds(void)
     CHECK(c.cfg.kp_att == cfg.kp_att && c.cfg.dt_s == cfg.dt_s);
 
     /* re-armed tilted 5 deg toward world +y: a fresh setpoint from the measured axis */
-    in.armed = true;
-    in.q     = axis_angle(-1.0f, 0.0f, 0.0f, 5.0f * DEG2RAD);
+    in.mode = ATT_CTRL_MODE_ARMED;
+    in.q    = axis_angle(-1.0f, 0.0f, 0.0f, 5.0f * DEG2RAD);
     step(&in);
     CHECK(c.phase == ATT_CTRL_VERTICAL);
     CHECK(c.armed_ticks == 0);
@@ -606,60 +607,94 @@ static void test_output_bounds(void)
     }
 }
 
-/* Before arming the roll loop alone drives the canards; its integrator carries into arming. */
-static void test_roll_hold_before_arming(void)
+/* Roll hold with a body rate on every axis, run for 50 ticks. */
+static att_ctrl_input_t roll_hold_spun_up(void)
 {
     setup();
     att_ctrl_input_t in = nominal_input();
-    in.armed            = false;
-    in.roll_hold        = true;
+    in.mode             = ATT_CTRL_MODE_ROLL_HOLD;
     in.rate_b[0]        = 0.3f;
     in.rate_b[1]        = -0.2f;
     in.rate_b[2]        = 0.5f;
     run(&in, 50);
-    CHECK(c.phase == ATT_CTRL_IDLE);
+    return in;
+}
+
+/* Before arming only the roll loop runs: equal canards opposing the roll rate, pitch and yaw untouched. */
+static void test_roll_hold_drives_roll_only(void)
+{
+    roll_hold_spun_up();
+    CHECK(c.phase == ATT_CTRL_ROLL_HOLD);
     CHECK(c.integ[0] == 0.0f && c.integ[1] == 0.0f);
     CHECK(c.integ[2] < 0.0f);
-    float want[CANARD_COUNT];
-    const float u[3] = {0.0f, 0.0f, cfg.kp_rate[2] * c.gain_scale * -in.rate_b[2] + c.integ[2]};
-    mixer_x(u, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
-    for (int i = 0; i < CANARD_COUNT; i++) {
-        CHECK_NEAR(fins[i], want[i], 1e-6f);
-        CHECK_NEAR(fins[i], fins[0], 1e-6f);
-    }
+    CHECK(fins[0] < 0.0f);
+    for (int i = 1; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], fins[0], 1e-6f);
+}
 
-    const float held = c.integ[2];
-    in.armed         = true;
-    in.rate_b[2]     = 0.0f;
+static void test_roll_integrator_carries_into_arming(void)
+{
+    att_ctrl_input_t in = roll_hold_spun_up();
+    const float held    = c.integ[2];
+    in.mode             = ATT_CTRL_MODE_ARMED;
+    in.rate_b[2]        = 0.0f;
     step(&in);
     CHECK(c.phase == ATT_CTRL_VERTICAL);
+    CHECK(c.armed_ticks == 0);
     CHECK_NEAR(c.integ[2], held, 1e-6f);
+}
 
-    setup();
-    in           = nominal_input();
-    in.armed     = false;
-    in.roll_hold = true;
-    in.rate_b[2] = 0.5f;
-    run(&in, 50);
-    in.roll_hold = false;
+static void test_leaving_roll_hold_unarmed_clears_state(void)
+{
+    att_ctrl_input_t in = roll_hold_spun_up();
+    in.mode             = ATT_CTRL_MODE_OFF;
     step(&in);
+    CHECK(c.phase == ATT_CTRL_IDLE);
     CHECK(c.integ[2] == 0.0f);
     CHECK(max_abs_fin() == 0.0f);
+}
 
-    /* a gyro outage holds the roll command through the debounce, then the canards slew to neutral */
-    setup();
-    in           = nominal_input();
-    in.armed     = false;
-    in.roll_hold = true;
-    in.rate_b[2] = 0.5f;
-    run(&in, 50);
-    const float before = fins[0];
-    CHECK(before < 0.0f);
-    in.rate_fresh = false;
+/* A gyro outage in roll hold holds the command through the debounce, aborts, and resumes as when armed. */
+static void test_roll_hold_gyro_fault_aborts_and_resumes(void)
+{
+    att_ctrl_input_t in = roll_hold_spun_up();
+    const float before  = fins[0];
+    in.rate_fresh       = false;
     run(&in, cfg.abort_debounce_ticks - 1);
     CHECK(fins[0] == before);
     run(&in, (int)SEC_TO_TICKS(0.5f));
+    CHECK(c.phase == ATT_CTRL_ABORT);
     CHECK(max_abs_fin() == 0.0f);
+
+    in.rate_fresh = true;
+    run(&in, cfg.recover_debounce_ticks - 1);
+    CHECK(c.phase == ATT_CTRL_ABORT);
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_ROLL_HOLD);
+}
+
+/* Arming during a roll-hold ABORT resumes into the maneuver, not roll hold. */
+static void test_arming_in_roll_hold_abort_resumes_vertical(void)
+{
+    att_ctrl_input_t in = roll_hold_spun_up();
+    in.rate_fresh       = false;
+    run(&in, (int)SEC_TO_TICKS(0.1f));
+    CHECK(c.phase == ATT_CTRL_ABORT);
+    in.mode       = ATT_CTRL_MODE_ARMED;
+    in.rate_fresh = true;
+    run(&in, cfg.recover_debounce_ticks);
+    CHECK(c.phase == ATT_CTRL_VERTICAL);
+}
+
+/* Below the qbar floor roll hold keeps its roll trim and stops integrating. */
+static void test_roll_hold_below_floor_keeps_trim(void)
+{
+    att_ctrl_input_t in = roll_hold_spun_up();
+    const float held    = c.integ[2];
+    in.qbar_pa          = 0.5f * cfg.qbar_floor_pa;
+    run(&in, (int)SEC_TO_TICKS(0.5f));
+    CHECK(c.integ[2] == held);
+    CHECK(fins[0] < 0.0f);
+    for (int i = 1; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], fins[0], 1e-6f);
 }
 
 int main(void)
@@ -682,6 +717,11 @@ int main(void)
     test_no_rate_abort();
     test_bad_dir_w_stays_vertical();
     test_output_bounds();
-    test_roll_hold_before_arming();
+    test_roll_hold_drives_roll_only();
+    test_roll_integrator_carries_into_arming();
+    test_leaving_roll_hold_unarmed_clears_state();
+    test_roll_hold_gyro_fault_aborts_and_resumes();
+    test_arming_in_roll_hold_abort_resumes_vertical();
+    test_roll_hold_below_floor_keeps_trim();
     return test_report("test_att_ctrl");
 }

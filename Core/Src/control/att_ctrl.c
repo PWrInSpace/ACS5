@@ -10,13 +10,14 @@
 const char *att_ctrl_phase_name(att_ctrl_phase_t p)
 {
     switch (p) {
-        case ATT_CTRL_IDLE:     return "IDLE";
-        case ATT_CTRL_VERTICAL: return "VERTICAL";
-        case ATT_CTRL_TILT:     return "TILT";
-        case ATT_CTRL_HOLD:     return "HOLD";
-        case ATT_CTRL_RETURN:   return "RETURN";
-        case ATT_CTRL_ABORT:    return "ABORT";
-        default:                return "UNKNOWN";
+        case ATT_CTRL_IDLE:      return "IDLE";
+        case ATT_CTRL_VERTICAL:  return "VERTICAL";
+        case ATT_CTRL_TILT:      return "TILT";
+        case ATT_CTRL_HOLD:      return "HOLD";
+        case ATT_CTRL_RETURN:    return "RETURN";
+        case ATT_CTRL_ABORT:     return "ABORT";
+        case ATT_CTRL_ROLL_HOLD: return "ROLL_HOLD";
+        default:                 return "UNKNOWN";
     }
 }
 
@@ -149,13 +150,16 @@ static void update_gain_schedule(att_ctrl_t *c, float qbar_pa)
     c->below_qbar_floor = known && qbar_pa < k->qbar_floor_pa;
 }
 
-/* Per-axis PI from axis `first` to roll, the integrator conditional on mixer saturation; axes before
-   `first` command nothing. docs/design.md#rate-loops-and-integrator */
-static void rate_loops(att_ctrl_t *c, const float rate_b[3], int first, float u[3])
+/* Per-axis PI, the integrator conditional on mixer saturation; roll_only commands nothing in pitch and yaw.
+   docs/design.md#rate-loops-and-integrator */
+static void rate_loops(att_ctrl_t *c, const float rate_b[3], bool roll_only, float u[3])
 {
     const att_ctrl_config_t *k = &c->cfg;
-    for (int a = 0; a < first; a++) u[a] = 0.0f;
-    for (int a = first; a < 3; a++) {
+    for (int a = 0; a < 3; a++) {
+        if (roll_only && a != BODY_AXIS_ROLL) {
+            u[a] = 0.0f;
+            continue;
+        }
         const float err   = c->rate_sp[a] - rate_b[a];
         const float p     = k->kp_rate[a] * c->gain_scale * err;
         const bool deeper = c->mix_scale < 1.0f && err * (p + c->integ[a]) > 0.0f;
@@ -174,49 +178,67 @@ static void slew_fins(att_ctrl_t *c, const float target[CANARD_COUNT])
         c->fin_cmd[i] += clampf(target[i] - c->fin_cmd[i], -max_step, max_step);
 }
 
-/* Before arming: roll rate held at zero, pitch and yaw neutral. docs/design.md#roll-hold-before-arming */
-static void roll_hold_step(att_ctrl_t *c, const att_ctrl_input_t *in, bool gyro_ok,
-                           float target[CANARD_COUNT])
+/* Enters ROLL_HOLD from IDLE and VERTICAL from either on the arming tick; counts armed ticks after it. */
+static void follow_mode(att_ctrl_t *c, att_ctrl_mode_t mode, const float dir_w[2])
 {
-    c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
-    if (gyro_ok)
-        c->abort_count = 0;
-    else if (c->abort_count < c->cfg.abort_debounce_ticks)
-        c->abort_count++;
-    if (c->abort_count >= c->cfg.abort_debounce_ticks) {
+    const bool pre_arm = c->phase == ATT_CTRL_IDLE || c->phase == ATT_CTRL_ROLL_HOLD;
+    if (mode == ATT_CTRL_MODE_ROLL_HOLD) {
+        if (c->phase == ATT_CTRL_IDLE) c->phase = ATT_CTRL_ROLL_HOLD;
+        return;
+    }
+    if (pre_arm) {
+        /* From the measured axis, so arming tilted is not a step: tilt_meas is {0,0} without a good q. */
+        tilt_sp_init(&c->sp, c->tilt_meas);
+        enter_phase(c, ATT_CTRL_VERTICAL, dir_w);
+    } else if (c->phase == ATT_CTRL_ABORT && c->resume_phase == ATT_CTRL_ROLL_HOLD) {
+        c->resume_phase = ATT_CTRL_VERTICAL;
+    } else {
+        c->armed_ticks++;
+    }
+}
+
+/* Canard targets of the current phase. */
+static void control_targets(att_ctrl_t *c, const att_ctrl_input_t *in, bool att_ok, bool gyro_ok,
+                            const float z_w[3], float target[CANARD_COUNT])
+{
+    const att_ctrl_config_t *k = &c->cfg;
+    if (c->phase == ATT_CTRL_ABORT) {
+        c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
         for (int i = 0; i < CANARD_COUNT; i++) target[i] = 0.0f;
+        c->mix_scale = 1.0f;
         return;
     }
-    if (!gyro_ok || c->below_qbar_floor) {
+    const bool roll_only = c->phase == ATT_CTRL_ROLL_HOLD;
+    if (roll_only)
+        c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
+    else if (att_ok) /* a rejected q keeps the last rate setpoint until the debounce expires */
+        outer_loop(c, in->q, z_w);
+
+    if (c->below_qbar_floor) {
+        /* Trim only: docs/design.md#low-dynamic-pressure-hold */
+        c->mix_scale = mixer_x(c->integ, k->canard_roll_pos_rad, k->max_deflection_rad, target);
+    } else if (gyro_ok) {
+        float u[3];
+        rate_loops(c, in->rate_b, roll_only, u);
+        c->mix_scale = mixer_x(u, k->canard_roll_pos_rad, k->max_deflection_rad, target);
+    } else {
+        /* No rate sample: hold the command rather than integrate a guessed rate. */
         for (int i = 0; i < CANARD_COUNT; i++) target[i] = c->fin_cmd[i];
-        return;
     }
-    float u[3];
-    rate_loops(c, in->rate_b, BODY_AXIS_ROLL, u);
-    c->mix_scale = mixer_x(u, c->cfg.canard_roll_pos_rad, c->cfg.max_deflection_rad, target);
 }
 
 void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[CANARD_COUNT])
 {
-    if (!in->armed && !in->roll_hold) {
+    if (in->mode == ATT_CTRL_MODE_OFF) {
         att_ctrl_reset_state(c);
         for (int i = 0; i < CANARD_COUNT; i++) fin_out_rad[i] = 0.0f;
         return;
     }
 
+    const bool armed  = in->mode == ATT_CTRL_MODE_ARMED;
     const bool att_ok = in->q_valid && quat_finite(in->q);
     const bool gyro_ok =
         in->rate_fresh && isfinite(in->rate_b[0]) && isfinite(in->rate_b[1]) && isfinite(in->rate_b[2]);
-
-    update_gain_schedule(c, in->qbar_pa);
-
-    if (!in->armed) {
-        float target[CANARD_COUNT];
-        roll_hold_step(c, in, gyro_ok, target);
-        slew_fins(c, target);
-        for (int i = 0; i < CANARD_COUNT; i++) fin_out_rad[i] = c->fin_cmd[i];
-        return;
-    }
 
     static const float z_b[3] = {0.0f, 0.0f, 1.0f};
     float z_w[3]              = {0.0f, 0.0f, 1.0f};
@@ -225,39 +247,14 @@ void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[
         tilt_vec_from_axis(z_w, c->tilt_meas);
     }
 
-    if (c->phase == ATT_CTRL_IDLE) {
-        /* From the measured axis, so arming tilted is not a step: tilt_meas is {0,0} without a good q. */
-        tilt_sp_init(&c->sp, c->tilt_meas);
-        enter_phase(c, ATT_CTRL_VERTICAL, in->dir_w);
-    } else {
-        c->armed_ticks++;
-    }
-
-    update_faults(c, att_ok && gyro_ok, in->dir_w);
-    run_sequencer(c, in);
+    update_gain_schedule(c, in->qbar_pa);
+    follow_mode(c, in->mode, in->dir_w);
+    /* Roll hold needs only the gyro. */
+    update_faults(c, gyro_ok && (att_ok || !armed), in->dir_w);
+    if (armed) run_sequencer(c, in);
 
     float target[CANARD_COUNT];
-    if (c->phase == ATT_CTRL_ABORT) {
-        c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
-        for (int i = 0; i < CANARD_COUNT; i++) target[i] = 0.0f;
-        c->mix_scale = 1.0f;
-    } else {
-        /* A rejected q keeps the last rate setpoint until the debounce expires. */
-        if (att_ok) outer_loop(c, in->q, z_w);
-
-        if (c->below_qbar_floor) {
-            /* Trim only: docs/design.md#low-dynamic-pressure-hold */
-            c->mix_scale = mixer_x(c->integ, c->cfg.canard_roll_pos_rad, c->cfg.max_deflection_rad, target);
-        } else if (gyro_ok) {
-            float u[3];
-            rate_loops(c, in->rate_b, 0, u);
-            c->mix_scale = mixer_x(u, c->cfg.canard_roll_pos_rad, c->cfg.max_deflection_rad, target);
-        } else {
-            /* No rate sample: hold the command rather than integrate a guessed rate. */
-            for (int i = 0; i < CANARD_COUNT; i++) target[i] = c->fin_cmd[i];
-        }
-    }
-
+    control_targets(c, in, att_ok, gyro_ok, z_w, target);
     slew_fins(c, target);
     for (int i = 0; i < CANARD_COUNT; i++) fin_out_rad[i] = c->fin_cmd[i];
 }

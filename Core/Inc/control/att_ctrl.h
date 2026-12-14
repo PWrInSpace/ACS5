@@ -10,13 +10,22 @@
 
 typedef enum
 {
-    ATT_CTRL_IDLE     = 0, /* disarmed */
-    ATT_CTRL_VERTICAL = 1, /* setpoint to vertical */
-    ATT_CTRL_TILT     = 2, /* setpoint to tilt_angle_rad along dir_w */
-    ATT_CTRL_HOLD     = 3, /* tilt held until burnout */
-    ATT_CTRL_RETURN   = 4, /* setpoint back to vertical until disarmed */
-    ATT_CTRL_ABORT    = 5, /* data fault: canards to neutral, resumes when healthy */
-} att_ctrl_phase_t;        /* logged, do not renumber */
+    ATT_CTRL_IDLE      = 0, /* disarmed */
+    ATT_CTRL_VERTICAL  = 1, /* setpoint to vertical */
+    ATT_CTRL_TILT      = 2, /* setpoint to tilt_angle_rad along dir_w */
+    ATT_CTRL_HOLD      = 3, /* tilt held until burnout */
+    ATT_CTRL_RETURN    = 4, /* setpoint back to vertical until disarmed */
+    ATT_CTRL_ABORT     = 5, /* data fault: canards to neutral, resumes when healthy */
+    ATT_CTRL_ROLL_HOLD = 6, /* before arming: roll rate held at zero, pitch and yaw neutral */
+} att_ctrl_phase_t;         /* logged, do not renumber */
+
+/* What the arming gate lets the controller drive. */
+typedef enum
+{
+    ATT_CTRL_MODE_OFF,       /* canards neutral, state cleared */
+    ATT_CTRL_MODE_ROLL_HOLD, /* docs/design.md#roll-hold-before-arming; the roll integrator carries into arming */
+    ATT_CTRL_MODE_ARMED,     /* the full maneuver; one-way per flight, unenforced here */
+} att_ctrl_mode_t;
 
 /* Short printable name of a phase; "UNKNOWN" for out-of-range values. */
 const char *att_ctrl_phase_name(att_ctrl_phase_t p);
@@ -64,11 +73,7 @@ typedef struct
     bool rate_fresh; /* rate_b measured this tick; false holds the canards */
     /* Dynamic pressure, Pa. <= 0 or non-finite means none: scale 1, no floor. */
     float qbar_pa;
-    /* From the arming gate. false clears all state unless roll_hold; one-way per flight, unenforced here. */
-    bool armed;
-    /* Not armed yet, lock cleared in flight: the roll loop holds rate zero, pitch and yaw neutral; its
-     * integrator carries into arming. */
-    bool roll_hold;
+    att_ctrl_mode_t mode; /* from the arming gate */
     bool burnout;
     /* Latched maneuver direction, world horizontal; normalised here. Non-finite or zero: tilt target vertical. */
     float dir_w[2];

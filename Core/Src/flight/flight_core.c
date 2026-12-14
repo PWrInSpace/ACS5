@@ -121,7 +121,7 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
         .alt_m            = c->baro_alt_m,
         .baro_datum_set   = c->datum.set,
     };
-    const bool armed = ctrl_arm_step(&c->arm, &arm_in);
+    const att_ctrl_mode_t mode = ctrl_arm_step(&c->arm, &arm_in);
 
     /* Estimator |v| suffices: vertical is baro-anchored and the vehicle is near
      * vertical through the maneuver. Without the baro, density follows the estimator altitude. */
@@ -134,8 +134,7 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
         .rate_b     = {c->est.ang_vel[0], c->est.ang_vel[1], c->est.ang_vel[2]},
         .rate_fresh = c->est.rate_fresh,
         .qbar_pa    = c->qbar_pa,
-        .armed      = armed,
-        .roll_hold  = ctrl_arm_roll_hold(&c->arm),
+        .mode       = mode,
         .burnout    = c->sm.state == FLIGHT_STATE_FREE_FLIGHT,
         .dir_w      = {c->dir_w[0], c->dir_w[1]},
     };
