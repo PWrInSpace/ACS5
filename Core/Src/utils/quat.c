@@ -30,19 +30,3 @@ void quat_rotate(quat_t q, const float v[3], float out[3])
     out[1]     = res.y;
     out[2]     = res.z;
 }
-
-float quat_wrap_pi(float a)
-{
-    if (fabsf(a) > 2.0f * PI_F) a = fmodf(a, 2.0f * PI_F);
-    if (a > PI_F) a -= 2.0f * PI_F;
-    if (a <= -PI_F) a += 2.0f * PI_F;
-    return a;
-}
-
-float quat_twist_angle(quat_t q, const float axis[3])
-{
-    float d = q.x * axis[0] + q.y * axis[1] + q.z * axis[2];
-    float n = sqrtf(q.w * q.w + d * d);
-    if (n < 1e-9f) return 0.0f; /* zero/degenerate q: no twist to report */
-    return quat_wrap_pi(2.0f * atan2f(d, q.w));
-}

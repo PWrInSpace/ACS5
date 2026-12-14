@@ -72,6 +72,13 @@ static log_record_t sample(uint32_t i)
     return r;
 }
 
+/* What the decoder accepts: magic, version, size and CRC all match. */
+static bool log_record_valid(const log_record_t *r)
+{
+    return r->magic == LOG_RECORD_MAGIC && r->version == LOG_RECORD_VERSION && r->size == sizeof *r &&
+           r->crc32 == log_crc32(r, offsetof(log_record_t, crc32));
+}
+
 static void test_crc32_check_value(void) { CHECK(log_crc32("123456789", 9) == 0xCBF43926u); }
 
 static void test_sealed_record_is_valid(void)

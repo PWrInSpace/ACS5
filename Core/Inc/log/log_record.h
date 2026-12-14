@@ -2,7 +2,6 @@
  * Layout is mirrored by tools/decode_log.py and described in docs/log_format.md. */
 #pragma once
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -77,6 +76,3 @@ void log_record_seal(log_record_t *r, uint32_t seq, uint32_t boot_id);
 
 /* N of a log file name LOG_NNN.BIN; 0 for any other name. */
 unsigned log_file_number(const char *name);
-
-/* True when magic, version, size and CRC all match. */
-bool log_record_valid(const log_record_t *r);

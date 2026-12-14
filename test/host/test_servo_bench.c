@@ -15,8 +15,6 @@ static int nonzero_fins(const servo_bench_cmd_t *c)
     return n;
 }
 
-static void test_period(void) { CHECK(servo_bench_period_ms() == 18000u); }
-
 static void test_fin_segments(void)
 {
     servo_bench_cmd_t c = servo_bench_cmd_at(0);
@@ -77,7 +75,6 @@ static void test_socket_names(void)
 
 int main(void)
 {
-    test_period();
     test_fin_segments();
     test_lock_segment();
     test_wraps();

@@ -1,5 +1,6 @@
 // Attitude estimator: gravity seeding, gyro integration, NaN hardening, pad gyro bias.
 #include "test_assert.h"
+#include "test_quat_helpers.h"
 #include <math.h>
 #include <stdio.h>
 

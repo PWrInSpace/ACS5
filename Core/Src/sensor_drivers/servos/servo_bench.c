@@ -8,8 +8,6 @@
 #define FINS_SPAN_MS   (SERVO_BENCH_FIN_COUNT * FIN_SEGMENT_MS)
 #define PERIOD_MS      (FINS_SPAN_MS + 2u * LOCK_HALF_MS)
 
-uint32_t servo_bench_period_ms(void) { return PERIOD_MS; }
-
 servo_bench_cmd_t servo_bench_cmd_at(uint32_t t_ms)
 {
     servo_bench_cmd_t c;

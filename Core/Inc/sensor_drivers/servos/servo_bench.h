@@ -17,9 +17,6 @@ typedef struct
     int8_t active_fin; /* 0..3, or -1 during the lock segment */
 } servo_bench_cmd_t;
 
-/* Length of one full cycle; servo_bench_cmd_at repeats with this period. */
-uint32_t servo_bench_period_ms(void);
-
 servo_bench_cmd_t servo_bench_cmd_at(uint32_t t_ms);
 
 /* J4 socket driving fin_idx ("J4 CH2".."J4 CH5"), "?" when out of range. */

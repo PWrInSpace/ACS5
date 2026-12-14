@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 #include "test_assert.h"
+#include "test_quat_helpers.h"
 
 #include "sim/atmos.h"
 

@@ -33,12 +33,6 @@ void log_record_seal(log_record_t *r, uint32_t seq, uint32_t boot_id)
     r->crc32   = log_crc32(r, offsetof(log_record_t, crc32));
 }
 
-bool log_record_valid(const log_record_t *r)
-{
-    return r->magic == LOG_RECORD_MAGIC && r->version == LOG_RECORD_VERSION && r->size == sizeof *r &&
-           r->crc32 == log_crc32(r, offsetof(log_record_t, crc32));
-}
-
 unsigned log_file_number(const char *name)
 {
     if (strlen(name) != 11u || strncmp(name, "LOG_", 4) != 0 || strcmp(name + 7, ".BIN") != 0) return 0u;
