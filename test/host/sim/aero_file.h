@@ -9,7 +9,7 @@
 typedef struct
 {
     double mach, nose_cna, nose_x_cp_m, tail_cna, tail_x_cp_m, canard_fin_cna, tail_clp, canard_clp,
-        canard_roll_forcing, cd_off, cd_on;
+        canard_roll_forcing, tail_roll_forcing, cd_off, cd_on;
 } aero_row_t;
 
 typedef struct
@@ -37,5 +37,5 @@ bool aero_load(const char *path, aero_model_t *m, char *err, size_t err_len);
 bool aero_at_mach(const aero_model_t *m, double mach, aero_row_t *out);
 
 /* Mass row at t_s since ignition, linear between rows; outside the table thrust is 0 and the
-   mass properties are those of the nearest end row. */
+   mass properties are those of the nearest end row; a NaN t_s gives NaN mass properties. */
 mass_row_t aero_mass_at(const aero_model_t *m, double t_s);

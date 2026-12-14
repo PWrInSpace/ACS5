@@ -64,7 +64,7 @@ acs5_host_test(test_timestamp_math)
 acs5_host_test(test_trapezoid       control/trapezoid.c)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
-add_library(sim_lib STATIC sim/aero_file.c sim/atmos.c sim/plant.c sim/sensors.c sim/servo_model.c
+add_library(sim_lib STATIC sim/kv_text.c sim/aero_file.c sim/dispersion.c sim/atmos.c sim/gust.c sim/plant.c sim/sensors.c sim/servo_model.c
             ${SRC}/sensor_drivers/servos/servo_t75_math.c)
 target_include_directories(sim_lib PUBLIC sim)
 target_link_libraries(sim_lib PUBLIC host_test_flags)
@@ -72,9 +72,17 @@ target_link_libraries(sim_lib PUBLIC host_test_flags)
 acs5_host_test(sim/test_aero_file   LIBS sim_lib)
 acs5_host_test(sim/test_plant       LIBS sim_lib)
 acs5_host_test(sim/test_mixer_plant control/mixer_x.c LIBS sim_lib)
+acs5_host_test(sim/test_dispersion  LIBS sim_lib)
+acs5_host_test(sim/test_sensors     LIBS sim_lib)
+
+# Closed-loop run metrics and acceptance criteria, on the plant and the flight core.
+add_library(sim_run STATIC sim/metrics.c sim/criteria.c)
+target_link_libraries(sim_run PUBLIC sim_lib flight_core_lib)
+
+acs5_host_test(sim/test_metrics     LIBS sim_run)
 
 add_executable(sim6dof sim/sim6dof.c)
-target_link_libraries(sim6dof PRIVATE sim_lib flight_core_lib)
+target_link_libraries(sim6dof PRIVATE sim_run)
 
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 add_test(NAME log_sample_write
@@ -110,9 +118,17 @@ add_test(NAME sim_open_loop_vs_3dof
                  ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml)
 set_tests_properties(sim_open_loop_vs_3dof PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
 add_test(NAME sim_closed_loop_nominal
-         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 1 --check-smoke)
+         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 1 --check-nominal)
 set_tests_properties(sim_closed_loop_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
-add_test(NAME sim_closed_loop_tilted_wind
-         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 2 --check-smoke
-                 --rail-tilt-deg 10 --headwind-mps 10)
-set_tests_properties(sim_closed_loop_tilted_wind PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+foreach(scenario slow fast windy baro_fail_tilt)
+    add_test(NAME sim_closed_loop_${scenario}
+             COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 2
+                     --check-dispersed --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/${scenario}.disp)
+    set_tests_properties(sim_closed_loop_${scenario} PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+endforeach()
+add_test(NAME sim_monte_carlo
+         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
+                 acs5-aero mc --sim $<TARGET_FILE:sim6dof> --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero
+                 --runs 500 --seed 1 --out ${CMAKE_CURRENT_BINARY_DIR}/monte_carlo)
+set_tests_properties(sim_monte_carlo PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 900
+                                                 LABELS slow)

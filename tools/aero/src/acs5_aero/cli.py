@@ -10,6 +10,7 @@ from acs5_aero.barrowman import MACH_MAX
 from acs5_aero.checks import MIN_COAST_S, MIN_MARGIN_CAL, WORST_TILT_DEG, WORST_WIND_MS, CheckReport, run_checks
 from acs5_aero.errors import AeroError
 from acs5_aero.export import write_aero
+from acs5_aero.mc import MIN_RUNS, format_report, run_monte_carlo
 from acs5_aero.motor import Motor, load_rasp
 from acs5_aero.rocket import Rocket, load_rocket
 
@@ -102,6 +103,26 @@ def _report(args: argparse.Namespace) -> int:
     return 1 if report.failures else 0
 
 
+def _count(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{value}: must be at least 1")
+    return value
+
+
+def _seed(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"{value}: must not be negative")
+    return value
+
+
+def _mc(args: argparse.Namespace) -> int:
+    report = run_monte_carlo(args.sim, args.aero, runs=args.runs, seed=args.seed, out=args.out, jobs=args.jobs)
+    print(format_report(report))
+    return 0 if report.ok else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the acs5-aero command line; returns the exit code (0 ok, 1 checks failed, 2 error)."""
     parser = argparse.ArgumentParser(
@@ -129,6 +150,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     report.add_argument("rocket", type=Path, help="rocket TOML file")
     report.set_defaults(run=_report)
+    mc = commands.add_parser(
+        "mc",
+        help="run the closed-loop Monte Carlo and check the acceptance table",
+        description="Fly sim6dof over random dispersions and check the Monte Carlo acceptance table; "
+        "exit 1 when it fails.",
+    )
+    mc.add_argument("--sim", type=Path, required=True, help="sim6dof executable")
+    mc.add_argument("--aero", type=Path, required=True, help="nominal .aero model")
+    mc.add_argument("--runs", type=_count, default=MIN_RUNS, help=f"number of runs (default {MIN_RUNS})")
+    mc.add_argument("--seed", type=_seed, default=1, help="Monte Carlo seed (default 1)")
+    mc.add_argument("--out", type=Path, required=True, help="directory for results.csv and failed runs")
+    mc.add_argument("--jobs", type=_count, help="parallel runs (default: CPU count)")
+    mc.set_defaults(run=_mc)
     args = parser.parse_args(argv)
     run: Callable[[argparse.Namespace], int] = args.run
     try:

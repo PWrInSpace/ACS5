@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "filter/attitude.h"
+#include "sim/sim_rng.h"
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 
@@ -469,7 +470,8 @@ static void test_slow_rail_raise_is_not_learned_as_bias(void)
         attitude_update(&est, &in);
         worst = fmaxf(worst, fabsf(est.gyro_bias[0] - bias_x));
     }
-    CHECK_NEAR(worst, 0.0f, 0.1f * rate);
+    printf("  rail raise: worst bias error %.4f deg/s\n", worst / DEG2RAD);
+    CHECK_NEAR(worst, 0.0f, 0.01f * DEG2RAD);
 }
 
 /* rate_fresh reports whether ang_vel was measured this tick. */
@@ -519,6 +521,52 @@ static void test_standby_reset_keeps_still_run(void)
     CHECK_NEAR((float)est.still_ticks, (float)SEC_TO_TICKS(10.0f) - 2.0f * cfg.n_avg, 2.0f);
 }
 
+/* Three times the bench accel noise, as a vibrating pad may give: the bias must still be learned. */
+static void test_gyro_bias_learns_through_pad_vibration(void)
+{
+    attitude_config_t cfg = attitude_config_default();
+    cfg.n_calib           = 1;
+    attitude_t est;
+    attitude_init(&est, &cfg);
+
+    attitude_input_t in = level_input();
+    in.zupt_active      = true;
+    uint32_t rng        = sim_rng_seed(777u);
+    for (int k = 0; k < (int)SEC_TO_TICKS(20.0f); k++) {
+        for (int i = 0; i < 3; i++) {
+            in.accel_mps2[i] = (i == 2 ? GRAVITY : 0.0f) + 0.024f * (float)sim_rng_gauss(&rng);
+            in.gyro_rads[i] =
+                0.0026f + 0.001f * (float)sim_rng_gauss(&rng); /* 0.15 deg/s bias, 0.06 deg/s noise */
+        }
+        attitude_update(&est, &in);
+    }
+    for (int i = 0; i < 3; i++) CHECK_NEAR(est.gyro_bias[i], 0.0026f, 1e-4f);
+}
+
+/* A 0.2 deg step of the pad attitude restarts the still run. */
+static void test_tilt_step_restarts_still_run(void)
+{
+    attitude_config_t cfg = attitude_config_default();
+    cfg.n_calib           = 1;
+    attitude_t est;
+    attitude_init(&est, &cfg);
+
+    attitude_input_t in = level_input();
+    in.zupt_active      = true;
+    for (int k = 0; k < (int)SEC_TO_TICKS(5.0f); k++) attitude_update(&est, &in);
+    CHECK(est.still_ticks >= est.still_need_ticks);
+
+    const float tilt = 0.2f * DEG2RAD;
+    in.accel_mps2[1] = GRAVITY * sinf(tilt);
+    in.accel_mps2[2] = GRAVITY * cosf(tilt);
+    uint32_t least   = UINT32_MAX;
+    for (int k = 0; k < (int)SEC_TO_TICKS(2.0f); k++) {
+        attitude_update(&est, &in);
+        if (est.still_ticks < least) least = est.still_ticks;
+    }
+    CHECK(least == 0u);
+}
+
 int main(void)
 {
     test_gravity_init_level();
@@ -529,6 +577,8 @@ int main(void)
     test_slow_rail_raise_is_not_learned_as_bias();
     test_rate_fresh_tracks_imu_validity();
     test_standby_reset_keeps_still_run();
+    test_gyro_bias_learns_through_pad_vibration();
+    test_tilt_step_restarts_still_run();
     test_imu_stall_in_flight_recovers_validity();
     test_inhibited_corrections_leave_the_estimate_to_the_gyro();
     test_gyro_integration_90deg();

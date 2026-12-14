@@ -30,6 +30,9 @@ with `-Wall -Wextra -Werror`.
 
 ## Flash
 
+Read [Board (ORC Meteor)](#board-orc-meteor) before flashing the flight build: it drives the canards in flight
+and must not fly before the servo sign test.
+
 **USB DFU** (no programmer):
 
 1. Hold BOOT0, press reset: the board enumerates as `0483:df11`.
@@ -57,10 +60,11 @@ bash test/host/run_tests.sh     # = cmake --preset host && build && ctest --pres
 Host unit tests for the platform-independent code (estimator, flight state
 machine, arming, attitude controller, the flight tick, parsers, log format, sensor
 math) plus the host simulator's plant tests, its open-loop cross-check against
-`tools/aero` and a closed-loop smoke flight of `flight_tick`, built with ASan and
-UBSan. CI
-(`.github/workflows/ci.yml`) runs them, builds Debug, Release and Bench, and
-checks project C with clang-format (`.clang-format`) and cppcheck on every push.
+`tools/aero`, closed-loop acceptance flights of `flight_tick` and the 500-run
+Monte Carlo gate, built with ASan and UBSan. The Monte Carlo is labelled `slow`;
+`ctest --preset host -LE slow` skips it. CI (`.github/workflows/ci.yml`) runs
+them all, builds Debug, Release and Bench, and checks project C with
+clang-format (`.clang-format`) and cppcheck on every push.
 
 ## Architecture
 
@@ -186,8 +190,10 @@ Format: `docs/log_format.md`.
 
 J4 CH1 has no MCU pin on this board revision.
 
-The flight build keeps the lock closed on the pad, opens it at launch detection
-and drives all four canards once the controller arms, about 1 s later.
+The flight build keeps the lock closed on the pad, opens it at launch detection,
+holds the roll rate with the canards once the lock has cleared and the rocket is
+above the altitude floor, and flies the full maneuver once the controller arms,
+about 1 s after launch detection.
 Do not fly it before the servo sign test (`docs/bench/servo_bench.md`) has filled
 `AIRFRAME_CANARD_ROLL_POS_DEG` and `AIRFRAME_CANARD_SERVO_SIGN` and the controller
 gains have been tuned in the simulator.
@@ -270,13 +276,22 @@ Without the jar these tests are skipped.
 `sim6dof` flies the exported model in 6DOF. It is built by the host preset (see Tests):
 
 ```bash
-build/host-tests/test/host/sim6dof --aero build/aero/nominal.aero --closed-loop --check-smoke
+build/host-tests/test/host/sim6dof --aero build/aero/nominal.aero --closed-loop --check-nominal
 build/host-tests/test/host/sim6dof --help      # options, output keys, exit codes
 ```
 
 `--closed-loop` runs `flight_tick` on modelled sensors and servos; `--open-loop`
-holds the canards at zero. Model, outputs and smoke conditions:
-[docs/design.md](docs/design.md#host-tests-and-simulator).
+holds the canards at zero. Model, outputs and acceptance criteria:
+[docs/design.md](docs/design.md#host-tests-and-simulator). The Monte Carlo:
+
+```bash
+uv run --project tools/aero acs5-aero mc --sim build/host-tests/test/host/sim6dof \
+    --aero build/aero/nominal.aero --out build/mc
+```
+
+It exits 1 when a share falls below the acceptance table or fewer than 500 runs
+were flown. `build/mc/results.csv` holds every run's outputs and its drawn
+dispersion (`disp_*` columns); the `.disp` files of failed runs stay next to it.
 
 ## Changing the CubeMX configuration
 

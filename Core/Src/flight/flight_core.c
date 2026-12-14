@@ -8,10 +8,8 @@
 
 #include <math.h>
 
-/* Horizon of flight_sm's baro velocity filter: past this its output is frozen. */
-#define BARO_VEL_MAX_AGE_US 500000u
-/* 5x the worst publish gap (two polls on a temperature cycle); well inside the
- * estimator's 0.5 s baro blend, so a dead part cannot drag pos Z. */
+/* 5x the worst publish gap (two polls on a temperature cycle); well inside the estimator's baro blends,
+ * so a dead part can drag neither pos Z nor, through its frozen velocity, vel Z. */
 #define BARO_MAX_AGE_US 100000u
 
 void flight_core_init(flight_core_t *c)
@@ -45,6 +43,7 @@ static baro_tick_t update_baro(flight_core_t *c, const flight_core_input_t *in)
     /* Tracking the pad pressure keeps the datum fresh through a long hold. */
     float alt_m;
     if (baro_datum_update(&c->datum, in->baro_pressure_pa, c->sm.state == FLIGHT_STATE_STANDBY, &alt_m)) {
+        c->baro_accepted    = true;
         c->baro_alt_m       = alt_m;
         c->baro_pressure_pa = in->baro_pressure_pa;
         c->baro_temp_c      = in->baro_temp_c;
@@ -69,11 +68,11 @@ static attitude_input_t build_est_input(const flight_core_t *c, const flight_cor
     e.collecting_calib            = gates.collecting_calib;
     e.zupt_active                 = gates.zupt_active;
     e.baro_alt_m                  = c->baro_alt_m;
-    /* A dead barometer keeps its last finite sample; only the age reveals it. */
-    e.baro_valid = in->baro_age_us < BARO_MAX_AGE_US;
-    e.baro_vel_z = c->sm.baro_vel_z;
-    e.baro_vel_valid =
-        estimator_baro_vel_valid(c->sm.state, c->datum.set, in->baro_age_us < BARO_VEL_MAX_AGE_US);
+    /* A dead barometer keeps its last finite sample; only the age reveals it. The age describes the
+       last accepted sample only after the datum accepted one: it rejects the first pad sample. */
+    e.baro_valid     = c->baro_accepted && in->baro_age_us < BARO_MAX_AGE_US;
+    e.baro_vel_z     = c->sm.baro_vel_z;
+    e.baro_vel_valid = estimator_baro_vel_valid(c->sm.state, c->datum.set, in->baro_age_us < BARO_MAX_AGE_US);
     return e;
 }
 
@@ -119,11 +118,12 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
         .alt_m            = c->baro_alt_m,
         .baro_datum_set   = c->datum.set,
     };
-    const bool armed = ctrl_arm_step(&c->arm, &arm_in);
+    const att_ctrl_mode_t mode = ctrl_arm_step(&c->arm, &arm_in);
 
     /* Estimator |v| suffices: vertical is baro-anchored and the vehicle is near
-     * vertical through the maneuver. */
-    c->qbar_pa = qbar_from_baro(est_in.baro_valid, c->baro_pressure_pa, c->baro_temp_c, c->est.vel);
+     * vertical through the maneuver. Without the baro, density follows the estimator altitude. */
+    c->qbar_pa = qbar_update(&c->qbar_anchor, est_in.baro_valid, c->baro_pressure_pa, c->baro_temp_c,
+                             c->est.pos[2], c->est.vel);
 
     const att_ctrl_input_t ctrl_in = {
         .q          = c->est.q,
@@ -131,7 +131,7 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
         .rate_b     = {c->est.ang_vel[0], c->est.ang_vel[1], c->est.ang_vel[2]},
         .rate_fresh = c->est.rate_fresh,
         .qbar_pa    = c->qbar_pa,
-        .armed      = armed,
+        .mode       = mode,
         .burnout    = c->sm.state == FLIGHT_STATE_FREE_FLIGHT,
         .dir_w      = {c->dir_w[0], c->dir_w[1]},
     };

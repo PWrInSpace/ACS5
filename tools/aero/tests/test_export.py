@@ -1,15 +1,17 @@
+import dataclasses
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 
+from acs5_aero import export
 from acs5_aero.barrowman import fin_cp_x
 from acs5_aero.errors import AeroError
 from acs5_aero.export import MACH_GRID, _aero_row, _mass_row, read_aero, write_aero
 from acs5_aero.motor import Motor
 from acs5_aero.rocket import Rocket
-from acs5_aero.roll import fin_mac_radius_m
+from acs5_aero.roll import fin_mac_radius_m, roll_forcing_per_fin
 
 AERO_COLUMNS = [
     "mach",
@@ -21,6 +23,7 @@ AERO_COLUMNS = [
     "tail_clp",
     "canard_clp",
     "canard_roll_forcing",
+    "tail_roll_forcing",
     "cd_off",
     "cd_on",
 ]
@@ -40,7 +43,7 @@ def data(aero_path: Path) -> dict[str, Any]:
 
 
 def test_first_line_is_magic_and_version(aero_path: Path) -> None:
-    assert aero_path.read_text().splitlines()[0] == "acs5_aero 2"
+    assert aero_path.read_text().splitlines()[0] == "acs5_aero 3"
 
 
 def test_mach_grid() -> None:
@@ -94,6 +97,13 @@ def test_tail_damps_roll_more_than_canards(data: dict[str, Any]) -> None:
     assert np.all(aero["canard_clp"] < 0.0)
 
 
+def test_tail_cant_forcing_is_per_fin_forcing_times_fin_count(data: dict[str, Any], nominal_rocket: Rocket) -> None:
+    tail = nominal_rocket.tail
+    want = [tail.count * roll_forcing_per_fin(tail, nominal_rocket, float(m)) for m in MACH_GRID]
+    assert data["aero"]["tail_roll_forcing"].tolist() == want
+    assert np.all(data["aero"]["tail_roll_forcing"] > data["aero"]["canard_roll_forcing"])
+
+
 def test_burning_motor_lowers_drag(data: dict[str, Any]) -> None:
     assert np.all(data["aero"]["cd_on"] < data["aero"]["cd_off"])
 
@@ -114,7 +124,7 @@ def _rewrite(src: Path, dst: Path, old: str, new: str, count: int = 1) -> Path:
 
 
 def test_read_rejects_wrong_version(aero_path: Path, tmp_path: Path) -> None:
-    bad = _rewrite(aero_path, tmp_path / "v.aero", "acs5_aero 2\n", "acs5_aero 3\n")
+    bad = _rewrite(aero_path, tmp_path / "v.aero", "acs5_aero 3\n", "acs5_aero 2\n")
     with pytest.raises(AeroError, match="version"):
         read_aero(bad)
 
@@ -187,3 +197,19 @@ def test_read_rejects_trailing_content(aero_path: Path, tmp_path: Path) -> None:
     bad.write_text(aero_path.read_text() + "extra 1.0\n")
     with pytest.raises(AeroError):
         read_aero(bad)
+
+
+def test_write_rejects_name_longer_than_the_c_reader_takes(
+    nominal_rocket: Rocket, nominal_motor: Motor, tmp_path: Path
+) -> None:
+    rocket = dataclasses.replace(nominal_rocket, name="r" * 64)
+    with pytest.raises(AeroError, match="longer than 63"):
+        write_aero(rocket, nominal_motor, tmp_path / "long.aero")
+
+
+def test_write_rejects_more_rows_than_the_c_reader_takes(
+    nominal_rocket: Rocket, nominal_motor: Motor, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(export, "MAX_ROWS", 10)
+    with pytest.raises(AeroError, match="at most 10"):
+        write_aero(nominal_rocket, nominal_motor, tmp_path / "rows.aero")

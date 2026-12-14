@@ -1,0 +1,6 @@
+acs5_dispersion 1
+rail_tilt_deg 10
+rail_azimuth_deg 90
+wind_mps 7
+wind_from_deg 0
+gust_intensity_mps 1.4

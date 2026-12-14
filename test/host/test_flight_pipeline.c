@@ -26,19 +26,21 @@ typedef struct
 {
     flight_core_t c;
     flight_core_output_t out;
-    float h, v;           /* truth altitude AGL and vertical speed */
-    int k;                /* tick */
-    int baro_last_k;      /* tick of the last baro publish; -1 = none */
-    int k_confirm, k_arm; /* first tick of each; -1 = not yet */
-    int lock_mismatch;    /* ticks with lock_open != (state != STANDBY) */
-    int fins_before_arm;  /* ticks before the first ARMED with a nonzero canard command */
-    bool fins_moved;      /* a nonzero canard command on some tick */
-    bool imu_dead;        /* feed imu_ok = false */
+    float h, v;                   /* truth altitude AGL and vertical speed */
+    int k;                        /* tick */
+    int baro_last_k;              /* tick of the last baro publish; -1 = none */
+    int k_confirm, k_hold, k_arm; /* first tick of launch confirmation, ROLL_HOLD, ARMED; -1 = not yet */
+    int lock_mismatch;            /* ticks with lock_open != (state != STANDBY) */
+    int fins_before_hold;         /* ticks before ROLL_HOLD or ARMED with a nonzero canard command */
+    int fins_in_hold;             /* ticks in ROLL_HOLD with a nonzero canard command */
+    bool fins_moved;              /* a nonzero canard command on some tick */
+    bool imu_dead;                /* feed imu_ok = false */
+    bool baro_dead;               /* publish no more baro samples */
 } sim_t;
 
 static void sim_init(sim_t *s)
 {
-    *s = (sim_t){.baro_last_k = -1, .k_confirm = -1, .k_arm = -1};
+    *s = (sim_t){.baro_last_k = -1, .k_confirm = -1, .k_hold = -1, .k_arm = -1};
     flight_core_init(&s->c);
 }
 
@@ -46,12 +48,14 @@ static void observe(sim_t *s)
 {
     const flight_core_t *c = &s->c;
     if (s->k_confirm < 0 && c->sm.launch_confirmed) s->k_confirm = s->k;
+    if (s->k_hold < 0 && c->ctrl.phase == ATT_CTRL_ROLL_HOLD) s->k_hold = s->k;
     if (s->k_arm < 0 && c->arm.state == CTRL_ARM_ARMED) s->k_arm = s->k;
     if (s->out.lock_open != (c->sm.state != FLIGHT_STATE_STANDBY)) s->lock_mismatch++;
     bool moved = false;
     for (int i = 0; i < 4; i++) moved |= s->out.fin_cmd_rad[i] != 0.0f;
     if (moved) s->fins_moved = true;
-    if (moved && s->k_arm < 0) s->fins_before_arm++;
+    if (moved && s->k_hold < 0 && s->k_arm < 0) s->fins_before_hold++;
+    if (moved && c->ctrl.phase == ATT_CTRL_ROLL_HOLD) s->fins_in_hold++;
 }
 
 /* One control tick of a vertical vehicle: specific force sf_z along body +Z, rate_z about it. */
@@ -60,7 +64,7 @@ static void tick(sim_t *s, float sf_z, float rate_z)
     flight_core_input_t in = {.imu_ok = !s->imu_dead};
     in.accel_mps2[2]       = sf_z;
     in.gyro_rads[2]        = rate_z;
-    if (s->k % BARO_EVERY == 0) {
+    if (s->k % BARO_EVERY == 0 && !s->baro_dead) {
         in.baro_new         = true;
         in.baro_pressure_pa = isa_pressure(s->h);
         in.baro_temp_c      = PAD_T_C;
@@ -137,13 +141,12 @@ static void test_boost_velocity_and_qbar_track_truth(void)
 
     coast(s, 0.5f);
     const float v_true[3]   = {0.0f, 0.0f, s->v};
-    const float q_half_true = qbar_from_baro(true, isa_pressure(s->h), PAD_T_C, v_true);
+    qbar_anchor_t anchor    = {0};
+    const float q_half_true = qbar_update(&anchor, true, isa_pressure(s->h), PAD_T_C, s->h, v_true);
     const float q_half_est  = s->c.qbar_pa;
     coast(s, 0.5f);
     CHECK(s->c.sm.state == FLIGHT_STATE_FREE_FLIGHT);
 
-    printf("  burnout vz est %.1f / true %.1f m/s; +0.5 s qbar est %.0f / true %.0f Pa\n", v_burnout_est,
-           v_burnout_true, q_half_est, q_half_true);
     CHECK_NEAR(v_burnout_est, v_burnout_true, 0.03f * v_burnout_true);
     /* In coast the estimate leans toward the baro velocity, which lags by baro_vel_tau_s times
      * the deceleration: about 4 m/s (7 %) here, 9 % in qbar. */
@@ -159,8 +162,41 @@ static void test_lock_and_fins_through_false_launch(void)
     CHECK(s->lock_mismatch == 0);
     CHECK(s->out.lock_open);
     CHECK(s->k_arm >= 0);
-    CHECK(s->fins_before_arm == 0);
+    CHECK(s->fins_before_hold == 0);
     CHECK(s->fins_moved);
+}
+
+/* A roll rate in boost: the canards stay neutral until the lock clears, then roll hold drives them. */
+static void test_roll_hold_moves_canards_before_arming(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    pad(s, PAD_S, 0.0f);
+    boost(s, 2.0f, 0.5f);
+    CHECK(s->k_hold >= 0);
+    CHECK(s->k_arm > s->k_hold);
+    CHECK(s->fins_before_hold == 0);
+    CHECK(s->fins_in_hold > 0);
+}
+
+/* After the barometer dies in coast, dynamic pressure follows the estimator and stays near truth. */
+static void test_qbar_tracks_truth_after_baro_loss(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    pad(s, PAD_S, 0.0f);
+    boost(s, 2.0f, 0.0f);
+    coast(s, 0.5f);
+    s->baro_dead = true;
+    coast(s, 1.0f);
+    CHECK(!s->out.baro_valid);
+
+    const float v_true[3] = {0.0f, 0.0f, s->v};
+    qbar_anchor_t anchor  = {0};
+    const float q_true    = qbar_update(&anchor, true, isa_pressure(s->h), PAD_T_C, s->h, v_true);
+    printf("  qbar 1 s after baro loss: %.0f Pa, truth %.0f Pa\n", (double)s->c.qbar_pa, (double)q_true);
+    /* The coast baro-velocity lag at the loss carries over: about 6 % in |v|, 13 % in qbar. */
+    CHECK_NEAR(s->c.qbar_pa, q_true, 0.15f * q_true);
 }
 
 static void test_arms_after_confirm(void)
@@ -169,7 +205,6 @@ static void test_arms_after_confirm(void)
     sim_init(s);
     pad(s, PAD_S, 0.0f);
     boost(s, 2.0f, 0.0f);
-    printf("  launch confirmed at tick %d, armed at tick %d\n", s->k_confirm, s->k_arm);
     CHECK(s->k_confirm >= 0);
     CHECK(s->k_arm >= 0);
     CHECK(s->k_arm >= s->k_confirm);
@@ -210,7 +245,6 @@ static void test_imu_loss_in_boost_reaches_falling_on_baro(void)
         coast(s, CONTROL_DT_S);
         if (k_apogee < 0 && s->v <= 0.0f) k_apogee = s->k;
     }
-    printf("  FALLING %.2f s after the true apogee\n", (float)(s->k - k_apogee) * CONTROL_DT_S);
     CHECK(s->c.sm.state == FLIGHT_STATE_FALLING);
     CHECK(k_apogee >= 0);
     CHECK_LT((float)(s->k - k_apogee) * CONTROL_DT_S, 3.0f);
@@ -245,8 +279,6 @@ static void test_direction_latched_from_pad(void)
     const float az_still  = azimuth_deg(still->c.dir_w);
     const float az_pad    = azimuth_deg(turned_on_pad->c.dir_w);
     const float az_flight = azimuth_deg(turned_in_flight->c.dir_w);
-    printf("  dir_w azimuth: still %.1f, turned on the pad %.1f, turned in flight %.1f deg\n", az_still,
-           az_pad, az_flight);
     CHECK_NEAR(hypotf(still->c.dir_w[0], still->c.dir_w[1]), 1.0f, 1e-3f);
     CHECK_NEAR(hypotf(turned_on_pad->c.dir_w[0], turned_on_pad->c.dir_w[1]), 1.0f, 1e-3f);
     CHECK_NEAR(az_pad - az_still, 90.0f, 2.0f);
@@ -257,6 +289,8 @@ int main(void)
 {
     test_boost_velocity_and_qbar_track_truth();
     test_lock_and_fins_through_false_launch();
+    test_roll_hold_moves_canards_before_arming();
+    test_qbar_tracks_truth_after_baro_loss();
     test_arms_after_confirm();
     test_imu_loss_after_arming_aborts();
     test_imu_loss_in_boost_reaches_falling_on_baro();

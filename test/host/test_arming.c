@@ -31,12 +31,18 @@ static ctrl_arm_input_t ready_in(flight_state_t st)
     return in;
 }
 
-/* Steps the gate n ticks on one input and returns the last ARMED decision. */
+/* Steps the gate n ticks on one input and returns the last mode. */
+static att_ctrl_mode_t run_mode(ctrl_arm_t *a, ctrl_arm_input_t in, int ticks)
+{
+    att_ctrl_mode_t mode = ATT_CTRL_MODE_OFF;
+    for (int i = 0; i < ticks; i++) mode = ctrl_arm_step(a, &in);
+    return mode;
+}
+
+/* As run_mode; true when the last tick was ARMED. */
 static bool run(ctrl_arm_t *a, ctrl_arm_input_t in, int ticks)
 {
-    bool armed = false;
-    for (int i = 0; i < ticks; i++) armed = ctrl_arm_step(a, &in);
-    return armed;
+    return run_mode(a, in, ticks) == ATT_CTRL_MODE_ARMED;
 }
 
 /* A jolt on the pad opens the lock but never arms; back in STANDBY the lock closes. */
@@ -185,6 +191,68 @@ static void test_state_names(void)
     CHECK(strcmp(ctrl_arm_state_name((ctrl_arm_state_t)7), "UNKNOWN") == 0);
 }
 
+static void test_never_arms_in_recovery(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    CHECK(run_mode(&a, ready_in(FLIGHT_STATE_RECOVERY), (int)SEC_TO_TICKS(2.0f)) == ATT_CTRL_MODE_OFF);
+    CHECK(a.state == CTRL_ARM_PREARM);
+}
+
+static void test_lock_count_saturates_open(void)
+{
+    ctrl_arm_t a        = fresh_gate();
+    a.lock_open_ticks   = UINT32_MAX - 1u;
+    ctrl_arm_input_t in = ready_in(FLIGHT_STATE_FREE_FLIGHT);
+    run(&a, in, 3);
+    CHECK(a.lock_open_ticks == UINT32_MAX);
+    CHECK(ctrl_arm_lock_open(&a));
+}
+
+static ctrl_arm_input_t climbing_unconfirmed(void)
+{
+    ctrl_arm_input_t in = ready();
+    in.launch_confirmed = false;
+    return in;
+}
+
+/* Roll hold starts on the tick the lock has cleared and gives way to arming. */
+static void test_roll_hold_from_lock_clear_to_arming(void)
+{
+    ctrl_arm_t a        = fresh_gate();
+    ctrl_arm_input_t in = climbing_unconfirmed();
+    CHECK(run_mode(&a, in, (int)a.cfg.lock_travel_ticks) == ATT_CTRL_MODE_OFF);
+    CHECK(run_mode(&a, in, 1) == ATT_CTRL_MODE_ROLL_HOLD);
+    in.launch_confirmed = true;
+    CHECK(run_mode(&a, in, 1) == ATT_CTRL_MODE_ARMED);
+}
+
+static void test_roll_hold_ends_back_in_standby(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    CHECK(run_mode(&a, climbing_unconfirmed(), (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_ROLL_HOLD);
+    CHECK(run_mode(&a, ready_in(FLIGHT_STATE_STANDBY), 1) == ATT_CTRL_MODE_OFF);
+}
+
+/* The altitude floor and the baro datum gate roll hold as they gate arming. */
+static void test_roll_hold_keeps_the_ground_interlocks(void)
+{
+    ctrl_arm_t a        = fresh_gate();
+    ctrl_arm_input_t in = climbing_unconfirmed();
+    in.alt_m            = a.cfg.min_altitude_m - 1.0f;
+    CHECK(run_mode(&a, in, (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
+    in.alt_m          = a.cfg.min_altitude_m + 1.0f;
+    in.baro_datum_set = false;
+    CHECK(run_mode(&a, in, 1) == ATT_CTRL_MODE_OFF);
+}
+
+static void test_no_roll_hold_while_falling(void)
+{
+    ctrl_arm_t a             = fresh_gate();
+    ctrl_arm_input_t falling = ready_in(FLIGHT_STATE_FALLING);
+    falling.launch_confirmed = false;
+    CHECK(run_mode(&a, falling, (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
+}
+
 int main(void)
 {
     test_false_launch_opens_the_lock_without_arming();
@@ -199,5 +267,11 @@ int main(void)
     test_spent_at_falling_and_never_rearms();
     test_altitude_dip_after_arming_does_not_disarm();
     test_state_names();
+    test_roll_hold_from_lock_clear_to_arming();
+    test_roll_hold_ends_back_in_standby();
+    test_roll_hold_keeps_the_ground_interlocks();
+    test_no_roll_hold_while_falling();
+    test_never_arms_in_recovery();
+    test_lock_count_saturates_open();
     return test_report("arming");
 }

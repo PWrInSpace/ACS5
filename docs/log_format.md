@@ -50,7 +50,7 @@ version 5 only and names the version it found in a file of older records.
 | 12 | u32 | `boot_id` | random per boot; tells this boot's records from older ones on the card |
 | 16 | u32 | `tick_ms` | RTOS tick |
 | 20 | u8 | `flight_state` | 0 STANDBY, 1 ACCELERATION, 2 FREE_FLIGHT, 3 FALLING, 4 RECOVERY |
-| 21 | u8 | `ctrl_phase` | `att_ctrl_phase_t`: 0 IDLE, 1 VERTICAL, 2 TILT, 3 HOLD, 4 RETURN, 5 ABORT |
+| 21 | u8 | `ctrl_phase` | `att_ctrl_phase_t`: 0 IDLE, 1 VERTICAL, 2 TILT, 3 HOLD, 4 RETURN, 5 ABORT, 6 ROLL_HOLD |
 | 22 | u8 | `ctrl_arm` | `ctrl_arm_state_t`: 0 PREARM, 1 ARMED, 2 SPENT |
 | 23 | u8 | `flags` | bit 0 GNSS fix, 1 accel clipped, 2–4 gyro X/Y/Z clipped (chip axes), 5 rate measured this tick, 6 canard lock commanded open, 7 launch confirmed (`flight_sm_t.launch_confirmed`) |
 | 24 | f32[3] | `pos_m` | world, pad origin, m |

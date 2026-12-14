@@ -15,7 +15,7 @@ typedef struct
     double pad_roll_deg;  /* body +X azimuth when the rail is vertical */
     double wind_w[3];     /* m/s, world */
     double thrust_misalign_deg, thrust_misalign_az_deg; /* thrust axis off +Z_b, toward this body azimuth */
-    double roll_trim_cl;           /* standing roll moment coefficient (fin misalignment) */
+    double tail_cant_deg;          /* cant common to every tail fin, positive like a canard delta */
     double k_int;                  /* tail roll moment = k_int * sum of canard roll moments */
     double canard_roll_pos_deg[4]; /* phi_i of canard i: body azimuth from +X toward +Y */
 } plant_config_t;

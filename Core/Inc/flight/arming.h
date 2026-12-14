@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "control/att_ctrl.h"
 #include "flight/flight_sm.h"
 
 /* Canard lock command and the gate on the controller driving the canards; arming is one-way per flight.
@@ -43,8 +44,9 @@ typedef struct
 
 void ctrl_arm_init(ctrl_arm_t *a, const ctrl_arm_config_t *cfg);
 
-/* One control tick. Returns true while ARMED, when the canards may be driven. */
-bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in);
+/* One control tick; returns what the controller may drive: ARMED while ARMED, ROLL_HOLD while PREARM in
+ * ACCELERATION or FREE_FLIGHT with the lock cleared and the ground interlocks passed, OFF otherwise. */
+att_ctrl_mode_t ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in);
 
 /* Canard lock command for the last tick stepped: open outside STANDBY. */
 bool ctrl_arm_lock_open(const ctrl_arm_t *a);

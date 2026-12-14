@@ -22,6 +22,8 @@ attitude_config_t attitude_config_default(void)
         .gyro_bias_tau_s     = 5.0f,
         .still_rate_max_rads = 5.0f * DEG2RAD,
         .still_tilt_rad      = 0.1f * DEG2RAD,
+        .still_dir_tau_s     = 0.5f,
+        .still_learn_delay_s = 0.6f,
         .still_mag_tol       = 0.05f,
         .still_time_s        = 3.0f,
     };
@@ -39,6 +41,7 @@ void attitude_init(attitude_t *est, const attitude_config_t *cfg)
     est->last_good_q         = quat_identity();
     est->calib.mag_mean      = GRAVITY;
     est->still_need_ticks    = (uint32_t)(est->cfg.still_time_s / est->cfg.dt_s + 0.5f);
+    est->learn_delay_ticks   = (uint32_t)(est->cfg.still_learn_delay_s / est->cfg.dt_s + 0.5f);
     est->mahony.ref_mag_h[0] = 1.0f;
 }
 
@@ -108,9 +111,16 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
     bool quiet = mag > 0.0f && fabsf(mag - g_ref) <= c->still_mag_tol * g_ref;
     for (int i = 0; i < 3; i++) quiet = quiet && fabsf(gyro[i]) <= c->still_rate_max_rads;
 
-    float u[3] = {0};
-    if (mag > 0.0f)
-        for (int i = 0; i < 3; i++) u[i] = acc[i] / mag;
+    /* Low-passed: a per-sample tilt test over 3 s fails on one noise spike among 1500 samples. */
+    if (mag > 0.0f) {
+        const float a = est->still_dir_valid ? c->dt_s / fmaxf(c->still_dir_tau_s, c->dt_s) : 1.0f;
+        for (int i = 0; i < 3; i++) est->still_dir[i] += a * (acc[i] / mag - est->still_dir[i]);
+        est->still_dir_valid = true;
+    }
+    const float dir_norm = vec3_norm(est->still_dir);
+    float u[3]           = {0};
+    if (dir_norm > 0.0f)
+        for (int i = 0; i < 3; i++) u[i] = est->still_dir[i] / dir_norm;
 
     if (quiet && est->still_anchor_valid) {
         float cross[3];
@@ -120,7 +130,7 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
 
     if (!quiet || !est->still_anchor_valid) {
         for (int i = 0; i < 3; i++) est->still_anchor[i] = u[i];
-        est->still_anchor_valid = mag > 0.0f;
+        est->still_anchor_valid = dir_norm > 0.0f;
         est->still_ticks        = 0;
         return false;
     }
@@ -128,16 +138,32 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
     return est->still_ticks >= est->still_need_ticks;
 }
 
-/* Running mean while few samples exist, then an EMA with gyro_bias_tau_s. */
+/* While still, learns the gyro sample (a running mean while few samples exist, then an EMA with
+   gyro_bias_tau_s) and publishes it to gyro_bias learn_delay_ticks to twice that later; a break discards
+   what is not yet published. */
 static void gyro_bias_update(attitude_t *est, const attitude_input_t *in, const float acc[3])
 {
-    if (!in->zupt_active) return;
-    if (!pad_is_still(est, in->gyro_rads, acc)) return;
+    /* The gate sees slow motion only after its low-pass delay; samples before it must never be published. */
+    if (!in->zupt_active || !pad_is_still(est, in->gyro_rads, acc)) {
+        for (int i = 0; i < 3; i++) est->bias_learning.bias[i] = est->gyro_bias[i];
+        est->bias_learning.n = est->gyro_bias_n;
+        est->bias_newer      = est->bias_learning;
+        est->bias_newer_age  = 0;
+        return;
+    }
 
-    if (est->gyro_bias_n < UINT32_MAX) est->gyro_bias_n++;
-    float alpha =
-        fmaxf(1.0f / (float)est->gyro_bias_n, est->cfg.dt_s / fmaxf(est->cfg.gyro_bias_tau_s, est->cfg.dt_s));
-    for (int i = 0; i < 3; i++) est->gyro_bias[i] += alpha * (in->gyro_rads[i] - est->gyro_bias[i]);
+    if (est->bias_learning.n < UINT32_MAX) est->bias_learning.n++;
+    const float alpha = fmaxf(1.0f / (float)est->bias_learning.n,
+                              est->cfg.dt_s / fmaxf(est->cfg.gyro_bias_tau_s, est->cfg.dt_s));
+    for (int i = 0; i < 3; i++)
+        est->bias_learning.bias[i] += alpha * (in->gyro_rads[i] - est->bias_learning.bias[i]);
+
+    if (++est->bias_newer_age >= est->learn_delay_ticks) {
+        for (int i = 0; i < 3; i++) est->gyro_bias[i] = est->bias_newer.bias[i];
+        est->gyro_bias_n    = est->bias_newer.n;
+        est->bias_newer     = est->bias_learning;
+        est->bias_newer_age = 0;
+    }
 }
 
 bool attitude_imu_lost(const attitude_t *est)

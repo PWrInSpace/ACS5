@@ -37,9 +37,9 @@ enumeration, no messages, no LED activity. Check the Y1 assembly and C34/C35
 2. After start-up: lock sequence (open 3 s → closed), canards neutral, no servo
    movement in STANDBY.
 3. LED_1 (PA8) blinks with the telemetry; the servos do not twitch with it.
-4. A knock on the board can trigger launch detection: the lock opens for about 1 s
-   until the false launch is undone, then closes again. The servos stay neutral
-   throughout.
+4. A jolt on the board can trigger launch detection: the lock opens for about 1 s
+   until the false launch is undone, then closes again. The servos stay neutral:
+   the canards hold roll only above the altitude floor.
 
 ## Results
 
