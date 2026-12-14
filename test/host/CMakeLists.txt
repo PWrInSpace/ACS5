@@ -89,6 +89,7 @@ acs5_host_test(test_trapezoid       control/trapezoid.c)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
 acs5_host_test(sim/test_aero_file   LIBS sim_lib)
+acs5_host_test(sim/test_kv_text     LIBS sim_lib)
 acs5_host_test(sim/test_plant       LIBS sim_lib)
 acs5_host_test(sim/test_mixer_plant control/mixer_x.c LIBS sim_lib)
 acs5_host_test(sim/test_dispersion  LIBS sim_lib)

@@ -2,7 +2,11 @@
 
 import re
 from pathlib import Path
+from typing import Any
 
+import numpy as np
+
+from acs5_aero.export import SCALARS, TABLES
 from acs5_aero.rocket import FinSet
 
 AERO_DIR = Path(__file__).parent.parent
@@ -42,3 +46,19 @@ def write_variant(src: Path, directory: Path, *replacements: tuple[str, str]) ->
     out = directory / "rocket.toml"
     out.write_text(text)
     return out
+
+
+def read_aero(path: Path) -> dict[str, Any]:
+    """Scalars and tables (column name -> array) of a .aero file written by write_aero; no validation."""
+    lines = iter(path.read_text().splitlines()[1:])
+    result: dict[str, Any] = {}
+    for key in SCALARS:
+        _, value = next(lines).split(" ")
+        result[key] = value if key == "name" else float(value)
+    for name, columns in TABLES:
+        rows = int(next(lines).split(" ")[2])
+        next(lines)
+        data = np.array([[float(x) for x in next(lines).split(" ")] for _ in range(rows)])
+        next(lines)
+        result[name] = {c: data[:, j] for j, c in enumerate(columns)}
+    return result

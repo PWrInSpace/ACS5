@@ -56,7 +56,6 @@ static void test_keys_in_any_order(void)
 static void test_rejections(void)
 {
     check_rejected("magic", "acs5_aero 1\n", "not a dispersion file");
-    check_rejected("version", "acs5_dispersion 2\n", "unsupported format version");
     check_rejected("CRLF", "acs5_dispersion 1\r\n", "CRLF");
     check_rejected("unknown key", HEADER "wind_speed 3\n", "unknown key 'wind_speed'");
     check_rejected("twice", HEADER "cd_scale 1.1\ncd_scale 1.2\n", "cd_scale: given twice");
@@ -64,10 +63,7 @@ static void test_rejections(void)
     check_rejected("negative wind", HEADER "wind_mps -1\n", "outside [0, 50]");
     check_rejected("rail at 90", HEADER "rail_tilt_deg 90\n", "outside [0, 89]");
     check_rejected("comma", HEADER "cd_scale 1,1\n", "is not a decimal number");
-    check_rejected("nan", HEADER "cd_scale nan\n", "is not a decimal number");
     check_rejected("no value", HEADER "cd_scale\n", "expected '<key> <value>'");
-    check_rejected("no final newline", HEADER "cd_scale 1.1", "missing newline");
-    check_rejected("empty", "", "missing newline");
     check_rejected("delay above 4 ms", HEADER "imu_delay_ms 4.5\n", "outside [0, 4]");
     check_rejected("zero accel noise scale", HEADER "accel_noise_scale 0\n", "outside (0, 10]");
 }

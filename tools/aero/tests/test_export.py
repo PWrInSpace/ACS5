@@ -4,11 +4,12 @@ from typing import Any
 
 import numpy as np
 import pytest
+from helpers import read_aero
 
 from acs5_aero import export
 from acs5_aero.barrowman import fin_cp_x
 from acs5_aero.errors import AeroError
-from acs5_aero.export import MACH_GRID, _aero_row, _mass_row, read_aero, write_aero
+from acs5_aero.export import MACH_GRID, _aero_row, _mass_row, write_aero
 from acs5_aero.motor import Motor
 from acs5_aero.rocket import Rocket
 from acs5_aero.roll import fin_mac_radius_m, roll_forcing_per_fin
@@ -114,89 +115,6 @@ def test_mass_never_increases(data: dict[str, Any]) -> None:
 
 def test_last_thrust_is_motor_thrust_at_burnout(data: dict[str, Any], nominal_motor: Motor) -> None:
     assert data["mass"]["thrust_n"][-1] == nominal_motor.thrust(nominal_motor.burn_time_s)
-
-
-def _rewrite(src: Path, dst: Path, old: str, new: str, count: int = 1) -> Path:
-    text = src.read_text()
-    assert old in text
-    dst.write_text(text.replace(old, new, count))
-    return dst
-
-
-def test_read_rejects_wrong_version(aero_path: Path, tmp_path: Path) -> None:
-    bad = _rewrite(aero_path, tmp_path / "v.aero", "acs5_aero 3\n", "acs5_aero 2\n")
-    with pytest.raises(AeroError, match="version"):
-        read_aero(bad)
-
-
-def test_read_rejects_malformed_line(aero_path: Path, tmp_path: Path) -> None:
-    bad = _rewrite(aero_path, tmp_path / "m.aero", "ref_area_m2 ", "ref_area_m2 x")
-    with pytest.raises(AeroError, match=r"m\.aero:\d+"):
-        read_aero(bad)
-
-
-def test_read_rejects_comma_decimal(aero_path: Path, tmp_path: Path) -> None:
-    lines = aero_path.read_text().splitlines(keepends=True)
-    i = next(k for k, line in enumerate(lines) if line.startswith("ref_diameter_m "))
-    lines[i] = "ref_diameter_m 0,098\n"
-    bad = tmp_path / "c.aero"
-    bad.write_text("".join(lines))
-    with pytest.raises(AeroError):
-        read_aero(bad)
-
-
-def test_read_rejects_row_count_mismatch(aero_path: Path, tmp_path: Path) -> None:
-    bad = _rewrite(aero_path, tmp_path / "r.aero", "table aero 17\n", "table aero 18\n")
-    with pytest.raises(AeroError, match="row"):
-        read_aero(bad)
-
-
-def _replace_line(src: Path, dst: Path, index: int, line: str) -> Path:
-    lines = src.read_text().splitlines()
-    lines[index] = line
-    dst.write_text("\n".join(lines) + "\n")
-    return dst
-
-
-def _row_index(path: Path, table: str, row: int) -> int:
-    lines = path.read_text().splitlines()
-    return lines.index(next(line for line in lines if line.startswith(f"table {table} "))) + 2 + row
-
-
-def test_read_accepts_shorter_aero_table(aero_path: Path, tmp_path: Path) -> None:
-    lines = aero_path.read_text().splitlines()
-    del lines[_row_index(aero_path, "aero", 16)]
-    lines[lines.index("table aero 17")] = "table aero 16"
-    shorter = tmp_path / "s.aero"
-    shorter.write_text("\n".join(lines) + "\n")
-    assert read_aero(shorter)["aero"]["mach"][-1] == 0.75
-
-
-@pytest.mark.parametrize(
-    ("table", "row", "value"),
-    [("aero", 0, "0.05"), ("aero", 3, "0.3"), ("mass", 0, "0.01"), ("mass", 2, "0.0")],
-)
-def test_read_rejects_bad_key_column(aero_path: Path, tmp_path: Path, table: str, row: int, value: str) -> None:
-    i = _row_index(aero_path, table, row)
-    fields = aero_path.read_text().splitlines()[i].split(" ")
-    fields[0] = value
-    bad = _replace_line(aero_path, tmp_path / "k.aero", i, " ".join(fields))
-    with pytest.raises(AeroError, match=rf"{table}\.(mach|t_s) must start at 0\.0 and increase strictly"):
-        read_aero(bad)
-
-
-def test_read_rejects_truncated_file(aero_path: Path, tmp_path: Path) -> None:
-    bad = tmp_path / "t.aero"
-    bad.write_text(aero_path.read_text().rsplit("end\n", 1)[0])
-    with pytest.raises(AeroError):
-        read_aero(bad)
-
-
-def test_read_rejects_trailing_content(aero_path: Path, tmp_path: Path) -> None:
-    bad = tmp_path / "x.aero"
-    bad.write_text(aero_path.read_text() + "extra 1.0\n")
-    with pytest.raises(AeroError):
-        read_aero(bad)
 
 
 def test_write_rejects_name_longer_than_the_c_reader_takes(

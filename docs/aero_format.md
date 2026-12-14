@@ -8,8 +8,8 @@ simulator:
 uv run --project tools/aero acs5-aero build tools/aero/rockets/nominal.toml -o build/aero/nominal.aero
 ```
 
-The writer and a reference reader are `write_aero` and `read_aero` in
-`tools/aero/src/acs5_aero/export.py`.
+The writer is `write_aero` in `tools/aero/src/acs5_aero/export.py`; the reader that enforces
+the rules below is the simulator's `test/host/sim/aero_file.c`.
 
 ## Conventions
 

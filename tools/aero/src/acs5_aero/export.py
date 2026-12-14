@@ -1,9 +1,7 @@
 """The .aero file: aerodynamic and mass tables of a rocket for the host simulator (docs/aero_format.md)."""
 
 import math
-import re
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -13,7 +11,7 @@ from acs5_aero.drag import drag
 from acs5_aero.errors import AeroError
 from acs5_aero.mass import mass_props
 from acs5_aero.motor import Motor
-from acs5_aero.rocket import NAME_PATTERN, Rocket, check_name
+from acs5_aero.rocket import Rocket, check_name
 from acs5_aero.roll import fin_mac_radius_m, roll_damping, roll_forcing_per_fin
 
 FORMAT_VERSION = 3
@@ -53,9 +51,6 @@ AERO_COLUMNS = (
 )
 MASS_COLUMNS = ("t_s", "thrust_n", "mass_kg", "x_cg_m", "ixx_kgm2", "iyy_kgm2")
 TABLES = (("aero", AERO_COLUMNS), ("mass", MASS_COLUMNS))
-
-_FLOAT = re.compile(r"[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?")
-_COUNT = re.compile(r"\d+")
 
 
 def _aero_row(rocket: Rocket, motor: Motor, mach: float) -> list[float]:
@@ -148,94 +143,3 @@ def write_aero(rocket: Rocket, motor: Motor, path: Path) -> None:
     except OSError as e:
         partial.unlink(missing_ok=True)
         raise AeroError(f"{path}: {e}") from e
-
-
-class _Reader:
-    def __init__(self, path: Path, text: str) -> None:
-        if not text.endswith("\n"):
-            raise AeroError(f"{path}: missing newline at end of file")
-        self._path = path
-        self._lines = text[:-1].split("\n")
-        self._n = 0
-
-    def error(self, message: str) -> AeroError:
-        return AeroError(f"{self._path}:{self._n}: {message}")
-
-    def fields(self, count: int, what: str) -> list[str]:
-        if self._n >= len(self._lines):
-            raise AeroError(f"{self._path}: unexpected end of file, expected {what}")
-        line = self._lines[self._n]
-        self._n += 1
-        fields = line.split(" ")
-        if len(fields) != count or "" in fields:
-            raise self.error(f"expected {what}, got {line!r}")
-        return fields
-
-    def number(self, text: str, what: str) -> float:
-        if not _FLOAT.fullmatch(text):
-            raise self.error(f"{what}: {text!r} is not a decimal number")
-        value = float(text)
-        if not math.isfinite(value):
-            raise self.error(f"{what}: {text!r} is not finite")
-        return value
-
-    def count(self, text: str, what: str) -> int:
-        if not _COUNT.fullmatch(text):
-            raise self.error(f"{what}: {text!r} is not a non-negative integer")
-        return int(text)
-
-    def finish(self) -> None:
-        if self._n != len(self._lines):
-            self._n += 1
-            raise self.error("content after the last table")
-
-
-def read_aero(path: Path) -> dict[str, Any]:
-    """Read a .aero file into scalars and tables (column name -> array); raises AeroError."""
-    path = Path(path)
-    try:
-        text = path.read_bytes().decode("ascii")
-    except (OSError, UnicodeDecodeError) as e:
-        raise AeroError(f"{path}: {e}") from e
-    r = _Reader(path, text)
-
-    magic, version = r.fields(2, f"'{MAGIC} <version>'")
-    if magic != MAGIC:
-        raise r.error(f"not a .aero file (starts with {magic!r})")
-    if r.count(version, "format version") != FORMAT_VERSION:
-        raise r.error(f"unsupported format version {version}, expected {FORMAT_VERSION}")
-    result: dict[str, Any] = {}
-
-    for key in SCALARS:
-        got, text = r.fields(2, f"'{key} <value>'")
-        if got != key:
-            raise r.error(f"expected key {key!r}, got {got!r}")
-        if key == "name":
-            if not NAME_PATTERN.fullmatch(text):
-                raise r.error(f"{key}: {text!r} is not printable ASCII")
-            result[key] = text
-        else:
-            result[key] = r.number(text, key)
-
-    for name, columns in TABLES:
-        word, got, rows_text = r.fields(3, f"'table {name} <rows>'")
-        if (word, got) != ("table", name):
-            raise r.error(f"expected 'table {name} <rows>', got '{word} {got}'")
-        rows = r.count(rows_text, f"table {name} row count")
-        if r.fields(len(columns), f"{name} header") != list(columns):
-            raise r.error(f"{name} header must be '{' '.join(columns)}'")
-        data = np.empty((rows, len(columns)))
-        for i in range(rows):
-            fields = r.fields(len(columns), f"{name} row {i + 1} of {rows} ({len(columns)} numbers)")
-            data[i] = [r.number(f, f"{name}.{c}") for f, c in zip(fields, columns, strict=True)]
-        if r.fields(1, f"'end' after {rows} {name} rows") != ["end"]:
-            raise r.error(f"expected 'end' after {rows} {name} rows")
-        result[name] = {c: data[:, j].copy() for j, c in enumerate(columns)}
-
-    r.finish()
-
-    for name, columns in TABLES:
-        key = result[name][columns[0]]
-        if len(key) < 2 or key[0] != 0.0 or not np.all(np.diff(key) > 0.0):
-            raise AeroError(f"{path}: {name}.{columns[0]} must start at 0.0 and increase strictly over at least 2 rows")
-    return result

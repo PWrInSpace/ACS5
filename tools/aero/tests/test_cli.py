@@ -2,11 +2,10 @@ import re
 from pathlib import Path
 
 import pytest
-from helpers import MINIMAL, NOMINAL, write_variant
+from helpers import MINIMAL, NOMINAL, read_aero, write_variant
 
 from acs5_aero import cli
 from acs5_aero.checks import CheckReport
-from acs5_aero.export import read_aero
 
 
 def test_build_nominal_writes_file(
