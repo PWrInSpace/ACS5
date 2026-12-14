@@ -1,4 +1,5 @@
-// Log record sealing and CRC; with "write <file>" also emits a sample log for the decoder test.
+// Log record sealing and CRC; "write <file>" emits a sample log and "names <file>" the enum names
+// for the decoder test.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -128,9 +129,24 @@ static int write_sample(const char *path)
     return fclose(f) == 0 ? 0 : 1;
 }
 
+/* One "<table> <value> <name>" line per value of each logged enum, up to its first UNKNOWN. */
+static int write_names(const char *path)
+{
+    FILE *f = fopen(path, "w");
+    if (!f) return 1;
+    for (int v = 0; strcmp(flight_state_name((flight_state_t)v), "UNKNOWN") != 0; v++)
+        fprintf(f, "state %d %s\n", v, flight_state_name((flight_state_t)v));
+    for (int v = 0; strcmp(att_ctrl_phase_name((att_ctrl_phase_t)v), "UNKNOWN") != 0; v++)
+        fprintf(f, "ctrl_phase %d %s\n", v, att_ctrl_phase_name((att_ctrl_phase_t)v));
+    for (int v = 0; strcmp(ctrl_arm_state_name((ctrl_arm_state_t)v), "UNKNOWN") != 0; v++)
+        fprintf(f, "ctrl_arm %d %s\n", v, ctrl_arm_state_name((ctrl_arm_state_t)v));
+    return fclose(f) == 0 ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 3 && strcmp(argv[1], "write") == 0) return write_sample(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "names") == 0) return write_names(argv[2]);
     test_crc32_check_value();
     test_sealed_record_is_valid();
     test_any_flipped_bit_is_caught();

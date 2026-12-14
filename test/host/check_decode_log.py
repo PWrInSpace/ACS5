@@ -24,6 +24,16 @@ def _sealed(body: bytes) -> bytes:
 
 
 buf = pathlib.Path(sys.argv[1]).read_bytes()
+
+# Every logged enum value the firmware names, and no other, has the same name in the decoder.
+c_tables: dict[str, dict[int, str]] = {"state": {}, "ctrl_phase": {}, "ctrl_arm": {}}
+for line in pathlib.Path(sys.argv[2]).read_text().splitlines():
+    table, value, name = line.split(" ")
+    c_tables[table][int(value)] = name
+py_tables = {"state": decode_log.STATES, "ctrl_phase": decode_log.PHASES, "ctrl_arm": decode_log.ARM_STATES}
+for table, names in c_tables.items():
+    assert names and names == py_tables[table], (table, names, py_tables[table])
+
 raw, (records, gaps, corrupt, tail) = _drain(buf)
 rows: list[dict[str, Any]] = [dict(zip(decode_log.COLUMNS, r, strict=True)) for r in raw]
 

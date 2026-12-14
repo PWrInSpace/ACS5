@@ -75,7 +75,7 @@ acs5_host_test(test_estimator_policy flight/estimator_policy.c)
 acs5_host_test(test_flight_sm       flight/flight_sm.c)
 acs5_host_test(test_flight_pipeline LIBS flight_core_lib sim_lib)
 acs5_host_test(test_geo_ned         utils/geo_ned.c)
-acs5_host_test(test_log_record      log/log_record.c)
+acs5_host_test(test_log_record      log/log_record.c LIBS flight_core_lib)
 acs5_host_test(test_mixer_x         control/mixer_x.c)
 acs5_host_test(test_ms5611_math     sensor_drivers/baro/ms5611_math.c)
 acs5_host_test(test_mmc5983ma_math  sensor_drivers/mag/mmc5983ma_math.c)
@@ -113,9 +113,12 @@ find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 add_test(NAME log_sample_write
          COMMAND test_log_record write ${CMAKE_CURRENT_BINARY_DIR}/sample_log.bin)
 set_tests_properties(log_sample_write PROPERTIES FIXTURES_SETUP log_sample TIMEOUT 60)
+add_test(NAME log_enum_names_write
+         COMMAND test_log_record names ${CMAKE_CURRENT_BINARY_DIR}/log_enum_names.txt)
+set_tests_properties(log_enum_names_write PROPERTIES FIXTURES_SETUP log_sample TIMEOUT 60)
 add_test(NAME decode_log
          COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/check_decode_log.py
-                 ${CMAKE_CURRENT_BINARY_DIR}/sample_log.bin)
+                 ${CMAKE_CURRENT_BINARY_DIR}/sample_log.bin ${CMAKE_CURRENT_BINARY_DIR}/log_enum_names.txt)
 set_tests_properties(decode_log PROPERTIES FIXTURES_REQUIRED log_sample TIMEOUT 60)
 
 # The aero model build, its tests and the simulator runs on its output need uv (tools/aero).
