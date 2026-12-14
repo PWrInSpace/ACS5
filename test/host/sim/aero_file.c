@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define AERO_FORMAT_VERSION 2
+#define AERO_FORMAT_VERSION 3
 #define COUNT(a)            (sizeof(a) / sizeof((a)[0]))
 
 typedef struct
@@ -34,10 +34,18 @@ static const column_t SCALARS[] = {
 };
 
 static const column_t AERO_COLUMNS[] = {
-    COLUMN(aero_row_t, mach),     COLUMN(aero_row_t, nose_cna),    COLUMN(aero_row_t, nose_x_cp_m),
-    COLUMN(aero_row_t, tail_cna), COLUMN(aero_row_t, tail_x_cp_m), COLUMN(aero_row_t, canard_fin_cna),
-    COLUMN(aero_row_t, tail_clp), COLUMN(aero_row_t, canard_clp),  COLUMN(aero_row_t, canard_roll_forcing),
-    COLUMN(aero_row_t, cd_off),   COLUMN(aero_row_t, cd_on),
+    COLUMN(aero_row_t, mach),
+    COLUMN(aero_row_t, nose_cna),
+    COLUMN(aero_row_t, nose_x_cp_m),
+    COLUMN(aero_row_t, tail_cna),
+    COLUMN(aero_row_t, tail_x_cp_m),
+    COLUMN(aero_row_t, canard_fin_cna),
+    COLUMN(aero_row_t, tail_clp),
+    COLUMN(aero_row_t, canard_clp),
+    COLUMN(aero_row_t, canard_roll_forcing),
+    COLUMN(aero_row_t, tail_roll_forcing),
+    COLUMN(aero_row_t, cd_off),
+    COLUMN(aero_row_t, cd_on),
 };
 
 static const column_t MASS_COLUMNS[] = {

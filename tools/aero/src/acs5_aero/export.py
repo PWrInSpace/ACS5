@@ -16,7 +16,7 @@ from acs5_aero.motor import Motor
 from acs5_aero.rocket import NAME_PATTERN, Rocket, check_name
 from acs5_aero.roll import fin_mac_radius_m, roll_damping, roll_forcing_per_fin
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 MAX_NAME_CHARS = 63  # limits of the C reader, test/host/sim/aero_file.h
 MAX_ROWS = 256
 MAGIC = "acs5_aero"
@@ -47,6 +47,7 @@ AERO_COLUMNS = (
     "tail_clp",
     "canard_clp",
     "canard_roll_forcing",
+    "tail_roll_forcing",
     "cd_off",
     "cd_on",
 )
@@ -73,6 +74,7 @@ def _aero_row(rocket: Rocket, motor: Motor, mach: float) -> list[float]:
         roll_damping(rocket.tail, rocket, mach),
         roll_damping(canards, rocket, mach),
         roll_forcing_per_fin(canards, rocket, mach),
+        rocket.tail.count * roll_forcing_per_fin(rocket.tail, rocket, mach),
         drag(rocket, motor, mach, altitude, motor_on=False).total,
         drag(rocket, motor, mach, altitude, motor_on=True).total,
     ]

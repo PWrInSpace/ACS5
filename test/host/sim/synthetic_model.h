@@ -35,6 +35,7 @@ static inline void synthetic_model(aero_model_t *m, plant_config_t *cfg)
                           .tail_clp            = -50.0,
                           .canard_clp          = -2.6,
                           .canard_roll_forcing = 0.84,
+                          .tail_roll_forcing   = 5.0,
                           .cd_off              = 0.5,
                           .cd_on               = 0.46,
     };

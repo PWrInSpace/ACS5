@@ -94,7 +94,7 @@ static void aero_loads(const plant_config_t *cfg, const aero_row_t *r, const dou
     }
     moment[2] += (1.0 + cfg->k_int) * roll_forcing +
                  0.5 * rho * speed * s * d * d * (r->tail_clp + r->canard_clp) * w[2] +
-                 qbar_s * d * cfg->roll_trim_cl;
+                 qbar_s * d * r->tail_roll_forcing * cfg->tail_cant_deg * SIM_DEG2RAD;
 }
 
 static bool derivative(const plant_config_t *cfg, const double delta[4], double t, bool on_rail,

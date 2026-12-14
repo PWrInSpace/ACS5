@@ -9,7 +9,7 @@
 typedef struct
 {
     double mach, nose_cna, nose_x_cp_m, tail_cna, tail_x_cp_m, canard_fin_cna, tail_clp, canard_clp,
-        canard_roll_forcing, cd_off, cd_on;
+        canard_roll_forcing, tail_roll_forcing, cd_off, cd_on;
 } aero_row_t;
 
 typedef struct

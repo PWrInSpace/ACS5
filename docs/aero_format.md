@@ -56,8 +56,8 @@ canard_stall_deg <real>
 canard_x_cp_m <real>
 canard_mac_radius_m <real>
 table aero <rows>
-mach nose_cna nose_x_cp_m tail_cna tail_x_cp_m canard_fin_cna tail_clp canard_clp canard_roll_forcing cd_off cd_on
-<rows lines of 11 reals>
+mach nose_cna nose_x_cp_m tail_cna tail_x_cp_m canard_fin_cna tail_clp canard_clp canard_roll_forcing tail_roll_forcing cd_off cd_on
+<rows lines of 12 reals>
 end
 table mass <rows>
 t_s thrust_n mass_kg x_cg_m ixx_kgm2 iyy_kgm2
@@ -68,7 +68,7 @@ end
 A reader also rejects a file in which a table has fewer than 2 rows or its first
 column (`mach`, `t_s`) does not start at 0 and increase strictly.
 
-`version` is 2. Any change to the keys, columns, their order or their meaning
+`version` is 3. Any change to the keys, columns, their order or their meaning
 increments it; a reader rejects a version it does not know.
 
 ## Scalars
@@ -102,6 +102,7 @@ nearest to k·0.05). The rocket always has four canards in X layout, 90° apart.
 | `tail_clp` | — | roll damping of the whole tail set, negative |
 | `canard_clp` | — | roll damping of the whole canard set (undeflected), negative |
 | `canard_roll_forcing` | 1/rad | roll moment of one canard per radian of its local angle α_i |
+| `tail_roll_forcing` | 1/rad | roll moment of the whole tail set per radian of a cant common to every tail fin |
 | `cd_off` | — | zero-lift drag coefficient, motor not burning |
 | `cd_on` | — | zero-lift drag coefficient, motor burning (base area reduced by the motor cross-section) |
 
@@ -124,7 +125,7 @@ there:
 
     N = q̄·S·CNα·α,   α = atan2(|w|, axial flow),   force along w
 
-The body tube carries no lift term. Tail fins are uncanted.
+The body tube carries no lift term. A tail fin cant changes only the roll moment (below).
 
 Each canard i acts at `canard_x_cp_m`, `canard_mac_radius_m` from the axis.
 Its deflection δ_i is positive when it produces a positive roll moment. n_i is
@@ -148,7 +149,11 @@ Roll moment of canard i, from its normal force at `canard_mac_radius_m`:
     L_i = N_i·canard_mac_radius_m = q̄·S·d·canard_roll_forcing·α_i
 
 `canard_roll_forcing` = `canard_fin_cna`·`canard_mac_radius_m`/`ref_diameter_m`.
-The tail fins produce no roll forcing.
+A cant ε common to every tail fin, positive in the sense of a positive canard δ, gives
+
+    L_tail_cant = q̄·S·d·tail_roll_forcing·ε
+
+`tail_roll_forcing` = n·CNα₁·r_mac/d over the n tail fins, with CNα₁ the slope of one tail fin and r_mac its spanwise area centroid radius, as for the canards.
 
 Roll damping of each fin set comes only from its C_lp column (`tail_clp`,
 `canard_clp`):

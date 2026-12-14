@@ -9,10 +9,10 @@
 
 #include "aero_file.h"
 
-#define AERO_NCOL 11
+#define AERO_NCOL 12
 #define MASS_NCOL 6
 
-#define L_MAGIC "acs5_aero 2\n"
+#define L_MAGIC "acs5_aero 3\n"
 #define L_NAME  "name test-rocket\n"
 #define L_SCALARS_1          \
     "ref_diameter_m 0.102\n" \
@@ -28,13 +28,13 @@
 #define L_AERO_TABLE "table aero 2\n"
 #define L_AERO_HEAD                                                  \
     "mach nose_cna nose_x_cp_m tail_cna tail_x_cp_m canard_fin_cna " \
-    "tail_clp canard_clp canard_roll_forcing cd_off cd_on\n"
+    "tail_clp canard_clp canard_roll_forcing tail_roll_forcing cd_off cd_on\n"
 #define L_AERO_0                                                               \
     "0.0 2.0 0.1864 17.427828073498095 1.5793333333333333 1.2162177827571694 " \
-    "-49.62006182171864 -2.6367184377663877 0.8791021584813408 "               \
+    "-49.62006182171864 -2.6367184377663877 0.8791021584813408 5.25 "          \
     "0.49763424383868243 0.4640010258456028\n"
-#define L_AERO_1     "0.1 2.5 0.19 17.5 1.6 1.25 -50.5 -2.75 0.9 0.45 0.42\n"
-#define L_AERO_2     "0.2 2.5 0.19 17.5 1.6 1.25 -50.5 -2.75 0.9 0.45 0.42\n"
+#define L_AERO_1     "0.1 2.5 0.19 17.5 1.6 1.25 -50.5 -2.75 0.9 5.5 0.45 0.42\n"
+#define L_AERO_2     "0.2 2.5 0.19 17.5 1.6 1.25 -50.5 -2.75 0.9 5.5 0.45 0.42\n"
 #define L_MASS_TABLE "table mass 2\n"
 #define L_MASS_HEAD  "t_s thrust_n mass_kg x_cg_m ixx_kgm2 iyy_kgm2\n"
 #define L_MASS_0                                                           \
@@ -50,15 +50,15 @@ static const char VALID[] = L_MAGIC L_NAME L_SCALARS_1 L_LENGTH L_RAIL L_SCALARS
 
 static const double AERO_WANT[2][AERO_NCOL] = {
     {0.0, 2.0, 0.1864, 17.427828073498095, 1.5793333333333333, 1.2162177827571694, -49.62006182171864,
-     -2.6367184377663877, 0.8791021584813408, 0.49763424383868243, 0.4640010258456028},
-    {0.1, 2.5, 0.19, 17.5, 1.6, 1.25, -50.5, -2.75, 0.9, 0.45, 0.42},
+     -2.6367184377663877, 0.8791021584813408, 5.25, 0.49763424383868243, 0.4640010258456028},
+    {0.1, 2.5, 0.19, 17.5, 1.6, 1.25, -50.5, -2.75, 0.9, 5.5, 0.45, 0.42},
 };
 static const double MASS_WANT[2][MASS_NCOL] = {
     {0.0, 289.25, 5.111433680449046, 1.180339136371156, 1.193222864107719e-2, 1.3124694044679683},
     {0.5, 63.4451807228912, 4.3644336804490464, 1.1115923785787738, 0.011659947141077188, 1.1677247721041712},
 };
 
-_Static_assert(sizeof(aero_row_t) == AERO_NCOL * sizeof(double), "aero_row_t is 11 doubles");
+_Static_assert(sizeof(aero_row_t) == AERO_NCOL * sizeof(double), "aero_row_t is 12 doubles");
 _Static_assert(sizeof(mass_row_t) == MASS_NCOL * sizeof(double), "mass_row_t is 6 doubles");
 
 static aero_model_t model;
@@ -144,14 +144,15 @@ static void test_rejections(void)
     } cases[] = {
         {"magic", L_MAGIC, "acs5_aerx 2\n", 1},
         {"version 1", L_MAGIC, "acs5_aero 1\n", 1},
-        {"version 3", L_MAGIC, "acs5_aero 3\n", 1},
+        {"version 2", L_MAGIC, "acs5_aero 2\n", 1},
+        {"version 4", L_MAGIC, "acs5_aero 4\n", 1},
         {"missing key", L_LENGTH, "", 5},
         {"keys out of order", L_LENGTH L_RAIL, L_RAIL L_LENGTH, 5},
         {"double space", "ref_area_m2 ", "ref_area_m2  ", 4},
         {"trailing space", "site_altitude_m 120.5\n", "site_altitude_m 120.5 \n", 7},
         {"blank line", "ref_diameter_m 0.102\n", "ref_diameter_m 0.102\n\n", 4},
         {"decimal comma in scalar", "canard_stall_deg 12.5", "canard_stall_deg 12,5", 9},
-        {"decimal comma in cell", L_AERO_1, "0,1 2.5 0.19 17.5 1.6 1.25 -50.5 -2.75 0.9 0.45 0.42\n", 15},
+        {"decimal comma in cell", L_AERO_1, "0,1 2.5 0.19 17.5 1.6 1.25 -50.5 -2.75 0.9 5.5 0.45 0.42\n", 15},
         {"nan", "site_altitude_m 120.5", "site_altitude_m nan", 7},
         {"inf", L_RAIL, "rail_length_m inf\n", 6},
         {"overflow to inf", " 17.5 ", " 1e999 ", 15},

@@ -303,12 +303,12 @@ static void test_roll(void)
     CHECK(step(delta, 1));
     CHECK_NEAR(p.diag.moment_b[2], 0.5 * l_canards, 1e-9 * l_canards);
 
-    cfg.roll_trim_cl = 0.01;
+    cfg.tail_cant_deg = 0.25;
     in_flight(vel_w, Q_IDENTITY);
     p.w_b[2] = 2.0;
     CHECK(step(ZERO_DELTA, 1));
-    const double want =
-        qbar * s * d * 0.01 + 0.5 * air.rho_kgm3 * 100.0 * s * d * d * (r->tail_clp + r->canard_clp) * 2.0;
+    const double want = qbar * s * d * r->tail_roll_forcing * 0.25 * SIM_DEG2RAD +
+                        0.5 * air.rho_kgm3 * 100.0 * s * d * d * (r->tail_clp + r->canard_clp) * 2.0;
     CHECK_NEAR(p.diag.moment_b[2], want, 1e-9 * fabs(want));
 }
 
