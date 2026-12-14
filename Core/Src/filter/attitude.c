@@ -80,28 +80,12 @@ static void calib_push(attitude_t *est, const float a[3])
     }
 }
 
-void attitude_reset(attitude_t *est)
-{
-    est->vel[0] = est->vel[1] = est->vel[2] = 0.0f;
-    est->pos[0]                             = 0.0f;
-    est->pos[1]                             = 0.0f;
-    if (est->last_good_baro_alt_valid) est->pos[2] = est->last_good_baro_alt;
-
-    est->buf_idx         = 0;
-    est->buf_count       = 0;
-    est->imu_stale_ticks = 0;
-    for (int i = 0; i < 3; i++) est->last_good_acc_original[i] = 0.0f;
-
-    est->ang_vel[0] = est->ang_vel[1] = est->ang_vel[2] = 0.0f;
-    /* Learned state survives: the accel bias converges over about 100 s, longer than the reset period. */
-}
-
 /* True after still_time_s of continuous stillness. Gravity direction catches slow tilts;
  * the rate gate catches rotation about the vertical, which gravity cannot see. */
 static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3])
 {
     const attitude_config_t *c = &est->cfg;
-    /* Right after attitude_reset the ring holds a few samples, too noisy to judge. */
+    /* Right after power-up the ring holds a few samples, too noisy to judge. */
     if (est->buf_count < c->n_avg) return est->still_ticks >= est->still_need_ticks;
 
     const float g_ref = est->calib.done ? est->calib.mag_mean : GRAVITY;
@@ -343,10 +327,8 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     for (int i = 0; i < 3; i++) est->vel[i] += est->acc[i] * dt;
 
     if (in->zupt_active) {
-        est->vel[0] = 0.0f;
-        est->vel[1] = 0.0f;
-        est->pos[0] = 0.0f;
-        est->pos[1] = 0.0f;
+        est->vel[0] = est->vel[1] = est->vel[2] = 0.0f;
+        est->pos[0] = est->pos[1] = 0.0f;
     }
 
     if (est->baro_inited && in->baro_vel_valid && isfinite(in->baro_vel_z)) {

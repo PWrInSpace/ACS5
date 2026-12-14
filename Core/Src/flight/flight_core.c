@@ -106,7 +106,7 @@ static attitude_input_t build_est_input(const flight_core_t *c, const flight_cor
        last accepted sample only after the datum accepted one: it rejects the first pad sample. */
     e.baro_valid     = c->baro_accepted && in->baro_age_us < BARO_MAX_AGE_US;
     e.baro_vel_z     = c->sm.baro_vel_z;
-    e.baro_vel_valid = estimator_baro_vel_valid(c->sm.state, c->datum.set, in->baro_age_us < BARO_MAX_AGE_US);
+    e.baro_vel_valid = estimator_baro_vel_valid(c->sm.state, in->baro_age_us < BARO_MAX_AGE_US);
     return e;
 }
 

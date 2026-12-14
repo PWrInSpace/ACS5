@@ -121,9 +121,5 @@ void attitude_update(attitude_t *est, const attitude_input_t *in);
 /* True once the IMU has been stale longer than imu_max_stale_s: q, vel and pos are frozen. */
 bool attitude_imu_lost(const attitude_t *est);
 
-/* Soft standby reset: clears kinematics and the accel ring; keeps quat, calib, biases and the
- * Mahony integral. */
-void attitude_reset(attitude_t *est);
-
 /* ZYX Euler angles [rad] of the current attitude, for logging; out[2] is roll about body Z. */
 void attitude_euler(const attitude_t *est, float out[3]);

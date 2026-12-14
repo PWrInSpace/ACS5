@@ -157,12 +157,6 @@ The gyro bias learns on the pad only after `still_time_s` (3 s) of continuous st
 
 Gravity seeding reads the accelerometer as gravity, so it is gated with the corrections: an IMU stall that clears mid-coast would otherwise rebuild the attitude from the drag vector and call it valid. With nothing to rebuild from in flight, validity instead returns on the quaternion already held. A stall stops the quaternion being advanced; it does not corrupt it, and the cost is the drift accumulated over the stall. The alternative is unrecoverable loss of attitude for the rest of the flight, which holds the attitude controller in ABORT.
 
-## Flight task
-
-### Standby drift reset ordering
-
-On the pad the flight task periodically resets the attitude estimator's velocity, position and accel averaging ring to discard accumulated drift; the accel and gyro biases and the Mahony integral are kept, since the accel bias converges over about 100 s. The reset runs after the log and telemetry blocks of the same tick. `STANDBY_RESET_INTERVAL` is a whole multiple of both cadences, so resetting first would make every reset-tick log row show zeroed velocity/position and an identity attitude, losing the one sample per period that records how much drift was discarded. The reset is safe at that point because `flight_sm` reads only `az_mps2` in STANDBY and the reset leaves `acc_original` untouched.
-
 ## Memory and DMA
 
 The D-cache is off, so DMA buffers (`.dma_buf`: GNSS RX ring, FatFs windows, SD write buffer) need no cache maintenance. Enabling the D-cache requires a non-cacheable MPU region over `.dma_buf`. The control loop uses a small fraction of its 2 ms tick, so the D-cache stays off until the `busy=` telemetry on hardware shows a need.
@@ -247,7 +241,7 @@ Gusts (`test/host/sim/gust.c`): each world component, along and across the mean 
 
 Servos (`test/host/sim/servo_model.c`): each canard command goes through the flight build's pulse path (`servo_t75_math`: 1 µs pulse, per-channel limits and sign, slew limit), then the horn follows the pulse with a 30 ms first-order lag; the plant clamps it to the `.aero` maximum deflection.
 
-The closed loop does not model the IMU filter bandwidth and aliasing, sensor scale factor, misalignment, accelerometer bias or clipping; magnetometer iron effects; barometer die-temperature lag and port effects; servo hinge-moment loading, backlash and pulse quantisation; the canard lock (the canards follow their commands from the start); the flight task's standby drift reset; or loop timing jitter.
+The closed loop does not model the IMU filter bandwidth and aliasing, sensor scale factor, misalignment, accelerometer bias or clipping; magnetometer iron effects; barometer die-temperature lag and port effects; servo hinge-moment loading, backlash and pulse quantisation; the canard lock (the canards follow their commands from the start); or loop timing jitter.
 
 The metrics (`test/host/sim/metrics.c`) are measured on the plant's attitude, so estimator error counts against the controller. The commanded direction is computed from the plant, not taken from `dir_w`: `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG` made world-horizontal at the plant attitude on the rail at ignition; a wrong mapping in `maneuver_dir_w` shows up as a direction error. Definitions and thresholds are in [Acceptance](#acceptance).
 

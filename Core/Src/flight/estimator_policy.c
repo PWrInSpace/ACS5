@@ -12,15 +12,13 @@ estimator_gates_t estimator_gates(flight_state_t state, bool calib_done)
     };
 }
 
-bool estimator_baro_vel_valid(flight_state_t state, bool baro_datum_set, bool baro_recent)
+bool estimator_baro_vel_valid(flight_state_t state, bool baro_recent)
 {
     if (!baro_recent) return false;
     switch (state) {
-        /* On the pad flight_sm reports 0, which is the truth there. */
-        case FLIGHT_STATE_STANDBY:     return baro_datum_set;
         case FLIGHT_STATE_FREE_FLIGHT:
         case FLIGHT_STATE_FALLING:     return true;
-        /* flight_sm does not update baro_vel_z in boost or under the chute. */
+        /* flight_sm does not update baro_vel_z on the pad, in boost or under the chute. */
         default: return false;
     }
 }

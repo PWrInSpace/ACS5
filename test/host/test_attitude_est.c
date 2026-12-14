@@ -104,21 +104,22 @@ static void test_nan_inputs_do_not_poison(void)
     CHECK(isfinite(est.q.w) && isfinite(est.pos[2]) && isfinite(est.vel[2]));
 }
 
-static void test_reset_clears_kinematics(void)
+/* On the pad an accelerometer offset cannot integrate into velocity; altitude follows the baro. */
+static void test_zupt_holds_velocity_at_zero(void)
 {
     setup(4, 1);
 
     attitude_input_t in = level_input();
     in.baro_alt_m       = 120.0f;
     in.baro_valid       = true;
-    for (int i = 0; i < 200; i++) attitude_update(&est, &in);
+    attitude_update(&est, &in);
+    in.accel_mps2[2] += 0.05f;
+    in.zupt_active = true;
+    for (int i = 0; i < (int)SEC_TO_TICKS(30.0f); i++) attitude_update(&est, &in);
 
-    est.vel[2] = 5.0f; /* fake accumulated drift */
+    for (int i = 0; i < 3; i++) CHECK(est.vel[i] == 0.0f);
+    CHECK_NEAR(est.pos[2], 120.0f, 0.01f);
     CHECK(est.q_valid);
-    attitude_reset(&est);
-    CHECK(est.vel[2] == 0.0f);
-    CHECK_NEAR(est.pos[2], 120.0f, 1.0f); /* reseeded from baro */
-    CHECK(est.q_valid);                   /* soft reset preserves attitude */
 }
 
 static void test_imu_dropout_drops_q_valid(void)
@@ -320,7 +321,7 @@ static float nose_tilt_deg(void)
     return acosf(clampf(w[2], -1.0f, 1.0f)) * RAD2DEG;
 }
 
-/* Meteor-board gyro bias (~0.09 deg/s/axis) learned through 24 s standby resets is gone in gyro-only flight. */
+/* Meteor-board gyro bias (~0.09 deg/s/axis) learned on the pad is gone in gyro-only flight. */
 static void test_pad_gyro_bias_is_removed_before_flight(void)
 {
     setup(ATTITUDE_N_AVG, 1);
@@ -330,10 +331,7 @@ static void test_pad_gyro_bias_is_removed_before_flight(void)
     for (int i = 0; i < 3; i++) in.gyro_rads[i] = bias[i];
     in.zupt_active = true;
 
-    for (int k = 1; k <= (int)SEC_TO_TICKS(60.0f); k++) {
-        attitude_update(&est, &in);
-        if (k % SEC_TO_TICKS(24.0f) == 0) attitude_reset(&est);
-    }
+    for (int k = 0; k < (int)SEC_TO_TICKS(60.0f); k++) attitude_update(&est, &in);
     CHECK(est.q_valid);
     float tilt_launch = nose_tilt_deg();
 
@@ -347,8 +345,8 @@ static void test_pad_gyro_bias_is_removed_before_flight(void)
     for (int i = 0; i < 3; i++) CHECK_NEAR(est.ang_vel[i], 0.0f, 1e-4f);
 }
 
-/* The standby reset every 24 s keeps the accel bias, which converges over about 100 s. */
-static void test_accel_bias_survives_standby_resets(void)
+/* The accel bias converges over about 100 s on the pad. */
+static void test_accel_bias_converges_on_the_pad(void)
 {
     setup(ATTITUDE_N_AVG, 1);
 
@@ -359,12 +357,9 @@ static void test_accel_bias_survives_standby_resets(void)
     in.accel_mps2[2] += bias;
     in.zupt_active = true;
 
-    for (int k = 1; k <= (int)SEC_TO_TICKS(60.0f); k++) {
-        attitude_update(&est, &in);
-        if (k % SEC_TO_TICKS(24.0f) == 0) attitude_reset(&est);
-    }
+    for (int k = 0; k < (int)SEC_TO_TICKS(60.0f); k++) attitude_update(&est, &in);
     /* 60 s of a 100 s first-order convergence reach 45 % of the bias. */
-    printf("  accel bias after 60 s with resets: %.4f of %.4f m/s2\n", est.acc_bias_w[2], bias);
+    printf("  accel bias after 60 s: %.4f of %.4f m/s2\n", est.acc_bias_w[2], bias);
     CHECK_NEAR(est.acc_bias_w[2], bias * (1.0f - expf(-0.6f)), 0.2f * bias);
 }
 
@@ -446,26 +441,6 @@ static void test_rate_fresh_tracks_imu_validity(void)
     CHECK(!est.rate_fresh);
 }
 
-/* A standby reset empties the accel ring; the short averages that follow must not break a still run. */
-static void test_standby_reset_keeps_still_run(void)
-{
-    setup(ATTITUDE_N_AVG, 1);
-
-    attitude_input_t in = level_input();
-    in.zupt_active      = true;
-    uint32_t rng        = sim_rng_seed(12345u);
-    for (int k = 0; k < (int)SEC_TO_TICKS(10.0f); k++) {
-        if (k == (int)SEC_TO_TICKS(5.0f)) attitude_reset(&est);
-        /* ~1 mg of sample noise: one sample alone tilts ~0.06 deg, the 20-sample mean far less. */
-        for (int i = 0; i < 3; i++) {
-            in.accel_mps2[i] = (i == 2 ? GRAVITY : 0.0f) + (float)sim_rng_uniform(&rng, -0.0175, 0.0175);
-        }
-        attitude_update(&est, &in);
-    }
-    /* Only the two ring fills (power-up and reset) are not counted. */
-    CHECK_NEAR((float)est.still_ticks, (float)SEC_TO_TICKS(10.0f) - 2.0f * cfg.n_avg, 2.0f);
-}
-
 /* Three times the bench accel noise, as a vibrating pad may give: the bias must still be learned. */
 static void test_gyro_bias_learns_through_pad_vibration(void)
 {
@@ -510,12 +485,11 @@ int main(void)
 {
     test_gravity_init_level();
     test_pad_gyro_bias_is_removed_before_flight();
-    test_accel_bias_survives_standby_resets();
+    test_accel_bias_converges_on_the_pad();
     test_pad_bump_does_not_corrupt_gyro_bias();
     test_gyro_bias_recovers_from_motion_at_power_up();
     test_slow_rail_raise_is_not_learned_as_bias();
     test_rate_fresh_tracks_imu_validity();
-    test_standby_reset_keeps_still_run();
     test_gyro_bias_learns_through_pad_vibration();
     test_tilt_step_restarts_still_run();
     test_imu_stall_in_flight_recovers_validity();
@@ -528,7 +502,7 @@ int main(void)
     test_mag_bounds_heading_drift();
     test_coning_does_not_leak_into_roll();
     test_nan_inputs_do_not_poison();
-    test_reset_clears_kinematics();
+    test_zupt_holds_velocity_at_zero();
     test_imu_dropout_drops_q_valid();
     return test_report("attitude");
 }

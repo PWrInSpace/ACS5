@@ -90,10 +90,10 @@ _Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == 
                "log record holds one command per canard");
 
 /* -- Timing & Logging ----------------------------------------------------- */
-#define LOG_INTERVAL_FLIGHT    SEC_TO_TICKS(0.008f)
-#define LOG_INTERVAL_STANDBY   SEC_TO_TICKS(0.24f) /* bench-testing rate */
-#define STANDBY_RESET_INTERVAL SEC_TO_TICKS(24.0f)
-#define TELEMETRY_INTERVAL     HZ_TO_TICKS(12.5f)
+#define LOG_INTERVAL_FLIGHT  SEC_TO_TICKS(0.008f)
+#define LOG_INTERVAL_STANDBY SEC_TO_TICKS(0.24f) /* bench-testing rate */
+#define PAD_STATUS_INTERVAL  SEC_TO_TICKS(24.0f)
+#define TELEMETRY_INTERVAL   HZ_TO_TICKS(12.5f)
 /* A brown-out of the IMU alone powers its sensors off; reads then fail forever. */
 #define IMU_REINIT_AFTER SEC_TO_TICKS(0.1f)
 #define IMU_REINIT_EVERY SEC_TO_TICKS(1.0f)
@@ -575,17 +575,15 @@ static void print_telemetry(const float eul[3])
     print_attitude_deg(eul);
 }
 
-/* Rocket static on the pad: discard estimator drift and report health. Runs after
- * logging: docs/design.md#standby-drift-reset-ordering */
-static void standby_reset(const pad_health_t *h)
+/* Pad status: log counters, health and the learned biases. */
+static void print_pad_status(const pad_health_t *h)
 {
-    attitude_reset(&g_core.est);
     const attitude_t *est = &g_core.est;
     uint32_t log_dropped, log_errors;
     log_stats(&log_dropped, &log_errors);
     USB_PRINTF("[LOG] dropped=%lu errors=%lu\r\n", (unsigned long)log_dropped, (unsigned long)log_errors);
     print_health(h);
-    USB_PRINTF("[RESET] Standby drift reset | BaroAlt=%.1f m  AccBias=[%.3f,%.3f,%.3f]"
+    USB_PRINTF("[BIAS] BaroAlt=%.1f m  AccBias=[%.3f,%.3f,%.3f]"
                "  GyroBias=[%.4f,%.4f,%.4f] deg/s n=%lu still=%.1f s\r\n",
                (double)g_core.baro_alt_m, (double)est->acc_bias_w[0], (double)est->acc_bias_w[1],
                (double)est->acc_bias_w[2], (double)(est->gyro_bias[0] * RAD2DEG),
@@ -683,8 +681,8 @@ void StartFlightTask(void *argument)
         pad_buzzer_tick(&health);
 
         if (g_core.sm.state == FLIGHT_STATE_STANDBY && g_loop_counter > 0 &&
-            g_loop_counter % STANDBY_RESET_INTERVAL == 0)
-            standby_reset(&health);
+            g_loop_counter % PAD_STATUS_INTERVAL == 0)
+            print_pad_status(&health);
 
         const uint32_t body_cycles = timestamp_cycles() - body_start;
         if (body_cycles > g_busy_max_cycles) g_busy_max_cycles = body_cycles;

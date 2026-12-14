@@ -34,25 +34,24 @@ static void test_recovery_restores_corrections(void)
     CHECK(!g.zupt_active);
 }
 
-static void test_baro_vel_needs_datum_on_pad(void)
+static void test_baro_vel_aids_coast_and_descent(void)
 {
-    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_STANDBY, false, true));
-    CHECK(estimator_baro_vel_valid(FLIGHT_STATE_STANDBY, true, true));
-    CHECK(estimator_baro_vel_valid(FLIGHT_STATE_FREE_FLIGHT, false, true));
-    CHECK(estimator_baro_vel_valid(FLIGHT_STATE_FALLING, false, true));
+    CHECK(estimator_baro_vel_valid(FLIGHT_STATE_FREE_FLIGHT, true));
+    CHECK(estimator_baro_vel_valid(FLIGHT_STATE_FALLING, true));
 }
 
-/* flight_sm does not compute a baro velocity during boost or under the chute. */
+/* flight_sm does not compute a baro velocity on the pad, during boost or under the chute. */
 static void test_baro_vel_off_where_flight_sm_does_not_compute_it(void)
 {
-    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_ACCELERATION, true, true));
-    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_RECOVERY, true, true));
+    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_STANDBY, true));
+    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_ACCELERATION, true));
+    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_RECOVERY, true));
 }
 
 static void test_baro_vel_needs_recent_baro(void)
 {
-    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_FREE_FLIGHT, true, false));
-    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_STANDBY, true, false));
+    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_FREE_FLIGHT, false));
+    CHECK(!estimator_baro_vel_valid(FLIGHT_STATE_FALLING, false));
 }
 
 int main(void)
@@ -60,7 +59,7 @@ int main(void)
     test_pad_trusts_gravity_and_clamps_drift();
     test_flight_phases_inhibit_corrections();
     test_recovery_restores_corrections();
-    test_baro_vel_needs_datum_on_pad();
+    test_baro_vel_aids_coast_and_descent();
     test_baro_vel_off_where_flight_sm_does_not_compute_it();
     test_baro_vel_needs_recent_baro();
     return test_report("estimator_policy");

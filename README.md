@@ -96,7 +96,7 @@ USB CDC console (any terminal, 115200): boot messages, then telemetry at
 12.5 Hz — state, loop rate, overruns, longest loop body (`busy`), Euler angles.
 `[HEALTH]` 1 s after the main loop starts and again at `[CALIB] Done`; every
 24 s on the pad: log counters (`[LOG] dropped/errors`), the `[HEALTH]` line and
-gyro/accel bias (`[RESET]`). Console output stops when the vehicle leaves
+gyro/accel bias (`[BIAS]`). Console output stops when the vehicle leaves
 STANDBY and resumes when it returns.
 
 A HardFault, `Error_Handler` or failed `configASSERT` resets the MCU, and so

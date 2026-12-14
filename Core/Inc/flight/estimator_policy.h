@@ -17,4 +17,4 @@ estimator_gates_t estimator_gates(flight_state_t state, bool calib_done);
 
 /* True when flight_sm's barometric vertical speed may aid the estimator;
  * baro_recent = a baro sample arrived within the velocity filter's horizon. */
-bool estimator_baro_vel_valid(flight_state_t state, bool baro_datum_set, bool baro_recent);
+bool estimator_baro_vel_valid(flight_state_t state, bool baro_recent);
