@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "config/airframe.h"
+#include "sim_math.h"
 #include "utils/control_rate.h"
 
 #define PRE_TILT_FROM_ARM_S 0.25
@@ -93,8 +94,7 @@ static void close_window(run_metrics_t *m, double t, double tilt)
     m->window_end_tilt_deg = tilt;
     if (m->window_ticks > 0) m->saturation_frac = (double)m->saturated_ticks / (double)m->window_ticks;
     if (tilt < RETURNED_TILT_DEG && t >= m->burnout_t_s)
-        m->return_t_s =
-            isnan(m->last_above_t_s) ? 0.0 : m->last_above_t_s + CONTROL_TICK_MS / 1000.0 - m->burnout_t_s;
+        m->return_t_s = isnan(m->last_above_t_s) ? 0.0 : m->last_above_t_s + SIM_TICK_S - m->burnout_t_s;
 }
 
 void metrics_tick(run_metrics_t *m, const plant_t *p, const flight_core_t *core,

@@ -6,22 +6,22 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "sim/sim_math.h"
 #include "utils/geo_ned.h"
 
 #define A_WGS84  6378137.0
 #define E2_WGS84 0.00669437999014
-#define DEG      (3.14159265358979323846 / 180.0) /* pi is not in strict C11 math.h */
 
 // Metres per degree of latitude / longitude at a given latitude (degrees).
 static double ref_m_per_deg_lat(double lat_deg)
 {
-    double s = sin(lat_deg * DEG), w = 1.0 - E2_WGS84 * s * s;
-    return A_WGS84 * (1.0 - E2_WGS84) / (w * sqrt(w)) * DEG;
+    double s = sin(lat_deg * SIM_DEG2RAD), w = 1.0 - E2_WGS84 * s * s;
+    return A_WGS84 * (1.0 - E2_WGS84) / (w * sqrt(w)) * SIM_DEG2RAD;
 }
 static double ref_m_per_deg_lon(double lat_deg)
 {
-    double s = sin(lat_deg * DEG), w = 1.0 - E2_WGS84 * s * s;
-    return A_WGS84 / sqrt(w) * cos(lat_deg * DEG) * DEG;
+    double s = sin(lat_deg * SIM_DEG2RAD), w = 1.0 - E2_WGS84 * s * s;
+    return A_WGS84 / sqrt(w) * cos(lat_deg * SIM_DEG2RAD) * SIM_DEG2RAD;
 }
 
 static int32_t deg_1e7(double deg) { return (int32_t)llround(deg * 1e7); }
@@ -34,8 +34,8 @@ static void test_datum_set_stores_position_and_scales(void)
     CHECK(d.valid);
     CHECK(d.lat_1e7 == deg_1e7(52.1) && d.lon_1e7 == deg_1e7(17.2) && d.height_mm == 83000);
     // float scale factors: a few centimetres per degree of tolerance
-    CHECK(fabs(d.m_per_deg_lat - ref_m_per_deg_lat(52.1)) < 0.05);
-    CHECK(fabs(d.m_per_deg_lon - ref_m_per_deg_lon(52.1)) < 0.05);
+    CHECK_NEAR(d.m_per_deg_lat, ref_m_per_deg_lat(52.1), 0.05);
+    CHECK_NEAR(d.m_per_deg_lon, ref_m_per_deg_lon(52.1), 0.05);
 }
 
 static void test_scale_changes_with_latitude(void)
@@ -45,8 +45,8 @@ static void test_scale_changes_with_latitude(void)
     for (size_t i = 0; i < sizeof lats / sizeof lats[0]; i++) {
         geo_ned_datum_t d;
         geo_ned_datum_set(&d, deg_1e7(lats[i]), 0, 0);
-        CHECK(fabs(d.m_per_deg_lat - ref_m_per_deg_lat(lats[i])) < 0.05);
-        CHECK(fabs(d.m_per_deg_lon - ref_m_per_deg_lon(lats[i])) < 0.05);
+        CHECK_NEAR(d.m_per_deg_lat, ref_m_per_deg_lat(lats[i]), 0.05);
+        CHECK_NEAR(d.m_per_deg_lon, ref_m_per_deg_lon(lats[i]), 0.05);
         CHECK(d.m_per_deg_lon > 0.0f);
     }
     geo_ned_datum_t eq, hi;
@@ -111,8 +111,8 @@ static void test_matches_reference_over_flight_scale_distances(void)
         const double dlat = 0.03, dlon = -0.045; // about 3 km north, 3 km west
         float n[3];
         geo_ned_from_geodetic(&d, deg_1e7(lats[i] + dlat), deg_1e7(lons[i] + dlon), 100000 + 3000000, n);
-        CHECK(fabs(n[0] - dlat * ref_m_per_deg_lat(lats[i])) < 0.05);
-        CHECK(fabs(n[1] - dlon * ref_m_per_deg_lon(lats[i])) < 0.05);
+        CHECK_NEAR(n[0], dlat * ref_m_per_deg_lat(lats[i]), 0.05);
+        CHECK_NEAR(n[1], dlon * ref_m_per_deg_lon(lats[i]), 0.05);
         CHECK_NEAR(n[2], -(3000.0f), 1e-3f);
     }
 }
@@ -139,11 +139,11 @@ static void test_extreme_coordinates_do_not_overflow(void)
 
     geo_ned_datum_set(&d, 0, 1800000000, 0);
     geo_ned_from_geodetic(&d, 0, -1800000000, 0, n);
-    CHECK(fabs(n[1] - (-360.0 * ref_m_per_deg_lon(0.0))) < 5.0); // -360 degrees of longitude
+    CHECK_NEAR(n[1], -360.0 * ref_m_per_deg_lon(0.0), 5.0); // -360 degrees of longitude
 
     geo_ned_datum_set(&d, 0, -1800000000, 0);
     geo_ned_from_geodetic(&d, 0, 1800000000, 0, n);
-    CHECK(fabs(n[1] - (360.0 * ref_m_per_deg_lon(0.0))) < 5.0);
+    CHECK_NEAR(n[1], 360.0 * ref_m_per_deg_lon(0.0), 5.0);
 }
 
 int main(void)

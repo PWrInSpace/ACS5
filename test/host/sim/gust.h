@@ -2,6 +2,8 @@
 #pragma once
 #include <stdint.h>
 
+#define FT_M 0.3048 /* metres per foot */
+
 typedef struct
 {
     double sigma_mps;  /* RMS of each component */

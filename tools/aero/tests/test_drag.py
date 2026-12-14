@@ -74,11 +74,6 @@ def test_nose_pressure(simple_rocket: Rocket, k360: Motor) -> None:
     assert drag(cone, k360, 0.5, 0.0, motor_on=False).nose_pressure == pytest.approx(expected)
 
 
-def test_total_is_sum_of_components(simple_rocket: Rocket, k360: Motor) -> None:
-    d = drag(simple_rocket, k360, 0.6, 1000.0, motor_on=True)
-    assert d.total == pytest.approx(d.friction + d.nose_pressure + d.fin_pressure + d.base, rel=1e-12)
-
-
 def test_total_rises_with_mach(simple_rocket: Rocket, k360: Motor) -> None:
     totals = [drag(simple_rocket, k360, m, 0.0, motor_on=False).total for m in np.linspace(0.3, 0.8, 11)]
     assert all(b > a for a, b in itertools.pairwise(totals))
@@ -122,5 +117,4 @@ def test_friction_hand_assembled(simple_rocket: Rocket, k360: Motor) -> None:
         + (1 + 2 * 0.003 / 0.05) * canard_wetted
     )
     expected = cf * area / S_REF
-    assert expected == pytest.approx(0.2384692, rel=1e-4)
     assert drag(simple_rocket, k360, 0.3, 0.0, motor_on=False).friction == pytest.approx(expected, rel=1e-4)

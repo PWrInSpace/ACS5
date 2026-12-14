@@ -3,6 +3,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
+from helpers import fin_set
 
 from acs5_aero.barrowman import (
     canard_trim_alpha_deg,
@@ -17,20 +18,6 @@ from acs5_aero.errors import AeroError, MachOutOfRange
 from acs5_aero.rocket import FinSet, NoseShape, Rocket
 
 
-def _rect_fin(span: float, chord: float, x_le: float, count: int = 4) -> FinSet:
-    return FinSet(
-        count=count,
-        root_chord_m=chord,
-        tip_chord_m=chord,
-        span_m=span,
-        sweep_m=0.0,
-        thickness_m=0.003,
-        x_root_le_m=x_le,
-        density_kgm3=1850.0,
-        leading_edge="rounded",
-    )
-
-
 @pytest.fixture
 def rect_rocket(simple_rocket: Rocket) -> Rocket:
     """Cone nose 0.3 m, body d 0.1 m, rectangular tail s = c = 0.1 m, canards s = c = 0.05 m."""
@@ -38,10 +25,10 @@ def rect_rocket(simple_rocket: Rocket) -> Rocket:
         simple_rocket,
         nose=replace(simple_rocket.nose, shape="cone", length_m=0.3),
         body=replace(simple_rocket.body, diameter_m=0.1),
-        tail=_rect_fin(0.1, 0.1, 1.7),
+        tail=fin_set(0.1, 0.1, 0.1, 1.7),
         canards=replace(
             simple_rocket.canards,
-            fins=_rect_fin(0.05, 0.05, 0.4),
+            fins=fin_set(0.05, 0.05, 0.05, 0.4),
             max_deflection_deg=15.0,
             stall_deg=15.0,
         ),
@@ -84,14 +71,14 @@ def test_nose(simple_rocket: Rocket, shape: NoseShape, factor: float) -> None:
 
 
 def test_rect_fin_incompressible() -> None:
-    fin = _rect_fin(0.1, 0.1, 1.0)
+    fin = fin_set(0.1, 0.1, 0.1, 1.0)
     # A = 2, beta = 1, S_fin/S_ref = 1, K_T(B) = 1 + 0.05/0.15.
     expected = (4.0 / 3.0) * 2.0 * math.pi * 2.0 / (2.0 + math.sqrt(8.0))
     assert fin_single_cna(fin, 0.05, 0.01, 0.0) == pytest.approx(expected, rel=1e-12)
 
 
 def test_rect_fin_mach_06() -> None:
-    fin = _rect_fin(0.1, 0.1, 1.0)
+    fin = fin_set(0.1, 0.1, 0.1, 1.0)
     # beta = 0.8: (beta*A)^2 = 2.56.
     expected = (4.0 / 3.0) * 2.0 * math.pi * 2.0 / (2.0 + math.sqrt(4.0 + 2.56))
     m06 = fin_single_cna(fin, 0.05, 0.01, 0.6)
@@ -101,7 +88,7 @@ def test_rect_fin_mach_06() -> None:
 
 
 def test_body_interference_span_equals_radius() -> None:
-    fin = _rect_fin(0.1, 0.1, 1.0)
+    fin = fin_set(0.1, 0.1, 0.1, 1.0)
     isolated = 2.0 * math.pi * 2.0 / (2.0 + math.sqrt(8.0))
     assert fin_single_cna(fin, 0.1, 0.01, 0.0) / isolated == pytest.approx(1.5, rel=1e-12)
 
@@ -132,7 +119,7 @@ def test_swept_trapezoidal_fin() -> None:
 
 
 def test_rect_fin_cp_quarter_chord() -> None:
-    assert fin_cp_x(_rect_fin(0.1, 0.12, 1.3)) == pytest.approx(1.3 + 0.12 / 4, rel=1e-12)
+    assert fin_cp_x(fin_set(0.12, 0.12, 0.1, 1.3)) == pytest.approx(1.3 + 0.12 / 4, rel=1e-12)
 
 
 def test_fin_set_four_is_twice_single(rect_rocket: Rocket) -> None:

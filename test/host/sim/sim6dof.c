@@ -6,6 +6,7 @@
 //             [--dispersion <file>] [--csv <file>]
 #include <errno.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -74,10 +75,16 @@ typedef struct
     const char *dispersion_path;
 } options_t;
 
+/* Rail exit and apogee of a flight, NAN until reached. */
 typedef struct
 {
-    double rail_exit_t_s, burnout_speed_mps, burnout_air_angle_deg, burnout_air_azimuth_deg, apogee_m,
-        apogee_t_s;
+    double rail_exit_t_s, apogee_m, apogee_t_s;
+} events_t;
+
+typedef struct
+{
+    events_t ev;
+    double burnout_speed_mps, burnout_air_angle_deg, burnout_air_azimuth_deg;
 } result_t;
 
 typedef struct
@@ -111,10 +118,13 @@ static const char HELP[] =
     "failed.\n";
 
 /* Reports an option error with the usage on stderr; returns EXIT_INPUT. */
-static int usage_error(const char *fmt, const char *arg)
+__attribute__((format(printf, 1, 2))) static int usage_error(const char *fmt, ...)
 {
+    va_list ap;
+    va_start(ap, fmt);
     fputs("sim6dof: ", stderr);
-    fprintf(stderr, fmt, arg);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
     fputc('\n', stderr);
     fputs(USAGE, stderr);
     return EXIT_INPUT;
@@ -172,9 +182,9 @@ static int parse_options(int argc, char **argv, options_t *o)
             return usage_error("%s: unknown option", key);
     }
     if (o->mode == MODE_OPEN_LOOP && (o->check != CHECK_NONE || o->seed_given))
-        return usage_error("%s", "--seed and --check-* need --closed-loop");
-    if (o->mode == MODE_NONE) return usage_error("%s", "give one of --open-loop, --closed-loop");
-    if (o->aero_path == NULL) return usage_error("%s", "--aero <file> is required");
+        return usage_error("--seed and --check-* need --closed-loop");
+    if (o->mode == MODE_NONE) return usage_error("give one of --open-loop, --closed-loop");
+    if (o->aero_path == NULL) return usage_error("--aero <file> is required");
     return 0;
 }
 
@@ -211,12 +221,6 @@ static void csv_closed_loop_cols(FILE *f, const flight_core_t *c, const flight_c
             (int)c->arm.state, (int)c->ctrl.phase, c->est.q.w, c->est.q.x, c->est.q.y, c->est.q.z);
 }
 
-/* Rail exit and apogee of a flight, NAN until reached. */
-typedef struct
-{
-    double rail_exit_t_s, apogee_m, apogee_t_s;
-} events_t;
-
 /* Records the events reached by the state p at its time; true once past apogee. */
 static bool track_events(events_t *ev, const plant_t *p)
 {
@@ -234,7 +238,7 @@ static bool track_events(events_t *ev, const plant_t *p)
 static bool plant_tick(plant_t *p, const plant_config_t *cfg, servo_model_t *servo, sensors_t *sensors,
                        FILE *csv, char *err, size_t err_len)
 {
-    const double h_s = CONTROL_TICK_MS / 1000.0 / SUBSTEPS;
+    const double h_s = SIM_TICK_S / SUBSTEPS;
     if (p->t_s >= MAX_FLIGHT_S) {
         snprintf(err, err_len, "no apogee within %.0f s", MAX_FLIGHT_S);
         return false;
@@ -256,10 +260,12 @@ static bool fly_open_loop(const plant_config_t *cfg, FILE *csv, result_t *r, cha
     const double burnout_t_s = cfg->aero->mass[cfg->aero->n_mass - 1].t_s;
     plant_t p;
     plant_init(&p, cfg);
-    events_t ev = {NAN, NAN, NAN};
-    *r = (result_t){.burnout_speed_mps = NAN, .burnout_air_angle_deg = NAN, .burnout_air_azimuth_deg = NAN};
+    *r = (result_t){.ev                      = {NAN, NAN, NAN},
+                    .burnout_speed_mps       = NAN,
+                    .burnout_air_angle_deg   = NAN,
+                    .burnout_air_azimuth_deg = NAN};
     if (csv) csv_header(csv, false);
-    while (!track_events(&ev, &p)) {
+    while (!track_events(&r->ev, &p)) {
         if (p.t_s >= burnout_t_s && isnan(r->burnout_speed_mps)) {
             double v_air[3];
             for (int i = 0; i < 3; i++) v_air[i] = p.vel_w[i] - cfg->wind_w[i];
@@ -270,9 +276,6 @@ static bool fly_open_loop(const plant_config_t *cfg, FILE *csv, result_t *r, cha
         if (!plant_tick(&p, cfg, NULL, NULL, csv, err, err_len)) return false;
         if (csv) fputc('\n', csv);
     }
-    r->rail_exit_t_s = ev.rail_exit_t_s;
-    r->apogee_m      = ev.apogee_m;
-    r->apogee_t_s    = ev.apogee_t_s;
     return true;
 }
 
@@ -293,7 +296,8 @@ static bool tick_finite(const flight_core_input_t *in, const flight_core_t *c,
     return all_finite(in->accel_mps2, 3) && all_finite(in->gyro_rads, 3) && all_finite(in->mag_ut, 3) &&
            all_finite(scalars, 5) && all_finite(q, 4) && all_finite(c->est.vel, 3) &&
            all_finite(c->est.pos, 3) && all_finite(c->est.ang_vel, 3) && all_finite(c->ctrl.sp.s, 2) &&
-           all_finite(c->ctrl.rate_sp, 3) && all_finite(c->ctrl.integ, 3) && all_finite(out->fin_cmd_rad, 4);
+           all_finite(c->ctrl.rate_sp, 3) && all_finite(c->ctrl.integ, 3) &&
+           all_finite(out->fin_cmd_rad, CANARD_COUNT);
 }
 
 /* Pad phase, ignition, then flight_tick every control tick on the sensor models, servos and plant every
@@ -304,7 +308,7 @@ static bool fly_closed_loop(const plant_config_t *nominal_cfg, const dispersion_
     plant_config_t cfg       = *nominal_cfg;
     const aero_model_t *m    = cfg.aero;
     const uint32_t pad_ticks = SEC_TO_TICKS(PAD_S);
-    const double tick_s      = CONTROL_TICK_MS / 1000.0;
+    const double tick_s      = SIM_TICK_S;
     double steady_wind_w[3];
     memcpy(steady_wind_w, cfg.wind_w, sizeof steady_wind_w);
     gust_t gust;
@@ -421,12 +425,12 @@ int main(int argc, char **argv)
             return EXIT_PLANT;
         }
         if (!csv_ok) return EXIT_INPUT;
-        printf("rail_exit_t_s %.6f\n", r.rail_exit_t_s);
+        printf("rail_exit_t_s %.6f\n", r.ev.rail_exit_t_s);
         printf("burnout_speed_mps %.6f\n", r.burnout_speed_mps);
         printf("burnout_air_angle_deg %.6f\n", r.burnout_air_angle_deg);
         printf("burnout_air_azimuth_deg %.6f\n", r.burnout_air_azimuth_deg);
-        printf("apogee_m %.6f\n", r.apogee_m);
-        printf("apogee_t_s %.6f\n", r.apogee_t_s);
+        printf("apogee_m %.6f\n", r.ev.apogee_m);
+        printf("apogee_t_s %.6f\n", r.ev.apogee_t_s);
         return 0;
     }
 

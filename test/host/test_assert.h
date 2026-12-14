@@ -43,6 +43,31 @@ static inline int test_fail_(void)
                     __FILE__, __LINE__, #actual, a_, #bound, b_); \
     } while (0)
 
+/* CHECK_NEAR on each of the n elements of two arrays; prints the first failing index. */
+#define CHECK_ARRAY_NEAR(actual, expected, n, tol)                                       \
+    do {                                                                                 \
+        for (int i_ = 0; i_ < (int)(n); i_++) {                                          \
+            const double a_ = (double)(actual)[i_], e_ = (double)(expected)[i_];         \
+            const double t_ = (double)(tol);                                             \
+            if (!(fabs(a_ - e_) <= t_)) {                                                \
+                if (test_fail_())                                                        \
+                    fprintf(stderr,                                                      \
+                            "%s:%d: CHECK_ARRAY_NEAR failed: %s[%d] = %.9g, "            \
+                            "expected %s[%d] = %.9g, tol %.3g\n",                        \
+                            __FILE__, __LINE__, #actual, i_, a_, #expected, i_, e_, t_); \
+                break;                                                                   \
+            }                                                                            \
+        }                                                                                \
+    } while (0)
+
+/* Largest |v[i]| over n elements. */
+static inline float test_max_abs(const float *v, int n)
+{
+    float m = 0.0f;
+    for (int i = 0; i < n; i++) m = fmaxf(m, fabsf(v[i]));
+    return m;
+}
+
 /* Exit status for main(): 0 when every check passed. */
 static inline int test_report(const char *name)
 {

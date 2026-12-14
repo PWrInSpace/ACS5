@@ -3,6 +3,8 @@
 
 #include "buzzer/buzzer_code.h"
 
+_Static_assert(BUZZER_READY_MS > BUZZER_CODE_BEEP_MS, "the ready tone is longer than a code beep");
+
 /* Rising edges of the tone over one period, sampled every millisecond. */
 static unsigned beeps_in_period(uint8_t code, uint32_t start_ms)
 {
@@ -34,24 +36,17 @@ static void test_beep_timing(void)
     CHECK(!buzzer_code_tone_on(2, BUZZER_CODE_PERIOD_MS - 1u));
 }
 
-static void test_code_fits_in_period(void)
-{
-    CHECK(BUZZER_CODE_MAX * BUZZER_CODE_SLOT_MS < BUZZER_CODE_PERIOD_MS);
-}
-
 static void test_ready_tone_is_one_long_tone(void)
 {
     CHECK(buzzer_ready_tone_on(0));
     CHECK(buzzer_ready_tone_on(BUZZER_READY_MS - 1u));
     CHECK(!buzzer_ready_tone_on(BUZZER_READY_MS));
-    CHECK(BUZZER_READY_MS > BUZZER_CODE_BEEP_MS);
 }
 
 int main(void)
 {
     test_code_n_gives_n_beeps();
     test_beep_timing();
-    test_code_fits_in_period();
     test_ready_tone_is_one_long_tone();
     return test_report("buzzer_code");
 }

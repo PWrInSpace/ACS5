@@ -5,7 +5,6 @@
 #include "sim_math.h"
 #include "sim_rng.h"
 
-#define FT_M           0.3048
 #define LOW_ALT_TOP_FT 1000.0 /* MIL-F-8785C low-altitude model up to here */
 #define HIGH_ALT_FT    2000.0 /* medium/high-altitude model from here, 1750 ft scales */
 #define HIGH_ALT_L_FT  1750.0

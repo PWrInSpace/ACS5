@@ -41,6 +41,13 @@ typedef struct
 
 ms5611_config_t ms5611_config_rocket_default(void);
 
+typedef enum
+{
+    MS5611_STATE_CONVERT_D1, /* send D1 conversion command (entry point only) */
+    MS5611_STATE_WAIT_D1,    /* wait for D1 -> read D1 + send D2 */
+    MS5611_STATE_WAIT_D2,    /* wait for D2 -> read D2 + compute + send D1 */
+} ms5611_state_t;
+
 /* =====================
  * MS5611 Driver
  * ===================== */
@@ -49,8 +56,7 @@ typedef struct
     /* Hardware */
     spi_dev_t dev;
 
-    /* Logic state; holds a driver-internal state-machine value (see ms5611.c) */
-    uint8_t state;
+    ms5611_state_t state;
     bool initialized;
     bool new_data;
 
@@ -64,8 +70,6 @@ typedef struct
 
     uint32_t conv_start_us;
     uint32_t d1_read_us; /* when raw_d1 was read: the sample's time */
-
-    uint32_t prev_publish_us; /* end-of-conversion time of the previous publish, for dt_s */
 
     ms5611_sample_t last_sample;
 } ms5611_t;

@@ -85,7 +85,6 @@ typedef struct
     attitude_grav_calib_t calib;
 
     /* internals */
-    quat_t last_good_q;
     bool baro_inited;
     float baro_alpha;
     float buf[3][ATTITUDE_N_AVG];
@@ -106,6 +105,7 @@ typedef struct
     bool still_anchor_valid;
     uint32_t still_ticks; /* consecutive still ticks, saturating */
     uint32_t still_need_ticks;
+    float still_tilt_sin_sq; /* sin^2(cfg.still_tilt_rad) */
     /* Bias learning ahead of gyro_bias, and its checkpoint that gyro_bias takes every learn_delay_ticks. */
     struct
     {

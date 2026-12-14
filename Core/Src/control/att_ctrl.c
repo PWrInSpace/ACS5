@@ -235,10 +235,9 @@ void att_ctrl_step(att_ctrl_t *c, const att_ctrl_input_t *in, float fin_out_rad[
         return;
     }
 
-    const bool armed  = in->mode == ATT_CTRL_MODE_ARMED;
-    const bool att_ok = in->q_valid && quat_finite(in->q);
-    const bool gyro_ok =
-        in->rate_fresh && isfinite(in->rate_b[0]) && isfinite(in->rate_b[1]) && isfinite(in->rate_b[2]);
+    const bool armed   = in->mode == ATT_CTRL_MODE_ARMED;
+    const bool att_ok  = in->q_valid && quat_finite(in->q);
+    const bool gyro_ok = in->rate_fresh && vec3_finite(in->rate_b);
 
     static const float z_b[3] = {0.0f, 0.0f, 1.0f};
     float z_w[3]              = {0.0f, 0.0f, 1.0f};

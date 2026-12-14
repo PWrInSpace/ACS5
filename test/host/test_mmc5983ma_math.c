@@ -12,8 +12,8 @@ static void test_unpack_places_the_low_bits(void)
         0x80,
         0x00, /* Y[17:2] */
         0xFF,
-        0xFF, /* Z[17:2] */
-        (0x1 << 6) | (0x0 << 4) | (0x3 << 2),
+        0xFF,                    /* Z[17:2] */
+        (0x1 << 6) | (0x3 << 2), /* X[1:0] = 01, Y[1:0] = 00, Z[1:0] = 11 */
     };
     uint32_t raw[3];
     mmc5983ma_unpack(buf, raw);

@@ -149,7 +149,7 @@ _FLUSH_TOL_M = 1e-9
 class _Table:
     """Reads keys from one TOML table and rejects keys that were never read."""
 
-    def __init__(self, data: Any, where: str) -> None:
+    def __init__(self, data: object, where: str) -> None:
         if not isinstance(data, dict):
             raise RocketFileError(f"{where}: expected a table")
         self._data = data
@@ -159,7 +159,7 @@ class _Table:
     def _at(self, key: str) -> str:
         return f"{self._where}.{key}" if self._where else key
 
-    def raw(self, key: str) -> Any:
+    def raw(self, key: str) -> object:
         self._used.add(key)
         if key not in self._data:
             hint = _did_you_mean(key, set(self._data) - self._used, "is it misspelt as")

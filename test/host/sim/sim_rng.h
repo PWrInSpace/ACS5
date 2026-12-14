@@ -28,11 +28,16 @@ static inline uint32_t sim_rng_next(uint32_t *state)
     return x;
 }
 
+/* Uniform deviate in (lo, hi); never lo itself, since xorshift32 does not output 0. */
+static inline double sim_rng_uniform(uint32_t *state, double lo, double hi)
+{
+    return lo + (hi - lo) * (sim_rng_next(state) / 4294967296.0);
+}
+
 /* Standard normal deviate. */
 static inline double sim_rng_gauss(uint32_t *state)
 {
-    /* Never 0, so log(u1) is finite: xorshift32 does not output 0. */
-    const double u1 = sim_rng_next(state) / 4294967296.0;
-    const double u2 = sim_rng_next(state) / 4294967296.0;
+    const double u1 = sim_rng_uniform(state, 0.0, 1.0); /* > 0, so log(u1) is finite */
+    const double u2 = sim_rng_uniform(state, 0.0, 1.0);
     return sqrt(-2.0 * log(u1)) * cos(2.0 * SIM_PI * u2);
 }

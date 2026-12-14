@@ -45,7 +45,7 @@ bool mmc5983ma_init(mmc5983ma_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_
     uint8_t id       = 0;
     bool id_read     = spi_dev_read_reg(&self->dev, REG_PRODUCT, &id);
     self->product_id = id;
-    if (!id_read || id != 0x30) {
+    if (!id_read || id != MMC5983MA_PRODUCT_ID) {
         return false;
     }
 

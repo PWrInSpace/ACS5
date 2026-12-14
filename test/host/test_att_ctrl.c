@@ -12,6 +12,7 @@
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 #include "utils/quat.h"
+#include "sim/sim_rng.h"
 #include "test_quat_helpers.h"
 
 #define DT            CONTROL_DT_S
@@ -52,12 +53,7 @@ static void run(const att_ctrl_input_t *in, int ticks)
     for (int i = 0; i < ticks; i++) step(in);
 }
 
-static float max_abs_fin(void)
-{
-    float m = 0.0f;
-    for (int i = 0; i < CANARD_COUNT; i++) m = fmaxf(m, fabsf(fins[i]));
-    return m;
-}
+static float max_abs_fin(void) { return test_max_abs(fins, CANARD_COUNT); }
 
 static bool all_finite(const float *v, int n)
 {
@@ -251,7 +247,7 @@ static void test_rate_damping_every_axis(void)
             u[a] = cfg.kp_rate[a] * c.gain_scale * -in.rate_b[a] + c.integ[a];
         }
         mixer_x(u, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
-        for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+        CHECK_ARRAY_NEAR(fins, want, CANARD_COUNT, 1e-6f);
     }
 }
 
@@ -317,7 +313,7 @@ static void test_gain_schedule(void)
         first_step(unknown[k], out);
         CHECK(c.gain_scale == 1.0f);
         CHECK(!c.below_qbar_floor);
-        CHECK(all_finite(out, 4));
+        CHECK(all_finite(out, CANARD_COUNT));
     }
 
     float out[CANARD_COUNT];
@@ -347,14 +343,14 @@ static void test_below_floor_holds_integrator(void)
     in.qbar_pa = 0.5f * cfg.qbar_floor_pa;
     run(&in, 30);
     CHECK(c.below_qbar_floor);
-    for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+    CHECK_ARRAY_NEAR(fins, want, CANARD_COUNT, 1e-6f);
 
     in.rate_b[0] = -1.0f;
     in.rate_b[1] = 0.7f;
     in.rate_b[2] = -0.4f;
     for (int t = 0; t < 20; t++) {
         step(&in);
-        for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
+        CHECK_ARRAY_NEAR(fins, want, CANARD_COUNT, 1e-6f);
     }
     for (int a = 0; a < 3; a++) CHECK(c.integ[a] == held[a]);
 }
@@ -420,7 +416,7 @@ static int ticks_to_abort(void (*spoil)(att_ctrl_input_t *))
     spoil(&in);
     for (int t = 1; t <= 100; t++) {
         step(&in);
-        CHECK(all_finite(fins, 4));
+        CHECK(all_finite(fins, CANARD_COUNT));
         if (c.phase == ATT_CTRL_ABORT) return t;
     }
     return -1;
@@ -480,7 +476,7 @@ static void test_gyro_and_quaternion_faults(void)
 
 static void check_state_finite(void)
 {
-    CHECK(all_finite(fins, 4));
+    CHECK(all_finite(fins, CANARD_COUNT));
     CHECK(all_finite(c.rate_sp, 3) && all_finite(c.integ, 3));
     CHECK(all_finite(c.sp.s, 2) && all_finite(c.sp.from, 2) && all_finite(c.tilt_meas, 2));
     CHECK(isfinite(c.gain_scale) && isfinite(c.mix_scale));
@@ -489,14 +485,13 @@ static void check_state_finite(void)
 static void test_nan_never_propagates(void)
 {
     setup();
-    att_ctrl_input_t in = nominal_input();
     bool aborted = false, resumed = false;
     const int seg = (int)SEC_TO_TICKS(0.5f);
     for (int t = 0; t < 8 * seg; t++) {
-        in           = nominal_input();
-        in.q         = axis_angle(0.6f, 0.8f, 0.0f, 3.0f * DEG2RAD);
-        in.rate_b[0] = 0.1f;
-        in.rate_b[2] = -0.2f;
+        att_ctrl_input_t in = nominal_input();
+        in.q                = axis_angle(0.6f, 0.8f, 0.0f, 3.0f * DEG2RAD);
+        in.rate_b[0]        = 0.1f;
+        in.rate_b[2]        = -0.2f;
         switch (t / seg) {
             case 0: /* single-tick blips, below the debounce */
             case 4:
@@ -574,17 +569,14 @@ static void test_bad_dir_w_stays_vertical(void)
     CHECK_NEAR(c.sp.s[1], cfg.tilt_angle_rad, 1e-5f);
 }
 
-static uint32_t rng_state = 12345u;
+static uint32_t rng_state;
 
-static float urand(float lo, float hi)
-{
-    rng_state = rng_state * 1664525u + 1013904223u;
-    return lo + (hi - lo) * (float)(rng_state >> 8) * (1.0f / 16777216.0f);
-}
+static float urand(float lo, float hi) { return (float)sim_rng_uniform(&rng_state, lo, hi); }
 
 static void test_output_bounds(void)
 {
     setup();
+    rng_state                = sim_rng_seed(12345u);
     float prev[CANARD_COUNT] = {0};
     const float slew_step    = cfg.deflection_slew_rads * DT;
     for (int t = 0; t < 10000; t++) {

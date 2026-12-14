@@ -74,8 +74,7 @@ static const char *mutate(const char *from, const char *to)
 {
     const char *at = strstr(VALID, from);
     if (!at) {
-        fprintf(stderr, "mutate: '%s' not in VALID\n", from);
-        test_failures++;
+        if (test_fail_()) fprintf(stderr, "mutate: '%s' not in VALID\n", from);
         return VALID;
     }
     snprintf(text, sizeof text, "%.*s%s%s", (int)(at - VALID), VALID, to, at + strlen(from));
@@ -88,11 +87,9 @@ static void check_rejected(const char *what, const char *input, int line)
     snprintf(prefix, sizeof prefix, "line %d: ", line);
     err[0]        = '\0';
     const bool ok = aero_parse(input, &model, err, sizeof err);
-    if (ok || strncmp(err, prefix, strlen(prefix)) != 0) {
+    if ((ok || strncmp(err, prefix, strlen(prefix)) != 0) && test_fail_())
         fprintf(stderr, "%s: expected rejection at line %d, got %s \"%s\"\n", what, line,
                 ok ? "accepted" : "error", err);
-        test_failures++;
-    }
 }
 
 static void test_valid_file_parses_exactly(void)

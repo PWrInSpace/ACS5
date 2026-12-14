@@ -35,8 +35,7 @@ static void test_quarter_turns_in_plane_are_accepted(void)
     CHECK(axes_remap_is_rotation(&ccw));
 }
 
-/* Swapping a pair of axes and leaving the signs alone is the mistake a
- * hand-written remap actually makes, and its determinant is -1. */
+/* A pair swap without a sign flip has determinant -1. */
 static void test_swap_without_sign_is_rejected(void)
 {
     axes_remap_t xy = {.map = {1, 0, 2}, .sign = {1, 1, 1}};

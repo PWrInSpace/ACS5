@@ -98,8 +98,9 @@ def test_non_finite_time(k360: Motor, t: float) -> None:
         k360.propellant_mass(t)
 
 
-def test_missing_header(tmp_path: Path) -> None:
-    path = write(tmp_path, "; no header\n0.1 10.0\n0.5 0.0\n")
+@pytest.mark.parametrize("text", ["; no header\n0.1 10.0\n0.5 0.0\n", "X 29 abc P 0.05 0.12 ACME\n0.5 10.0\n"])
+def test_bad_header(tmp_path: Path, text: str) -> None:
+    path = write(tmp_path, text)
     with pytest.raises(AeroError, match=re.escape(str(path))):
         load_rasp(path)
 
@@ -120,12 +121,6 @@ def test_missing_header(tmp_path: Path) -> None:
 )
 def test_bad_curve(tmp_path: Path, curve: str) -> None:
     path = write(tmp_path, "X 29 100 P 0.05 0.12 ACME\n" + curve)
-    with pytest.raises(AeroError, match=re.escape(str(path))):
-        load_rasp(path)
-
-
-def test_non_numeric_header_field(tmp_path: Path) -> None:
-    path = write(tmp_path, "X 29 abc P 0.05 0.12 ACME\n0.5 10.0\n")
     with pytest.raises(AeroError, match=re.escape(str(path))):
         load_rasp(path)
 

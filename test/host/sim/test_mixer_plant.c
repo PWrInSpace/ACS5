@@ -24,14 +24,14 @@ static void setup(void) { synthetic_model(&model, &cfg); }
 /* moment_b after one plant step from straight, non-rotating flight at 100 m/s after burnout, canards at mixer_x(u). */
 static void moment_for(const float u[3], double m[3])
 {
-    static const float pos_deg[4] = AIRFRAME_CANARD_ROLL_POS_DEG;
-    float pos_rad[4], d[4];
-    double delta[4];
+    static const float pos_deg[CANARD_COUNT] = AIRFRAME_CANARD_ROLL_POS_DEG;
+    float pos_rad[CANARD_COUNT], d[CANARD_COUNT];
+    double delta[CANARD_COUNT];
     char err[256];
 
-    for (int i = 0; i < 4; i++) pos_rad[i] = pos_deg[i] * DEG2RAD;
+    for (int i = 0; i < CANARD_COUNT; i++) pos_rad[i] = pos_deg[i] * DEG2RAD;
     CHECK(mixer_x(u, pos_rad, AIRFRAME_MAX_DEFLECTION_DEG * DEG2RAD, d) == 1.0f);
-    for (int i = 0; i < 4; i++) delta[i] = d[i];
+    for (int i = 0; i < CANARD_COUNT; i++) delta[i] = d[i];
 
     plant_init(&p, &cfg);
     p.on_rail          = false;

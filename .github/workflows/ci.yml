@@ -39,7 +39,7 @@ jobs:
         Core/Src/utils/*.c Core/Src/sensor_drivers/**/*.c Core/Src/tasks/*.c Core/Src/buzzer/*.c
         Core/Inc/filter/*.h Core/Inc/flight/*.h Core/Inc/control/*.h Core/Inc/log/*.h
         Core/Inc/utils/*.h Core/Inc/config/*.h Core/Inc/sensor_drivers/**/*.h Core/Inc/tasks/*.h
-        Core/Inc/buzzer/*.h test/host/*.c test/host/*.h test/host/sim/*.c test/host/sim/*.h
+        Core/Inc/buzzer/*.h Core/Src/usb_print.c Core/Inc/usb_print.h test/host/*.c test/host/*.h test/host/sim/*.c test/host/sim/*.h
     steps:
       - uses: actions/checkout@v5
       - name: Install tools
@@ -48,10 +48,10 @@ jobs:
         run: git ls-files $SOURCES | xargs clang-format --dry-run --Werror
       - name: cppcheck
         run: >
-          cppcheck --std=c11 -I Core/Inc -I test/host -I test/host/sim --enable=warning,portability
+          cppcheck --std=c11 -I Core/Inc -I test/host -I test/host/sim --enable=warning,portability,style,performance
           --inline-suppr --suppress=missingIncludeSystem --suppress=missingInclude --error-exitcode=1 -q
           Core/Src/filter Core/Src/flight Core/Src/control Core/Src/log Core/Src/utils
-          Core/Src/sensor_drivers Core/Src/tasks Core/Src/buzzer test/host
+          Core/Src/sensor_drivers Core/Src/tasks Core/Src/buzzer Core/Src/usb_print.c test/host
 
   firmware:
     runs-on: ubuntu-24.04

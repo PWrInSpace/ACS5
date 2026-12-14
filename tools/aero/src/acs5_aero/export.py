@@ -135,8 +135,9 @@ def write_aero(rocket: Rocket, motor: Motor, path: Path) -> None:
     for name, columns in TABLES:
         lines.append(f"table {name} {len(rows[name])}")
         lines.append(" ".join(columns))
-        for row in rows[name]:
-            lines.append(" ".join(_number(v, f"{name}.{c}") for v, c in zip(row, columns, strict=True)))
+        lines.extend(
+            " ".join(_number(v, f"{name}.{c}") for v, c in zip(row, columns, strict=True)) for row in rows[name]
+        )
         lines.append("end")
 
     # A reader never sees a half-written file: write beside it, then rename over it.

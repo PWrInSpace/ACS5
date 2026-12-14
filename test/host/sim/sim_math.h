@@ -3,8 +3,11 @@
 
 #include <math.h>
 
+#include "utils/control_rate.h"
+
 #define SIM_PI      3.14159265358979323846
 #define SIM_DEG2RAD (SIM_PI / 180.0)
+#define SIM_TICK_S  (CONTROL_TICK_MS / 1000.0) /* control tick, s */
 
 /* Quaternion {w, x, y, z}, Hamilton product; as in utils/quat.h, q rotates body vectors into world. */
 typedef struct
@@ -23,14 +26,14 @@ static inline double dvec3_dot(const double a[3], const double b[3])
 /* out = a x b; out may alias a or b. */
 static inline void dvec3_cross(const double a[3], const double b[3], double out[3])
 {
-    const double c[3] = {
+    const double r[3] = {
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
         a[0] * b[1] - a[1] * b[0],
     };
-    out[0] = c[0];
-    out[1] = c[1];
-    out[2] = c[2];
+    out[0] = r[0];
+    out[1] = r[1];
+    out[2] = r[2];
 }
 
 static inline double dvec3_norm(const double a[3]) { return sqrt(dvec3_dot(a, a)); }

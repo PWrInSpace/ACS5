@@ -130,15 +130,13 @@ static void put_le(uint8_t *dst, uint32_t value, uint8_t size)
 
 /* -------------------------------------------------------------- CFG-VALSET ACK */
 
-/* Send one CFG-VALSET with `count` pairs and wait for its single ACK/NAK,
+/* Send one CFG-VALSET with `count` (1..MAX_M10S_CFG_MAX_ITEMS) pairs and wait for its single ACK/NAK,
  * transmitting up to `attempts` times. */
 static max_m10s_status_t send_cfg_valset(const max_m10s_driver_t *drv, const cfg_item_t *items, size_t count,
                                          uint8_t attempts)
 {
     uint8_t payload[MAX_M10S_CFG_PAYLOAD_CAP];
     uint8_t frame[MAX_M10S_CFG_FRAME_CAP];
-
-    if (count == 0u || count > MAX_M10S_CFG_MAX_ITEMS) return MAX_M10S_ERR_HAL;
 
     payload[0] = 0x00u;               /* version */
     payload[1] = MAX_M10S_CFG_LAYERS; /* layers */
@@ -227,9 +225,12 @@ static const cfg_item_t s_cfg_table[] = {
     {MAX_M10S_KEY_UART1OUTPROT_NMEA, 0u, 1u},    /* disable */
 };
 
-#define CFG_TABLE_LEN (sizeof(s_cfg_table) / sizeof(s_cfg_table[0]))
+#define CFG_TABLE_LEN    (sizeof(s_cfg_table) / sizeof(s_cfg_table[0]))
+#define SIGNAL_TABLE_LEN (sizeof(s_signal_table) / sizeof(s_signal_table[0]))
 _Static_assert(CFG_TABLE_LEN <= MAX_M10S_CFG_MAX_ITEMS,
                "configuration table does not fit in one CFG-VALSET message");
+_Static_assert(SIGNAL_TABLE_LEN <= MAX_M10S_CFG_MAX_ITEMS,
+               "signal table does not fit in one CFG-VALSET message");
 
 /* Re-initialises the STM32 UART at `baud` and restarts the receive DMA (the
  * peripheral resets on a baud change). */
@@ -269,8 +270,7 @@ max_m10s_status_t max_m10s_configure(max_m10s_driver_t *drv)
     max_m10s_status_t st = negotiate_baud(drv);
     if (st != MAX_M10S_OK) return st;
 
-    st = send_cfg_valset(drv, s_signal_table, sizeof s_signal_table / sizeof s_signal_table[0],
-                         MAX_M10S_CFG_RETRIES);
+    st = send_cfg_valset(drv, s_signal_table, SIGNAL_TABLE_LEN, MAX_M10S_CFG_RETRIES);
     if (st != MAX_M10S_OK) return st;
     HAL_Delay(MAX_M10S_SIGNAL_SETTLE_MS);
 

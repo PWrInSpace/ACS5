@@ -2,10 +2,9 @@ import math
 from dataclasses import replace
 
 import pytest
-from helpers import G
 
 from acs5_aero import checks
-from acs5_aero.atmosphere import isa
+from acs5_aero.atmosphere import G0_MS2, isa
 from acs5_aero.barrowman import canard_trim_alpha_deg
 from acs5_aero.checks import (
     BurnoutState,
@@ -132,5 +131,5 @@ def test_turn_without_drag_or_lift_is_ballistic(
     v0, gamma0 = 200.0, math.radians(10.0)
     result = turn_to_vertical(rocket, k360, BurnoutState(v0, math.degrees(gamma0), 500.0))
     # Horizontal air speed of 35 m/s keeps qbar above the floor, so the window closes at apogee.
-    assert result.window_s == pytest.approx(v0 * math.cos(gamma0) / G, abs=0.01)
+    assert result.window_s == pytest.approx(v0 * math.cos(gamma0) / G0_MS2, abs=0.01)
     assert result.body_angle_at_window_end_deg == pytest.approx(90.0, abs=0.1)

@@ -8,7 +8,17 @@
 #define BUZZER_CODE_BEEP_MS   150u
 #define BUZZER_CODE_SLOT_MS   400u /* beep plus the gap after it */
 
-#define BUZZER_CODE_MAX 4u
+/* Pad error codes, most critical first: the code of the first failing unit is beeped. */
+typedef enum
+{
+    PAD_CODE_NONE = 0,
+    PAD_CODE_IMU  = 1,
+    PAD_CODE_BARO = 2,
+    PAD_CODE_SD   = 3,
+    PAD_CODE_MAG  = 4,
+} pad_code_t;
+
+#define BUZZER_CODE_MAX PAD_CODE_MAG
 #define BUZZER_READY_MS 1000u /* one long tone, unlike any code's short beeps */
 
 /* Whether the tone is on at t_ms for error code `code` (0 = silent). */

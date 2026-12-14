@@ -13,14 +13,6 @@ enum
     CMD_CONVERT_D2 = 0x50, /* Temperature */
 };
 
-/* State machine (driver-internal; stored as ms5611_t.state) */
-typedef enum
-{
-    STATE_CONVERT_D1, /* send D1 conversion command (entry point only) */
-    STATE_WAIT_D1,    /* wait for D1 -> read D1 + send D2 */
-    STATE_WAIT_D2,    /* wait for D2 -> read D2 + compute + send D1 */
-} ms5611_state_t;
-
 /* Datasheet SCLK maximum for the SPI protocol. */
 #define MS5611_MAX_SCK_HZ 20000000U
 
@@ -58,9 +50,9 @@ static bool read_prom(ms5611_t *self, uint16_t prom[8])
     for (uint8_t i = 0; i < 8; i++) {
         uint8_t rx[2] = {0};
 
-        if (!spi_dev_cmd_read(&self->dev, CMD_PROM_READ + (i * 2), rx, sizeof rx)) return false;
+        if (!spi_dev_cmd_read(&self->dev, (uint8_t)(CMD_PROM_READ + i * 2), rx, sizeof rx)) return false;
 
-        prom[i] = (rx[0] << 8) | rx[1];
+        prom[i] = (uint16_t)((rx[0] << 8) | rx[1]);
     }
     return true;
 }
@@ -90,12 +82,12 @@ bool ms5611_init(ms5611_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, 
         self->cal[i] = prom[i + 1];
     }
 
-    self->initialized     = true;
-    self->state           = STATE_CONVERT_D1;
-    self->raw_d1          = 0;
-    self->raw_d2          = 0;
-    self->temp_countdown  = 0; /* first cycle must read D2: nothing to reuse */
-    self->prev_publish_us = 0; /* first publish reports dt_s = 0 (no previous) */
+    self->initialized              = true;
+    self->state                    = MS5611_STATE_CONVERT_D1;
+    self->raw_d1                   = 0;
+    self->raw_d2                   = 0;
+    self->temp_countdown           = 0; /* first cycle must read D2: nothing to reuse */
+    self->last_sample.timestamp_us = 0; /* first publish reports dt_s = 0 (no previous) */
     return true;
 }
 
@@ -116,9 +108,8 @@ static void compute_and_publish(ms5611_t *self)
 
     self->last_sample.pressure_pa   = pressure_pa;
     self->last_sample.temperature_c = temperature_c;
-    self->last_sample.dt_s          = ms5611_interval_s(now_us, self->prev_publish_us);
+    self->last_sample.dt_s          = ms5611_interval_s(now_us, self->last_sample.timestamp_us);
     self->last_sample.timestamp_us  = now_us;
-    self->prev_publish_us           = now_us;
     self->new_data                  = true;
 }
 
@@ -128,9 +119,9 @@ static void start_pressure_conversion(ms5611_t *self)
 {
     if (send_command(self, CMD_CONVERT_D1 + (uint8_t)self->osr)) {
         self->conv_start_us = timestamp_us();
-        self->state         = STATE_WAIT_D1;
+        self->state         = MS5611_STATE_WAIT_D1;
     } else {
-        self->state = STATE_CONVERT_D1;
+        self->state = MS5611_STATE_CONVERT_D1;
     }
 }
 
@@ -139,12 +130,12 @@ void ms5611_update(ms5611_t *self)
     if (!self->initialized) return;
 
     switch (self->state) {
-        case STATE_CONVERT_D1: start_pressure_conversion(self); break;
+        case MS5611_STATE_CONVERT_D1: start_pressure_conversion(self); break;
 
-        case STATE_WAIT_D1:
+        case MS5611_STATE_WAIT_D1:
             if ((timestamp_us() - self->conv_start_us) >= self->conv_time_us) {
                 if (!read_adc(self, &self->raw_d1)) {
-                    self->state = STATE_CONVERT_D1; // Retry on fail
+                    self->state = MS5611_STATE_CONVERT_D1; // Retry on fail
                     break;
                 }
                 self->d1_read_us = timestamp_us();
@@ -154,7 +145,7 @@ void ms5611_update(ms5611_t *self)
                 if (self->temp_countdown == 0U) {
                     if (send_command(self, CMD_CONVERT_D2 + (uint8_t)self->osr)) {
                         self->conv_start_us = timestamp_us();
-                        self->state         = STATE_WAIT_D2;
+                        self->state         = MS5611_STATE_WAIT_D2;
                     } else {
                         /* Else WAIT_D1 never publishes again; temp_countdown stays 0
                          * so D2 is retried next cycle. */
@@ -169,7 +160,7 @@ void ms5611_update(ms5611_t *self)
             }
             break;
 
-        case STATE_WAIT_D2:
+        case MS5611_STATE_WAIT_D2:
             if ((timestamp_us() - self->conv_start_us) >= self->conv_time_us) {
                 if (read_adc(self, &self->raw_d2)) {
                     self->temp_countdown = MS5611_TEMP_EVERY_N - 1U;

@@ -3,12 +3,28 @@
 import re
 from pathlib import Path
 
+from acs5_aero.rocket import FinSet
+
 AERO_DIR = Path(__file__).parent.parent
 DATA_DIR = Path(__file__).parent / "data"
 MINIMAL = DATA_DIR / "minimal.toml"
 NOMINAL = AERO_DIR / "rockets/nominal.toml"
 K360 = AERO_DIR / "motors/Cesaroni_1281K360.eng"
-G = 9.80665
+
+
+def fin_set(root: float, tip: float, span: float, x_le: float = 1.7, count: int = 4) -> FinSet:
+    """Unswept trapezoidal fin set, 3 mm thick, rounded leading edge."""
+    return FinSet(
+        count=count,
+        root_chord_m=root,
+        tip_chord_m=tip,
+        span_m=span,
+        sweep_m=0.0,
+        thickness_m=0.003,
+        x_root_le_m=x_le,
+        density_kgm3=1850.0,
+        leading_edge="rounded",
+    )
 
 
 def write_variant(src: Path, directory: Path, *replacements: tuple[str, str]) -> Path:

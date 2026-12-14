@@ -14,6 +14,118 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
+/* ======================
+ * IIM-42653 Register Map
+ * ====================== */
+
+/* BANK 0 (default) */
+enum
+{
+    IIM42653_REG_DEVICE_CONFIG      = 0x11,
+    IIM42653_REG_DRIVE_CONFIG       = 0x13,
+    IIM42653_REG_INT_CONFIG         = 0x14,
+    IIM42653_REG_FIFO_CONFIG        = 0x16,
+    IIM42653_REG_TEMP_DATA1         = 0x1D,
+    IIM42653_REG_TEMP_DATA0         = 0x1E,
+    IIM42653_REG_ACCEL_DATA_X1      = 0x1F,
+    IIM42653_REG_ACCEL_DATA_X0      = 0x20,
+    IIM42653_REG_ACCEL_DATA_Y1      = 0x21,
+    IIM42653_REG_ACCEL_DATA_Y0      = 0x22,
+    IIM42653_REG_ACCEL_DATA_Z1      = 0x23,
+    IIM42653_REG_ACCEL_DATA_Z0      = 0x24,
+    IIM42653_REG_GYRO_DATA_X1       = 0x25,
+    IIM42653_REG_GYRO_DATA_X0       = 0x26,
+    IIM42653_REG_GYRO_DATA_Y1       = 0x27,
+    IIM42653_REG_GYRO_DATA_Y0       = 0x28,
+    IIM42653_REG_GYRO_DATA_Z1       = 0x29,
+    IIM42653_REG_GYRO_DATA_Z0       = 0x2A,
+    IIM42653_REG_INT_STATUS         = 0x2D,
+    IIM42653_REG_INTF_CONFIG0       = 0x4C,
+    IIM42653_REG_INTF_CONFIG1       = 0x4D,
+    IIM42653_REG_PWR_MGMT0          = 0x4E,
+    IIM42653_REG_GYRO_CONFIG0       = 0x4F,
+    IIM42653_REG_ACCEL_CONFIG0      = 0x50,
+    IIM42653_REG_GYRO_CONFIG1       = 0x51,
+    IIM42653_REG_GYRO_ACCEL_CONFIG0 = 0x52,
+    IIM42653_REG_ACCEL_CONFIG1      = 0x53,
+    IIM42653_REG_TMST_CONFIG        = 0x54,
+    IIM42653_REG_INT_CONFIG0        = 0x63,
+    IIM42653_REG_INT_CONFIG1        = 0x64,
+    IIM42653_REG_INT_SOURCE0        = 0x65,
+    IIM42653_REG_INT_SOURCE1        = 0x66,
+    IIM42653_REG_INT_SOURCE3        = 0x68,
+    IIM42653_REG_WHO_AM_I           = 0x75,
+    IIM42653_REG_REG_BANK_SEL       = 0x76,
+};
+
+/* BANK 1 */
+enum
+{
+    IIM42653_REG_SENSOR_CONFIG0       = 0x03,
+    IIM42653_REG_GYRO_CONFIG_STATIC2  = 0x0B,
+    IIM42653_REG_GYRO_CONFIG_STATIC3  = 0x0C,
+    IIM42653_REG_GYRO_CONFIG_STATIC4  = 0x0D,
+    IIM42653_REG_GYRO_CONFIG_STATIC5  = 0x0E,
+    IIM42653_REG_GYRO_CONFIG_STATIC6  = 0x0F, /* X NF_COSWZ[7:0] */
+    IIM42653_REG_GYRO_CONFIG_STATIC7  = 0x10, /* Y NF_COSWZ[7:0] */
+    IIM42653_REG_GYRO_CONFIG_STATIC8  = 0x11, /* Z NF_COSWZ[7:0] */
+    IIM42653_REG_GYRO_CONFIG_STATIC9  = 0x12, /* NF_COSWZ[8] + SEL */
+    IIM42653_REG_GYRO_CONFIG_STATIC10 = 0x13, /* NF_BW_SEL [6:4] */
+    IIM42653_REG_INTF_CONFIG4         = 0x7A,
+    IIM42653_REG_INTF_CONFIG5         = 0x7B,
+    IIM42653_REG_INTF_CONFIG6         = 0x7C,
+};
+
+/* BANK 2 */
+enum
+{
+    IIM42653_REG_ACCEL_CONFIG_STATIC2 = 0x03,
+    IIM42653_REG_ACCEL_CONFIG_STATIC3 = 0x04,
+    IIM42653_REG_ACCEL_CONFIG_STATIC4 = 0x05,
+};
+
+/* Register bit values / masks - Bank 0 */
+enum
+{
+    IIM42653_REG_SOFT_RESET_EN                 = 0x01,    /* DEVICE_CONFIG */
+    IIM42653_REG_SPI_SLEW_DEFAULT              = 0x05,    /* DRIVE_CONFIG */
+    IIM42653_REG_INT_ACTIVE_HIGH_PP_PULSE      = 0x03,    /* INT_CONFIG */
+    IIM42653_REG_FIFO_BYPASS                   = 0x00,    /* FIFO_CONFIG */
+    IIM42653_REG_DATA_RDY_INT                  = 0x08,    /* INT_STATUS */
+    IIM42653_REG_INTF0_BIGENDIAN_SPI_ONLY      = 0x33,    /* INTF_CONFIG0 */
+    IIM42653_REG_CLKSEL_MASK                   = 0x03,    /* INTF_CONFIG1 */
+    IIM42653_REG_CLKSEL_PLL_AUTO               = 0x01,    /* INTF_CONFIG1 */
+    IIM42653_REG_PWR_OFF                       = 0x00,    /* PWR_MGMT0 */
+    IIM42653_REG_PWR_GYRO_ACCEL_LN             = 0x0F,    /* PWR_MGMT0 */
+    IIM42653_REG_PWR_SENSOR_MASK               = 0x0F,    /* PWR_MGMT0 */
+    IIM42653_REG_GYRO_CFG1_FILTER_MASK         = 0xEC,    /* GYRO_CONFIG1 */
+    IIM42653_REG_ACCEL_CFG1_FILT_ORD_MASK      = 0x18,    /* ACCEL_CONFIG1 */
+    IIM42653_REG_TMST_EN_1US                   = 0x21,    /* TMST_CONFIG */
+    IIM42653_REG_INT_CFG0_DRDY_CLEAR_ON_STATUS = 0x00,    /* INT_CONFIG0 */
+    IIM42653_REG_INT_ASYNC_RESET_BIT           = 1U << 4, /* INT_CONFIG1 */
+    IIM42653_REG_UI_DRDY_INT1_EN               = 0x08,    /* INT_SOURCE0 */
+    IIM42653_REG_WHO_AM_I_VALUE                = 0x44,    /* WHO_AM_I */
+};
+
+/* Register bit values / masks - Bank 1 */
+enum
+{
+    IIM42653_REG_GYRO_AAF_DIS = 0x02, /* GYRO_CONFIG_STATIC2 */
+    IIM42653_REG_GYRO_NF_DIS  = 0x01, /* GYRO_CONFIG_STATIC2 */
+    IIM42653_REG_I3C_EN_MASK  = 0x1F, /* INTF_CONFIG6 */
+};
+
+/* Register bit values / masks - Bank 2 */
+enum
+{
+    IIM42653_REG_ACCEL_AAF_DIS = 0x01, /* ACCEL_CONFIG_STATIC2 */
+};
+
+enum
+{
+    IIM42653_BURST_LEN = 17, /* TEMP(2) + ACCEL(6) + GYRO(6) + TMST(2) + INT_STATUS(1) */
+};
+
 /* Write-or-fail macros: return false. IMU_TRY_BANK also restores bank 0, which
  * the rest of the driver assumes on entry. */
 
@@ -273,34 +385,6 @@ static bool configure_aaf(iim42653_t *self, const iim42653_config_t *cfg)
     return true;
 }
 
-/* The notch coefficients are factory-trimmed per axis to each sense resonance;
- * only make sure the filter is on. */
-static bool enable_factory_notch(iim42653_t *self)
-{
-    IMU_TRY(modify_bank_reg(self, 1U, IIM42653_REG_GYRO_CONFIG_STATIC2, IIM42653_REG_GYRO_NF_DIS, 0x00U));
-    return true;
-}
-
-/* DATA_RDY must clear on the status read, not on the data read: the burst reads
- * the data registers before INT_STATUS. */
-static bool configure_interrupts(iim42653_t *self)
-{
-    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_INT_CONFIG, IIM42653_REG_INT_ACTIVE_HIGH_PP_PULSE));
-    IMU_TRY(
-        spi_dev_write_reg(&self->dev, IIM42653_REG_INT_CONFIG0, IIM42653_REG_INT_CFG0_DRDY_CLEAR_ON_STATUS));
-    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_INT_SOURCE0, IIM42653_REG_UI_DRDY_INT1_EN));
-
-    return true;
-}
-
-/* The driver reads the sample registers directly; the FIFO stays bypassed so it
- * cannot fill and raise the overflow interrupt. */
-static bool bypass_fifo(iim42653_t *self)
-{
-    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_FIFO_CONFIG, IIM42653_REG_FIFO_BYPASS));
-    return true;
-}
-
 bool iim42653_configure(iim42653_t *self, const iim42653_config_t *cfg)
 {
     if (!self->initialized) {
@@ -320,9 +404,15 @@ bool iim42653_configure(iim42653_t *self, const iim42653_config_t *cfg)
     if (!configure_odr_fsr(self, cfg)) return false;
     if (!configure_ui_filters(self, cfg)) return false;
     if (!configure_aaf(self, cfg)) return false;
-    if (!enable_factory_notch(self)) return false;
-    if (!bypass_fifo(self)) return false;
-    if (!configure_interrupts(self)) return false;
+    /* The notch coefficients are factory-trimmed per axis to each sense resonance; only enable the filter. */
+    IMU_TRY(modify_bank_reg(self, 1U, IIM42653_REG_GYRO_CONFIG_STATIC2, IIM42653_REG_GYRO_NF_DIS, 0x00U));
+    /* Samples are read from the data registers; a bypassed FIFO cannot fill and raise the overflow IRQ. */
+    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_FIFO_CONFIG, IIM42653_REG_FIFO_BYPASS));
+    /* DATA_RDY must clear on the status read: the burst reads the data registers before INT_STATUS. */
+    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_INT_CONFIG, IIM42653_REG_INT_ACTIVE_HIGH_PP_PULSE));
+    IMU_TRY(
+        spi_dev_write_reg(&self->dev, IIM42653_REG_INT_CONFIG0, IIM42653_REG_INT_CFG0_DRDY_CLEAR_ON_STATUS));
+    IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_INT_SOURCE0, IIM42653_REG_UI_DRDY_INT1_EN));
 
     IMU_TRY(spi_dev_write_reg(&self->dev, IIM42653_REG_PWR_MGMT0, IIM42653_REG_PWR_GYRO_ACCEL_LN));
 

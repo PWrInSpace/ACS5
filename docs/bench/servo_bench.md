@@ -11,7 +11,7 @@ enumeration, no messages, no LED activity. Check the Y1 assembly and C34/C35
 (6 pF).
 
 1. Flash the flight build, connect USB.
-2. The CDC port appears and the terminal shows `--- ACS5 Flight Task Starting ---`.
+2. The CDC port appears and the terminal shows `[BOOT] ACS5 flight task starting`.
 3. Telemetry reports a ~500 Hz loop (`[STANDBY] 500 Hz`).
 
 ## Setup
@@ -36,7 +36,7 @@ enumeration, no messages, no LED activity. Check the Y1 assembly and C34/C35
 1. Flash the flight build.
 2. After start-up: lock sequence (open 3 s → closed), canards neutral, no servo
    movement in STANDBY.
-3. LED_1 (PA8) blinks with the telemetry; the servos do not twitch with it.
+3. LD1 (PA8) blinks with the telemetry; the servos do not twitch with it.
 4. A jolt on the board can trigger launch detection: the lock opens for about 1 s
    until the false launch is undone, then closes again. The servos stay neutral:
    the canards hold roll only above the altitude floor.

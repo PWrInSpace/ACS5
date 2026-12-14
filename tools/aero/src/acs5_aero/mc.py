@@ -61,7 +61,7 @@ REQUIRED: Final[Mapping[str, float]] = {
     "saturation": 1.0,
     "gyro_bias": 1.0,
 }
-MIN_RUNS = 500
+MIN_RUNS: Final = 500
 GUST_FRACTION = _uniform(0.0, 0.2)
 ROLL_REPORT_DPS = 30.0  # reported, not gated: the Monte Carlo table has no roll criterion
 
@@ -80,6 +80,8 @@ def dispersion_text(values: dict[str, float]) -> str:
 
 @dataclass
 class Run:
+    """One sim6dof run: its inputs, exit status and printed results."""
+
     index: int
     seed: int
     dispersion: Path
@@ -127,6 +129,8 @@ def run_sim(run: Run) -> Run:
 
 @dataclass
 class Report:
+    """Outcome of a Monte Carlo: every run, the pass share per criterion and the verdict."""
+
     runs: list[Run]
     shares: dict[str, float]
     failed: list[str]
@@ -196,8 +200,7 @@ def format_report(report: Report) -> str:
         for r in bad:
             lines.append(f"  run {r.index} (exit {r.returncode}): {' '.join(r.command)}")
             lines.extend(f"    {reason}" for reason in r.stderr.splitlines())
-    for reason in report.failed:
-        lines.append(f"FAILED: {reason}")
+    lines.extend(f"FAILED: {reason}" for reason in report.failed)
     if not report.enough_runs:
         lines.append(f"FAILED: {len(report.runs)} runs, at least {MIN_RUNS} required")
     if report.ok:

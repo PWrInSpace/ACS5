@@ -10,18 +10,14 @@ extern USBD_HandleTypeDef hUsbDeviceHS;
 osMutexId_t usb_print_mutex;
 volatile bool print_flag = true;
 
-void usb_print_init(void) {
+void usb_print_init(void)
+{
     /* Recursive: a printf-ing helper may run under the caller's lock. PrioInherit:
      * the control loop prints and must not wait unbounded on a low-priority holder. */
-    const osMutexAttr_t attributes = {
-        "usbPrintMutex",
-        osMutexRecursive | osMutexPrioInherit,
-        NULL,
-        0
-    };
+    const osMutexAttr_t attributes = {"usbPrintMutex", osMutexRecursive | osMutexPrioInherit, NULL, 0};
 
     usb_print_mutex = osMutexNew(&attributes);
-    print_flag = true;
+    print_flag      = true;
 }
 
 /* Indices move with interrupts off, whatever the OTG IRQ priority. A full ring
@@ -29,34 +25,30 @@ void usb_print_init(void) {
 #define USB_TX_RING_SIZE  2048u
 #define USB_TX_CHUNK_SIZE 256u
 
-static uint8_t           ring[USB_TX_RING_SIZE];
+static uint8_t ring[USB_TX_RING_SIZE];
 static volatile uint16_t ring_head;
 static volatile uint16_t ring_tail;
-static volatile bool     tx_active;
-static uint8_t           chunk[USB_TX_CHUNK_SIZE];
+static volatile bool tx_active;
+static uint8_t chunk[USB_TX_CHUNK_SIZE];
 
 static bool usb_ready(void)
 {
-    return hUsbDeviceHS.pClassData != NULL &&
-           hUsbDeviceHS.dev_state == USBD_STATE_CONFIGURED;
+    return hUsbDeviceHS.pClassData != NULL && hUsbDeviceHS.dev_state == USBD_STATE_CONFIGURED;
 }
 
 /* Caller must have interrupts disabled. */
 static void kick_locked(void)
 {
-    if (tx_active || ring_head == ring_tail || !usb_ready())
-        return;
+    if (tx_active || ring_head == ring_tail || !usb_ready()) return;
 
     uint16_t n = 0;
     uint16_t t = ring_tail;
-    while (t != ring_head && n < USB_TX_CHUNK_SIZE)
-    {
+    while (t != ring_head && n < USB_TX_CHUNK_SIZE) {
         chunk[n++] = ring[t];
-        t = (uint16_t)((t + 1u) % USB_TX_RING_SIZE);
+        t          = (uint16_t)((t + 1u) % USB_TX_RING_SIZE);
     }
 
-    if (CDC_Transmit_HS(chunk, n) == USBD_OK)
-    {
+    if (CDC_Transmit_HS(chunk, n) == USBD_OK) {
         ring_tail = t;
         tx_active = true;
     }
@@ -65,23 +57,19 @@ static void kick_locked(void)
 
 void usb_print_write(const uint8_t *data, uint16_t len)
 {
-    if (!print_flag || len == 0)
-        return;
+    if (!print_flag || len == 0) return;
 
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
 
     /* A transfer in flight when the host disappears never completes. */
-    if (tx_active && !usb_ready())
-        tx_active = false;
+    if (tx_active && !usb_ready()) tx_active = false;
 
-    for (uint16_t i = 0; i < len; ++i)
-    {
+    for (uint16_t i = 0; i < len; ++i) {
         uint16_t next = (uint16_t)((ring_head + 1u) % USB_TX_RING_SIZE);
-        if (next == ring_tail)
-            break;
+        if (next == ring_tail) break;
         ring[ring_head] = data[i];
-        ring_head = next;
+        ring_head       = next;
     }
     kick_locked();
 
@@ -98,10 +86,10 @@ void usb_print_tx_complete(void)
 }
 
 /* newlib stdout hook: printf() goes to the USB CDC ring. */
+int _write(int file, char *ptr, int len);
 int _write(int file, char *ptr, int len)
 {
     (void)file;
-    if (len > 0)
-        usb_print_write((const uint8_t *)ptr, (uint16_t)len);
+    if (len > 0) usb_print_write((const uint8_t *)ptr, (uint16_t)len);
     return len;
 }

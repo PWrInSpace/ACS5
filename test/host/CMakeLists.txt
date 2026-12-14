@@ -9,7 +9,7 @@ add_library(host_test_flags INTERFACE)
 target_include_directories(host_test_flags INTERFACE
     ${PROJECT_SOURCE_DIR}/Core/Inc
 )
-target_compile_options(host_test_flags INTERFACE -O2 -Wall -Wextra -Werror -UNDEBUG)
+target_compile_options(host_test_flags INTERFACE -O2 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wformat=2 -Wvla -Werror -UNDEBUG)
 target_link_libraries(host_test_flags INTERFACE m)
 if(ACS5_SANITIZE)
     target_compile_options(host_test_flags INTERFACE
@@ -49,7 +49,7 @@ acs5_host_test(test_baro_datum      flight/baro_datum.c sensor_drivers/baro/ms56
 acs5_host_test(test_control_rate)
 acs5_host_test(test_estimator_policy flight/estimator_policy.c)
 acs5_host_test(test_flight_sm       flight/flight_sm.c)
-acs5_host_test(test_flight_pipeline LIBS flight_core_lib)
+acs5_host_test(test_flight_pipeline LIBS flight_core_lib sim_lib)
 acs5_host_test(test_geo_ned         utils/geo_ned.c)
 acs5_host_test(test_log_record      log/log_record.c)
 acs5_host_test(test_mixer_x         control/mixer_x.c)
@@ -99,36 +99,33 @@ if(NOT UV)
     message(WARNING "uv not found: aero and simulator integration tests are not registered")
     return()
 endif()
-add_test(NAME aero_pytest
-         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
-                 pytest ${PROJECT_SOURCE_DIR}/tools/aero/tests)
+set(AERO_RUN ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero)
+set(NOMINAL_AERO ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero)
+
+# acs5_aero_test(<name> <command>...): a test on the nominal .aero model built by aero_nominal_build.
+function(acs5_aero_test name)
+    add_test(NAME ${name} COMMAND ${ARGN})
+    set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+endfunction()
+
+add_test(NAME aero_pytest COMMAND ${AERO_RUN} pytest ${PROJECT_SOURCE_DIR}/tools/aero/tests)
 set_tests_properties(aero_pytest PROPERTIES TIMEOUT 120)
 
 add_test(NAME aero_nominal_build
-         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
-                 acs5-aero build ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml
-                 -o ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero)
+         COMMAND ${AERO_RUN} acs5-aero build ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml -o ${NOMINAL_AERO})
 set_tests_properties(aero_nominal_build PROPERTIES FIXTURES_SETUP aero_nominal TIMEOUT 120)
-add_test(NAME aero_file_nominal
-         COMMAND test_aero_file load ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero)
-set_tests_properties(aero_file_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 60)
-add_test(NAME sim_open_loop_vs_3dof
-         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
-                 python ${CMAKE_CURRENT_SOURCE_DIR}/check_sim_open_loop.py $<TARGET_FILE:sim6dof>
-                 ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml)
-set_tests_properties(sim_open_loop_vs_3dof PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
-add_test(NAME sim_closed_loop_nominal
-         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 1 --check-nominal)
-set_tests_properties(sim_closed_loop_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+acs5_aero_test(aero_file_nominal test_aero_file load ${NOMINAL_AERO})
+set_tests_properties(aero_file_nominal PROPERTIES TIMEOUT 60)
+acs5_aero_test(sim_open_loop_vs_3dof
+    ${AERO_RUN} python ${CMAKE_CURRENT_SOURCE_DIR}/check_sim_open_loop.py $<TARGET_FILE:sim6dof>
+    ${NOMINAL_AERO} ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml)
+acs5_aero_test(sim_closed_loop_nominal sim6dof --aero ${NOMINAL_AERO} --closed-loop --seed 1 --check-nominal)
 foreach(scenario slow fast windy baro_fail_tilt)
-    add_test(NAME sim_closed_loop_${scenario}
-             COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 2
-                     --check-dispersed --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/${scenario}.disp)
-    set_tests_properties(sim_closed_loop_${scenario} PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+    acs5_aero_test(sim_closed_loop_${scenario}
+        sim6dof --aero ${NOMINAL_AERO} --closed-loop --seed 2
+        --check-dispersed --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/${scenario}.disp)
 endforeach()
-add_test(NAME sim_monte_carlo
-         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
-                 acs5-aero mc --sim $<TARGET_FILE:sim6dof> --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero
-                 --runs 500 --seed 1 --out ${CMAKE_CURRENT_BINARY_DIR}/monte_carlo)
-set_tests_properties(sim_monte_carlo PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 900
-                                                 LABELS slow)
+acs5_aero_test(sim_monte_carlo
+    ${AERO_RUN} acs5-aero mc --sim $<TARGET_FILE:sim6dof> --aero ${NOMINAL_AERO}
+    --runs 500 --seed 1 --out ${CMAKE_CURRENT_BINARY_DIR}/monte_carlo)
+set_tests_properties(sim_monte_carlo PROPERTIES TIMEOUT 900 LABELS slow)

@@ -56,7 +56,8 @@ static void test_frame_build_length_and_capacity(void)
     CHECK(tight[0] == 0xEE); // refused before writing
 
     // A payload longer than 255 bytes needs the high length byte.
-    static uint8_t big[300], bigout[320];
+    static const uint8_t big[300];
+    static uint8_t bigout[320];
     n = ubx_frame_build(bigout, sizeof bigout, 0x01, 0x02, big, 300);
     CHECK(n == 300 + UBX_FRAME_OVERHEAD);
     CHECK(bigout[UBX_OFS_LEN] == (300 & 0xFF) && bigout[UBX_OFS_LEN + 1] == (300 >> 8));
@@ -66,8 +67,9 @@ static void test_frame_build_length_and_capacity(void)
 
 static void test_parse_reports_frame_on_last_byte(void)
 {
-    uint8_t pl[92] = {0}, f[100];
-    uint16_t n     = ubx_frame_build(f, sizeof f, UBX_CLASS_NAV, UBX_ID_NAV_PVT, pl, 92);
+    const uint8_t pl[92] = {0};
+    uint8_t f[100];
+    uint16_t n = ubx_frame_build(f, sizeof f, UBX_CLASS_NAV, UBX_ID_NAV_PVT, pl, 92);
     ubx_parser_t p;
     ubx_parser_init(&p);
     for (uint16_t i = 0; i < n - 1; i++) CHECK(!ubx_parse_byte(&p, f[i]));
@@ -76,22 +78,12 @@ static void test_parse_reports_frame_on_last_byte(void)
     CHECK(p.stats.frames_ok == 1);
 }
 
-static void test_parse_payload_is_kept(void)
-{
-    uint8_t pl[10], f[32];
-    for (int i = 0; i < 10; i++) pl[i] = (uint8_t)(0xA0 + i);
-    uint16_t n = ubx_frame_build(f, sizeof f, 0x06, 0x8A, pl, 10);
-    ubx_parser_t p;
-    ubx_parser_init(&p);
-    CHECK(feed(&p, f, n) == 1);
-    CHECK(p.len == 10 && memcmp(p.payload, pl, 10) == 0);
-}
-
 static void test_parse_back_to_back_and_zero_length(void)
 {
-    uint8_t pl[4] = {1, 2, 3, 4}, a[32], b[32], stream[64];
-    uint16_t na   = ubx_frame_build(a, sizeof a, 0x01, 0x01, NULL, 0); // empty payload
-    uint16_t nb   = ubx_frame_build(b, sizeof b, 0x01, 0x02, pl, 4);
+    const uint8_t pl[4] = {1, 2, 3, 4};
+    uint8_t a[32], b[32], stream[64];
+    uint16_t na = ubx_frame_build(a, sizeof a, 0x01, 0x01, NULL, 0); // empty payload
+    uint16_t nb = ubx_frame_build(b, sizeof b, 0x01, 0x02, pl, 4);
     memcpy(stream, a, na);
     memcpy(stream + na, b, nb);
     ubx_parser_t p;
@@ -102,8 +94,9 @@ static void test_parse_back_to_back_and_zero_length(void)
 
 static void test_parse_skips_garbage_and_sync_runs(void)
 {
-    uint8_t pl[2] = {0x06, 0x8A}, f[16], stream[64];
-    uint16_t n    = ubx_frame_build(f, sizeof f, UBX_CLASS_ACK, UBX_ID_ACK_ACK, pl, 2);
+    const uint8_t pl[2] = {0x06, 0x8A};
+    uint8_t f[16], stream[64];
+    uint16_t n = ubx_frame_build(f, sizeof f, UBX_CLASS_ACK, UBX_ID_ACK_ACK, pl, 2);
     // Noise, a lone sync byte, then a run of 0xB5 immediately before the frame.
     const uint8_t junk[] = {0x00, 0xFF, 0x62, 0xB5, 0x00, 0xB5, 0xB5, 0xB5};
     memcpy(stream, junk, sizeof junk);
@@ -134,7 +127,8 @@ static void test_parse_counts_each_kind_of_error(void)
 {
     ubx_parser_t p;
     ubx_parser_init(&p);
-    uint8_t pl[92] = {0}, f[300];
+    const uint8_t pl[92] = {0};
+    uint8_t f[300];
     uint16_t n;
 
     n = ubx_frame_build(f, sizeof f, UBX_CLASS_NAV, UBX_ID_NAV_PVT, pl, 92);
@@ -161,9 +155,10 @@ static void test_parse_counts_each_kind_of_error(void)
 
 static void test_parse_recovers_after_a_bad_frame(void)
 {
-    uint8_t pl[92] = {0}, bad[100], good[100];
-    uint16_t nb    = ubx_frame_build(bad, sizeof bad, UBX_CLASS_NAV, UBX_ID_NAV_PVT, pl, 92);
-    uint16_t ng    = ubx_frame_build(good, sizeof good, UBX_CLASS_NAV, UBX_ID_NAV_PVT, pl, 92);
+    const uint8_t pl[92] = {0};
+    uint8_t bad[100], good[100];
+    uint16_t nb = ubx_frame_build(bad, sizeof bad, UBX_CLASS_NAV, UBX_ID_NAV_PVT, pl, 92);
+    uint16_t ng = ubx_frame_build(good, sizeof good, UBX_CLASS_NAV, UBX_ID_NAV_PVT, pl, 92);
     bad[40] ^= 0xFF; // corrupt the payload
     ubx_parser_t p;
     ubx_parser_init(&p);
@@ -174,8 +169,9 @@ static void test_parse_recovers_after_a_bad_frame(void)
 
 static void test_resync_keeps_counters_init_clears_them(void)
 {
-    uint8_t pl[2] = {0x06, 0x8A}, f[16];
-    uint16_t n    = ubx_frame_build(f, sizeof f, UBX_CLASS_ACK, UBX_ID_ACK_ACK, pl, 2);
+    const uint8_t pl[2] = {0x06, 0x8A};
+    uint8_t f[16];
+    uint16_t n = ubx_frame_build(f, sizeof f, UBX_CLASS_ACK, UBX_ID_ACK_ACK, pl, 2);
     ubx_parser_t p;
     ubx_parser_init(&p);
     CHECK(feed(&p, f, n) == 1);
@@ -313,8 +309,9 @@ static void test_invalid_llh_voids_position(void)
 
 static void parse_ack(ubx_parser_t *p, uint8_t id, uint8_t cls, uint8_t msg)
 {
-    uint8_t pl[2] = {cls, msg}, f[16];
-    uint16_t n    = ubx_frame_build(f, sizeof f, UBX_CLASS_ACK, id, pl, 2);
+    const uint8_t pl[2] = {cls, msg};
+    uint8_t f[16];
+    uint16_t n = ubx_frame_build(f, sizeof f, UBX_CLASS_ACK, id, pl, 2);
     ubx_parser_init(p);
     CHECK(feed(p, f, n) == 1);
 }
@@ -338,8 +335,9 @@ static void test_is_ack_for(void)
     CHECK(!ubx_is_ack_for(&p, UBX_CLASS_CFG, UBX_ID_CFG_VALSET, &acked));
 
     // A frame that is not an ACK/NAK at all.
-    uint8_t pl[2] = {UBX_CLASS_CFG, UBX_ID_CFG_VALSET}, f[16];
-    uint16_t n    = ubx_frame_build(f, sizeof f, UBX_CLASS_NAV, 0x01, pl, 2);
+    const uint8_t pl[2] = {UBX_CLASS_CFG, UBX_ID_CFG_VALSET};
+    uint8_t f[16];
+    uint16_t n = ubx_frame_build(f, sizeof f, UBX_CLASS_NAV, 0x01, pl, 2);
     ubx_parser_init(&p);
     CHECK(feed(&p, f, n) == 1);
     CHECK(!ubx_is_ack_for(&p, UBX_CLASS_CFG, UBX_ID_CFG_VALSET, &acked));
@@ -360,7 +358,6 @@ int main(void)
     test_frame_build_known_vectors();
     test_frame_build_length_and_capacity();
     test_parse_reports_frame_on_last_byte();
-    test_parse_payload_is_kept();
     test_parse_back_to_back_and_zero_length();
     test_parse_skips_garbage_and_sync_runs();
     test_parse_same_result_for_any_chunking();

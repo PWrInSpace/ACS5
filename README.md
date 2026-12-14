@@ -35,13 +35,13 @@ and must not fly before the servo sign test.
 
 **USB DFU** (no programmer):
 
-1. Hold BOOT0, press reset: the board enumerates as `0483:df11`.
+1. Hold the BOOT switch (BOOT0), press reset: the board enumerates as `0483:df11`.
 2. Flash:
    ```bash
    arm-none-eabi-objcopy -O binary build/Release/ACS5.elf ACS5.bin
    dfu-util -a 0 -d 0483:df11 -s 0x08000000:leave -D ACS5.bin
    ```
-3. Release BOOT0 and press reset. USB does not come up after the `:leave` jump alone.
+3. Release the BOOT switch and press reset. USB does not come up after the `:leave` jump alone.
    A watchdog started before flashing also keeps running after the jump.
 
 **ST-Link (SWD)**:
@@ -51,10 +51,13 @@ openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
         -c "program build/Release/ACS5.elf verify reset exit"
 ```
 
+For the servo bench build, flash `build/Bench/ACS5_bench.elf` the same way.
+
 ## Tests
 
 ```bash
 bash test/host/run_tests.sh     # = cmake --preset host && build && ctest --preset host
+bash test/host/run_tests.sh -LE slow   # arguments go to ctest; skips the Monte Carlo
 ```
 
 Host unit tests for the platform-independent code (estimator, flight state
@@ -62,7 +65,7 @@ machine, arming, attitude controller, the flight tick, parsers, log format, sens
 math) plus the host simulator's plant tests, its open-loop cross-check against
 `tools/aero`, closed-loop acceptance flights of `flight_tick` and the 500-run
 Monte Carlo gate, built with ASan and UBSan. The Monte Carlo is labelled `slow`;
-`ctest --preset host -LE slow` skips it. CI (`.github/workflows/ci.yml`) runs
+`-LE slow` skips it. CI (`.github/workflows/ci.yml`) runs
 them all, builds Debug, Release and Bench, and checks project C with
 clang-format (`.clang-format`) and cppcheck on every push.
 
@@ -82,7 +85,7 @@ clang-format (`.clang-format`) and cppcheck on every push.
 | `log/` | binary log record | no |
 | `utils/` | quaternions, loop rate, geodesy, timestamps, fault record | mostly no |
 | `config/` | airframe parameters | no |
-| `sensor_drivers/` | IIM-42653, MS5611, MMC5983MA, MAX-M10S, servos, SPI bus | yes (`*_math` files no) |
+| `sensor_drivers/` | IIM-42653, MS5611, MMC5983MA, MAX-M10S ([GNSS notes](Core/Inc/sensor_drivers/gnss/README.md)), servos, SPI bus | yes (`*_math` files no) |
 | `tasks/` | FreeRTOS task bodies | yes |
 
 Design rationale too long for code comments: `docs/design.md`.
@@ -277,7 +280,7 @@ Without the jar these tests are skipped.
 
 ```bash
 build/host-tests/test/host/sim6dof --aero build/aero/nominal.aero --closed-loop --check-nominal
-build/host-tests/test/host/sim6dof --help      # options, output keys, exit codes
+build/host-tests/test/host/sim6dof --help      # options and exit codes
 ```
 
 `--closed-loop` runs `flight_tick` on modelled sensors and servos; `--open-loop`

@@ -39,7 +39,8 @@
 #define AIRFRAME_RECOVER_DEBOUNCE_S   0.25f  /* consecutive healthy time before ABORT resumes */
 
 /* Canards; canard i on J4 CH(2+i). Roll positions: read into the att_ctrl config, which passes them to
- * control/mixer_x.c. Servo signs: sensor_drivers/servos/servo_t75.c. */
+ * control/mixer_x.c. Servo signs: sensor_drivers/servos/servo_t75_math.c. */
+#define CANARD_COUNT                4
 #define AIRFRAME_MAX_DEFLECTION_DEG 15.0f  /* canard hard limit */
 #define AIRFRAME_CANARD_SLEW_DEGS   360.0f /* servo no-load rate at 6 V, held to whole 8 us steps per tick */
 /* Placeholders: fill in from docs/bench/servo_bench.md; no flight before the servo sign test. */

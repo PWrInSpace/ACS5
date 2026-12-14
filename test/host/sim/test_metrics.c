@@ -11,7 +11,7 @@
 #include "sim_math.h"
 #include "utils/control_rate.h"
 
-#define DT_S      (CONTROL_TICK_MS / 1000.0)
+#define DT_S      SIM_TICK_S
 #define BURNOUT_S 3.5
 #define ARM_S     1.0
 #define TOL_S     (1.5 * DT_S)
@@ -193,36 +193,45 @@ static void test_nonfinite_counted_on_the_pad(void)
     CHECK(isnan(m.max_mach));
 }
 
+/* True when criteria_nominal fails m and its report contains want. */
+static bool nominal_fails_with(const run_metrics_t *m, const char *want)
+{
+    FILE *sink = tmpfile();
+    CHECK(sink != NULL);
+    if (!sink) return false;
+    const bool ok = criteria_nominal(m, sink);
+    char text[1024];
+    rewind(sink);
+    const size_t n = fread(text, 1, sizeof text - 1, sink);
+    text[n]        = '\0';
+    fclose(sink);
+    if (!ok && strstr(text, want)) return true;
+    if (test_fail_())
+        fprintf(stderr, "expected a failure naming '%s', got %s: %s", want, ok ? "pass" : "fail", text);
+    return false;
+}
+
 static void test_nominal_criteria_report_each_failure(void)
 {
     run_metrics_t good;
     fly_profile(&good, 1.5, 7.0);
-    FILE *sink = tmpfile();
-    CHECK(sink != NULL);
-    if (!sink) return;
-
-    run_metrics_t m = good;
-    m.hold_tilt_max_deg += 3.0;
-    CHECK(!criteria_nominal(&m, sink));
-    m            = good;
-    m.return_t_s = NAN;
-    CHECK(!criteria_nominal(&m, sink));
-    m                   = good;
-    m.max_roll_rate_dps = 31.0;
-    CHECK(!criteria_nominal(&m, sink));
-    m                 = good;
-    m.saturation_frac = 0.21;
-    CHECK(!criteria_nominal(&m, sink));
-    m                     = good;
-    m.burnout_dir_err_deg = -5.5;
-    CHECK(!criteria_nominal(&m, sink));
-    m = good;
-    strcpy(m.phases, "VERTICAL,TILT,HOLD,RETURN,ABORT");
-    CHECK(!criteria_nominal(&m, sink));
-    m          = good;
-    m.max_mach = 0.81;
-    CHECK(!criteria_nominal(&m, sink));
-    fclose(sink);
+    const char *const want[] = {
+        "hold_tilt_max_deg",   "return_t_s not measured", "max_roll_rate_dps", "saturation_frac",
+        "burnout_dir_err_deg", "profile: phases",         "max_mach",
+    };
+    for (size_t k = 0; k < sizeof want / sizeof want[0]; k++) {
+        run_metrics_t m = good;
+        switch (k) {
+            case 0:  m.hold_tilt_max_deg += 3.0; break;
+            case 1:  m.return_t_s = NAN; break;
+            case 2:  m.max_roll_rate_dps = 31.0; break;
+            case 3:  m.saturation_frac = 0.21; break;
+            case 4:  m.burnout_dir_err_deg = -5.5; break;
+            case 5:  strcpy(m.phases, "VERTICAL,TILT,HOLD,RETURN,ABORT"); break;
+            default: m.max_mach = 0.81; break;
+        }
+        (void)nominal_fails_with(&m, want[k]);
+    }
 }
 
 /* Value of "pass_<key>" written by criteria_dispersed for m; -1 when absent. */

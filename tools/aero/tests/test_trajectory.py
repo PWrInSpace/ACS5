@@ -2,10 +2,9 @@ import math
 
 import numpy as np
 import pytest
-from helpers import G
 
 from acs5_aero import trajectory
-from acs5_aero.atmosphere import isa
+from acs5_aero.atmosphere import G0_MS2, isa
 from acs5_aero.drag import DragBreakdown
 from acs5_aero.errors import AeroError
 from acs5_aero.mass import mass_props
@@ -38,8 +37,8 @@ def test_vacuum_constant_thrust_matches_closed_form(simple_rocket: Rocket, monke
     thrust_n, burn_s = 300.0, 2.0
     motor = constant_motor(thrust_n, burn_s)
     m = mass_props(simple_rocket, motor, 0.0).mass_kg
-    v_bo = (thrust_n / m - G) * burn_s
-    apogee = 0.5 * (thrust_n / m - G) * burn_s**2 + v_bo**2 / (2 * G)
+    v_bo = (thrust_n / m - G0_MS2) * burn_s
+    apogee = 0.5 * (thrust_n / m - G0_MS2) * burn_s**2 + v_bo**2 / (2 * G0_MS2)
 
     tr = fly(simple_rocket, motor)
 

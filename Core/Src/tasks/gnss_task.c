@@ -37,14 +37,14 @@ static geo_ned_datum_t s_datum;
 /*-------------------------------------------------------------- UART events */
 
 // A receive-to-idle event: new bytes are waiting in the DMA buffer.
-void gnss_task_on_uart_rx_event(UART_HandleTypeDef *huart)
+void gnss_task_on_uart_rx_event(const UART_HandleTypeDef *huart)
 {
     if (huart == s_huart) osSemaphoreRelease(s_gnss_idle_sem);
 }
 
 // The HAL has already aborted the DMA, so no idle event comes until the driver
 // restarts reception: flag it and wake the task.
-void gnss_task_on_uart_error(UART_HandleTypeDef *huart)
+void gnss_task_on_uart_error(const UART_HandleTypeDef *huart)
 {
     if (huart == s_huart) {
         s_uart_errors++;

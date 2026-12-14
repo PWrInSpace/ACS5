@@ -60,7 +60,18 @@ bool fault_record_take(fault_record_t *out)
         *out = (fault_record_t){.kind = FAULT_RECORD_WATCHDOG};
         return true;
     }
-    *out           = *(const fault_record_t *)&s_record;
+    *out = (fault_record_t){
+        .magic = s_record.magic,
+        .kind  = s_record.kind,
+        .pc    = s_record.pc,
+        .lr    = s_record.lr,
+        .cfsr  = s_record.cfsr,
+        .hfsr  = s_record.hfsr,
+        .bfar  = s_record.bfar,
+        .mmfar = s_record.mmfar,
+        .file  = s_record.file,
+        .line  = s_record.line,
+    };
     s_record.magic = 0u;
     /* The record is read after a reset; a file pointer outside flash is not to be trusted. */
     if ((uint32_t)out->file < FLASH_BANK1_BASE || (uint32_t)out->file >= FLASH_END) out->file = NULL;

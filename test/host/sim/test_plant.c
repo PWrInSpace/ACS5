@@ -12,13 +12,15 @@
 #include "sim_math.h"
 #include "synthetic_model.h"
 
-#define H_S             0.0005
-#define FLIGHT_HEIGHT_M 500.0
+#define H_S              0.0005
+#define FLIGHT_HEIGHT_M  500.0
+#define FLIGHT_SPEED_MPS 100.0
 
-static const double ZERO_DELTA[4] = {0.0};
-static const double X_AXIS[3]     = {1.0, 0.0, 0.0};
-static const double Z_AXIS[3]     = {0.0, 0.0, 1.0};
-static const dquat_t Q_IDENTITY   = {1.0, 0.0, 0.0, 0.0};
+static const double ZERO_DELTA[4]   = {0.0};
+static const double X_AXIS[3]       = {1.0, 0.0, 0.0};
+static const double Z_AXIS[3]       = {0.0, 0.0, 1.0};
+static const dquat_t Q_IDENTITY     = {1.0, 0.0, 0.0, 0.0};
+static const double FLIGHT_VEL_W[3] = {0.0, 0.0, FLIGHT_SPEED_MPS};
 
 static aero_model_t model;
 static plant_config_t cfg;
@@ -69,6 +71,13 @@ static atmos_t air_at(double altitude_m)
     atmos_t a = {0};
     CHECK(atmos_isa(altitude_m, &a));
     return a;
+}
+
+/* Dynamic pressure of in_flight() at FLIGHT_VEL_W, Pa. */
+static double flight_qbar(void)
+{
+    return 0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * FLIGHT_SPEED_MPS *
+           FLIGHT_SPEED_MPS;
 }
 
 static double deg(double d) { return d * SIM_DEG2RAD; }
@@ -203,47 +212,37 @@ static void test_rail_holds_without_thrust(void)
     CHECK_NEAR(sf_w[2], ATMOS_G0_MS2, 1e-12);
 }
 
+/* Leaves the rail on the first step past rail_length_m along the rail axis, untilted and tilted. */
 static void test_rail_exit(void)
 {
-    setup();
-    double before = 0.0;
-    for (int n = 0; p.on_rail && n < 10000; n++) {
-        before = p.pos_w[2];
-        if (!step(ZERO_DELTA, 1)) break;
+    const double rails[][2] = {{0.0, 0.0}, {10.0, 30.0}}; /* tilt, azimuth, deg */
+    for (size_t k = 0; k < sizeof rails / sizeof rails[0]; k++) {
+        double e[3];
+        setup();
+        cfg.rail_tilt_deg    = rails[k][0];
+        cfg.rail_azimuth_deg = rails[k][1];
+        plant_init(&p, &cfg);
+        rail_axis(rails[k][0], rails[k][1], e);
+        double before = 0.0;
+        for (int n = 0; p.on_rail && n < 10000; n++) {
+            before = dvec3_dot(p.pos_w, e);
+            if (!step(ZERO_DELTA, 1)) break;
+        }
+        CHECK(!p.on_rail);
+        CHECK_LT(before, model.rail_length_m);
+        CHECK(dvec3_dot(p.pos_w, e) >= model.rail_length_m);
+        if (rails[k][0] > 0.0) CHECK_NEAR(atan2(p.pos_w[1], p.pos_w[0]), deg(rails[k][1]), 1e-9);
     }
-    CHECK(!p.on_rail);
-    CHECK_LT(before, model.rail_length_m);
-    CHECK(p.pos_w[2] >= model.rail_length_m);
-}
-
-static void test_rail_exit_tilted(void)
-{
-    double e[3];
-    setup();
-    cfg.rail_tilt_deg    = 10.0;
-    cfg.rail_azimuth_deg = 30.0;
-    plant_init(&p, &cfg);
-    rail_axis(10.0, 30.0, e);
-    double before = 0.0;
-    for (int n = 0; p.on_rail && n < 10000; n++) {
-        before = dvec3_dot(p.pos_w, e);
-        if (!step(ZERO_DELTA, 1)) break;
-    }
-    CHECK(!p.on_rail);
-    CHECK_LT(before, model.rail_length_m);
-    CHECK(dvec3_dot(p.pos_w, e) >= model.rail_length_m);
-    CHECK_NEAR(atan2(p.pos_w[1], p.pos_w[0]), deg(30.0), 1e-9);
 }
 
 /* After burnout the axial drag uses cd_off. */
 static void test_drag_after_burnout(void)
 {
     setup();
-    const double vel_w[3] = {0.0, 0.0, 100.0};
-    in_flight(vel_w, Q_IDENTITY);
+    in_flight(FLIGHT_VEL_W, Q_IDENTITY);
     CHECK(p.t_s > model.mass[model.n_mass - 1].t_s);
     CHECK(step(ZERO_DELTA, 1));
-    const double qbar = 0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0;
+    const double qbar = flight_qbar();
     const double drag = qbar * model.ref_area_m2 * model.aero[0].cd_off;
     CHECK_NEAR(p.diag.specific_force_b[2], -drag / model.mass[model.n_mass - 1].mass_kg, 1e-9);
 }
@@ -252,25 +251,23 @@ static void test_drag_after_burnout(void)
 static void test_wind_direction(void)
 {
     setup();
-    const double vel_w[3] = {0.0, 0.0, 100.0};
-    cfg.wind_w[0]         = 10.0;
-    in_flight(vel_w, Q_IDENTITY);
+    cfg.wind_w[0] = 10.0;
+    in_flight(FLIGHT_VEL_W, Q_IDENTITY);
     CHECK(step(ZERO_DELTA, 1));
     CHECK(p.diag.specific_force_b[0] > 0.0);
     CHECK(p.diag.moment_b[1] < 0.0); /* rotation about -y tilts body +Z toward -x */
-    CHECK_NEAR(p.diag.alpha_rad, atan2(10.0, 100.0), 1e-12);
+    CHECK_NEAR(p.diag.alpha_rad, atan2(10.0, FLIGHT_SPEED_MPS), 1e-12);
 }
 
 /* Body axis 5 deg from the velocity in the world y-z plane: projection of moment_b on the unit
    axis that turns the body axis toward the velocity. */
 static double restoring_moment(double *alpha_rad)
 {
-    const double vel_w[3] = {0.0, 0.0, 100.0};
-    const dquat_t q       = dquat_from_axis_angle(X_AXIS, deg(5.0));
+    const dquat_t q = dquat_from_axis_angle(X_AXIS, deg(5.0));
     double v_b[3], k_b[3];
-    in_flight(vel_w, q);
+    in_flight(FLIGHT_VEL_W, q);
     CHECK(step(ZERO_DELTA, 1));
-    dquat_rotate(dquat_conj(q), vel_w, v_b);
+    dquat_rotate(dquat_conj(q), FLIGHT_VEL_W, v_b);
     dvec3_cross(Z_AXIS, v_b, k_b);
     *alpha_rad = p.diag.alpha_rad;
     return dvec3_dot(p.diag.moment_b, k_b) / dvec3_norm(k_b);
@@ -281,8 +278,7 @@ static void test_weathercock(void)
     setup();
     const aero_row_t *r = &model.aero[0];
     const double x_cg = model.mass[1].x_cg_m, a = deg(5.0);
-    const double qbar_s =
-        0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0 * model.ref_area_m2;
+    const double qbar_s = flight_qbar() * model.ref_area_m2;
     const double want =
         qbar_s * ((r->tail_x_cp_m - x_cg) * r->tail_cna * a - (x_cg - r->nose_x_cp_m) * r->nose_cna * a -
                   (x_cg - model.canard_x_cp_m) * 2.0 * r->canard_fin_cna * sin(a));
@@ -297,10 +293,9 @@ static void test_canard_crossflow(void)
 {
     setup();
     for (size_t i = 0; i < model.n_aero; i++) model.aero[i].nose_cna = model.aero[i].tail_cna = 0.0;
-    const double qbar_s =
-        0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0 * model.ref_area_m2;
-    const double lever = model.mass[1].x_cg_m - model.canard_x_cp_m;
-    const double want  = -lever * 2.0 * model.aero[0].canard_fin_cna * sin(deg(5.0)) * qbar_s;
+    const double qbar_s = flight_qbar() * model.ref_area_m2;
+    const double lever  = model.mass[1].x_cg_m - model.canard_x_cp_m;
+    const double want   = -lever * 2.0 * model.aero[0].canard_fin_cna * sin(deg(5.0)) * qbar_s;
     double alpha;
     CHECK_NEAR(restoring_moment(&alpha), want, 1e-9 * fabs(want));
 }
@@ -308,19 +303,18 @@ static void test_canard_crossflow(void)
 static void test_pitch_damping(void)
 {
     setup();
-    const double vel_w[3] = {0.0, 0.0, 100.0}, rate = 0.5;
-    in_flight(vel_w, Q_IDENTITY);
+    const double rate = 0.5;
+    in_flight(FLIGHT_VEL_W, Q_IDENTITY);
     p.w_b[1] = rate;
     CHECK(step(ZERO_DELTA, 1));
     const aero_row_t *r = &model.aero[0];
     const double x_cg   = model.mass[1].x_cg_m;
-    const double qbar_s =
-        0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0 * model.ref_area_m2;
+    const double qbar_s = flight_qbar() * model.ref_area_m2;
     const double l_n = x_cg - r->nose_x_cp_m, l_t = r->tail_x_cp_m - x_cg;
     const double l_c  = x_cg - model.canard_x_cp_m;
-    const double want = -qbar_s * (l_n * r->nose_cna * atan2(l_n * rate, 100.0) +
-                                   l_t * r->tail_cna * atan2(l_t * rate, 100.0) +
-                                   2.0 * r->canard_fin_cna * l_c * l_c * rate / 100.0);
+    const double want = -qbar_s * (l_n * r->nose_cna * atan2(l_n * rate, FLIGHT_SPEED_MPS) +
+                                   l_t * r->tail_cna * atan2(l_t * rate, FLIGHT_SPEED_MPS) +
+                                   2.0 * r->canard_fin_cna * l_c * l_c * rate / FLIGHT_SPEED_MPS);
     CHECK(p.diag.moment_b[1] < 0.0);
     CHECK_NEAR(p.diag.moment_b[1], want, 1e-9 * fabs(want));
     CHECK_NEAR(p.diag.moment_b[0], 0.0, 1e-9 * fabs(want));
@@ -330,40 +324,39 @@ static void test_pitch_damping(void)
 static void test_roll(void)
 {
     setup();
-    const double vel_w[3] = {0.0, 0.0, 100.0};
     const double delta[4] = {0.05, 0.05, 0.05, 0.05};
     const atmos_t air     = air_at(model.site_altitude_m + FLIGHT_HEIGHT_M);
-    const double qbar     = 0.5 * air.rho_kgm3 * 100.0 * 100.0;
+    const double qbar     = flight_qbar();
     const double s = model.ref_area_m2, d = model.ref_diameter_m;
     const aero_row_t *r    = &model.aero[0];
     const double l_canards = 4.0 * qbar * s * d * r->canard_roll_forcing * 0.05;
 
-    in_flight(vel_w, Q_IDENTITY);
+    in_flight(FLIGHT_VEL_W, Q_IDENTITY);
     CHECK(step(delta, 1));
     CHECK(p.diag.moment_b[2] > 0.0);
     CHECK_NEAR(p.diag.moment_b[2], l_canards, 1e-9 * l_canards);
 
     cfg.k_int = -0.5;
-    in_flight(vel_w, Q_IDENTITY);
+    in_flight(FLIGHT_VEL_W, Q_IDENTITY);
     CHECK(step(delta, 1));
     CHECK_NEAR(p.diag.moment_b[2], 0.5 * l_canards, 1e-9 * l_canards);
 
     cfg.tail_cant_deg = 0.25;
-    in_flight(vel_w, Q_IDENTITY);
+    in_flight(FLIGHT_VEL_W, Q_IDENTITY);
     p.w_b[2] = 2.0;
     CHECK(step(ZERO_DELTA, 1));
-    const double want = qbar * s * d * r->tail_roll_forcing * 0.25 * SIM_DEG2RAD +
-                        0.5 * air.rho_kgm3 * 100.0 * s * d * d * (r->tail_clp + r->canard_clp) * 2.0;
+    const double want =
+        qbar * s * d * r->tail_roll_forcing * 0.25 * SIM_DEG2RAD +
+        0.5 * air.rho_kgm3 * FLIGHT_SPEED_MPS * s * d * d * (r->tail_clp + r->canard_clp) * 2.0;
     CHECK_NEAR(p.diag.moment_b[2], want, 1e-9 * fabs(want));
 }
 
-/* moment_b after one step from straight flight at 100 m/s with deflections sign[i] * magnitude. */
+/* moment_b after one step from straight flight at FLIGHT_VEL_W with deflections sign[i] * magnitude. */
 static void moment_with(const double sign[4], double magnitude, double out[3])
 {
-    const double vel_w[3] = {0.0, 0.0, 100.0};
     double delta[4];
     for (int i = 0; i < 4; i++) delta[i] = sign[i] * magnitude;
-    in_flight(vel_w, Q_IDENTITY);
+    in_flight(FLIGHT_VEL_W, Q_IDENTITY);
     CHECK(step(delta, 1));
     memcpy(out, p.diag.moment_b, sizeof p.diag.moment_b);
 }
@@ -465,7 +458,6 @@ int main(void)
     test_rail_motion();
     test_rail_holds_without_thrust();
     test_rail_exit();
-    test_rail_exit_tilted();
     test_drag_after_burnout();
     test_wind_direction();
     test_weathercock();

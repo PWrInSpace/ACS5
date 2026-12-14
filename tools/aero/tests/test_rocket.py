@@ -69,24 +69,6 @@ def test_mass_override(tmp_path: Path) -> None:
     assert load_rocket(path).mass_override == MassOverride(dry_mass_kg=4.2, dry_x_cg_m=1.1)
 
 
-def test_unknown_key(tmp_path: Path) -> None:
-    path = write_variant(MINIMAL, tmp_path, ("diameter_m = 0.098", "diamter_m = 0.098\ndiameter_m = 0.098"))
-    with pytest.raises(RocketFileError, match="diamter_m"):
-        load_rocket(path)
-
-
-def test_unknown_section(tmp_path: Path) -> None:
-    path = write_variant(MINIMAL, tmp_path, ("[launch]", "[lanch]\nx = 1\n\n[launch]"))
-    with pytest.raises(RocketFileError, match="lanch"):
-        load_rocket(path)
-
-
-def test_unknown_key_in_mass_entry(tmp_path: Path) -> None:
-    path = write_variant(MINIMAL, tmp_path, ('shape = "point"', 'shape = "point"\nmass_g = 600'))
-    with pytest.raises(RocketFileError, match="mass_g"):
-        load_rocket(path)
-
-
 def test_dimension_of_another_shape_rejected(tmp_path: Path) -> None:
     path = write_variant(MINIMAL, tmp_path, ("radius_m = 0.04\n", "radius_m = 0.04\nwidth_m = 0.05\n"))
     with pytest.raises(RocketFileError, match=r"mass\[1\]: unknown key\(s\) width_m"):
@@ -102,18 +84,6 @@ def test_name_with_whitespace_rejected(tmp_path: Path) -> None:
 def test_misspelt_key_is_named_in_the_error(tmp_path: Path) -> None:
     path = write_variant(MINIMAL, tmp_path, ("roughness_m = 2.0e-6", "roughnes_m = 2.0e-6"))
     with pytest.raises(RocketFileError, match=r"missing key 'roughness_m' \(is it misspelt as 'roughnes_m'\?\)"):
-        load_rocket(path)
-
-
-def test_missing_key(tmp_path: Path) -> None:
-    path = write_variant(MINIMAL, tmp_path, ("roughness_m = 2.0e-6\n", ""))
-    with pytest.raises(RocketFileError, match="roughness_m"):
-        load_rocket(path)
-
-
-def test_missing_section(tmp_path: Path) -> None:
-    path = write_variant(MINIMAL, tmp_path, ("[mission]\nqbar_floor_pa = 150.0\n", ""))
-    with pytest.raises(RocketFileError, match="mission"):
         load_rocket(path)
 
 
@@ -133,6 +103,11 @@ def test_missing_section(tmp_path: Path) -> None:
         ('shape = "ogive"', 'shape = "parabolic"', "shape"),
         ('leading_edge = "rounded"\nmax', 'leading_edge = "sharp"\nmax', "leading_edge"),
         ("radius_m = 0.04\n", "", "radius_m"),
+        ("diameter_m = 0.098", "diamter_m = 0.098\ndiameter_m = 0.098", "diamter_m"),
+        ("[launch]", "[lanch]\nx = 1\n\n[launch]", "lanch"),
+        ('shape = "point"', 'shape = "point"\nmass_g = 600', "mass_g"),
+        ("roughness_m = 2.0e-6\n", "", "roughness_m"),
+        ("[mission]\nqbar_floor_pa = 150.0\n", "", "mission"),
     ],
 )
 def test_invalid_value(tmp_path: Path, old: str, new: str, key: str) -> None:

@@ -6,6 +6,8 @@
 
 #include "test_assert.h"
 
+#include "sim/atmos.h"
+
 #include "control/qbar.h"
 #include "flight/flight_core.h"
 #include "utils/control_rate.h"
@@ -20,7 +22,13 @@
 #define PAD_S             21.0f             /* covers the 20 s gravity calibration */
 #define QUARTER_TURN_RADS (90.0f * DEG2RAD) /* turns a quarter in 1 s */
 
-static float isa_pressure(float h) { return 101325.0f * powf(1.0f - h / 44330.0f, 5.255f); }
+/* ISA static pressure h above a sea-level pad, Pa. */
+static float isa_pressure(float h)
+{
+    atmos_t a = {0};
+    CHECK(atmos_isa(h, &a));
+    return (float)a.p_pa;
+}
 
 typedef struct
 {
@@ -52,7 +60,7 @@ static void observe(sim_t *s)
     if (s->k_arm < 0 && c->arm.state == CTRL_ARM_ARMED) s->k_arm = s->k;
     if (s->out.lock_open != (c->sm.state != FLIGHT_STATE_STANDBY)) s->lock_mismatch++;
     bool moved = false;
-    for (int i = 0; i < 4; i++) moved |= s->out.fin_cmd_rad[i] != 0.0f;
+    for (int i = 0; i < CANARD_COUNT; i++) moved |= s->out.fin_cmd_rad[i] != 0.0f;
     if (moved) s->fins_moved = true;
     if (moved && s->k_hold < 0 && s->k_arm < 0) s->fins_before_hold++;
     if (moved && c->ctrl.phase == ATT_CTRL_ROLL_HOLD) s->fins_in_hold++;
@@ -225,7 +233,7 @@ static void test_imu_loss_after_arming_aborts(void)
     CHECK(s->c.est.q_valid);
     CHECK(s->c.ctrl.phase == ATT_CTRL_ABORT);
     boost(s, 0.2f, 0.0f);
-    for (int i = 0; i < 4; i++) CHECK(s->out.fin_cmd_rad[i] == 0.0f);
+    for (int i = 0; i < CANARD_COUNT; i++) CHECK(s->out.fin_cmd_rad[i] == 0.0f);
 }
 
 static void test_imu_loss_in_boost_reaches_falling_on_baro(void)

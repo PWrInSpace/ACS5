@@ -1,4 +1,4 @@
-// usb_print.h
+/* printf over USB CDC through a non-blocking TX ring, gated by print_flag. */
 #pragma once
 #include "cmsis_os2.h"
 #include <stdbool.h>
@@ -19,10 +19,11 @@ void usb_print_write(const uint8_t *data, uint16_t len);
 /* Continue draining the ring; called from the CDC transmit-complete ISR. */
 void usb_print_tx_complete(void);
 
-#define USB_PRINTF(fmt, ...) do { \
-    if (print_flag) { \
-        osMutexAcquire(usb_print_mutex, osWaitForever); \
-        printf(fmt, ##__VA_ARGS__); \
-        osMutexRelease(usb_print_mutex); \
-    } \
-} while(0)
+#define USB_PRINTF(fmt, ...)                                \
+    do {                                                    \
+        if (print_flag) {                                   \
+            osMutexAcquire(usb_print_mutex, osWaitForever); \
+            printf(fmt, ##__VA_ARGS__);                     \
+            osMutexRelease(usb_print_mutex);                \
+        }                                                   \
+    } while (0)

@@ -192,7 +192,7 @@ The datasheet speed is 0.16 s/60° at 6 V (the lowest rated supply), 375 °/s. T
 
 `tools/aero` computes each fin set in isolation (Barrowman 1967). The effect of the canard wake on the tail fins is not modelled:
 
-- **Pitch and yaw.** The change in tail normal force caused by deflected canards has no separate term. It is covered by the Monte Carlo spread of canard effectiveness, ×0.5 to ×2.
+- **Pitch and yaw.** The change in tail normal force caused by deflected canards has no separate term. It is covered by the Monte Carlo spread of canard effectiveness, ×0.7 to ×2.
 - **Roll.** The tail roll moment induced by the canard wake is a separate Monte Carlo parameter, from −0.5× to +1× the canard roll moment. A negative value means the tail counter-torque cancels part of the canard roll moment.
 
 ### Reference airframe checks

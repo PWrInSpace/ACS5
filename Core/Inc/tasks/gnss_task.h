@@ -54,8 +54,8 @@ bool gnss_init(UART_HandleTypeDef *huart);
 void gnss_task(void *arg);
 
 /* UART event hooks forwarded from the HAL callbacks in usart.c; ISR-safe, ignore other UARTs. */
-void gnss_task_on_uart_rx_event(UART_HandleTypeDef *huart);
-void gnss_task_on_uart_error(UART_HandleTypeDef *huart);
+void gnss_task_on_uart_rx_event(const UART_HandleTypeDef *huart);
+void gnss_task_on_uart_error(const UART_HandleTypeDef *huart);
 
 /* Copy the latest fix into *out without blocking; false (out untouched) if not
  * initialised or the snapshot is being written. */

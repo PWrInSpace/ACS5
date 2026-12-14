@@ -63,42 +63,35 @@ def run_3dof(toml: str, tilt_deg: float, headwind_mps: float) -> dict[str, float
     }
 
 
+def report(case: Case, detail: str, ok: bool) -> bool:
+    """Prints one check line of case; returns ok."""
+    print(f"tilt {case.tilt_deg:g} deg, headwind {case.headwind_mps:g} m/s: {detail} {'ok' if ok else 'MISMATCH'}")
+    return ok
+
+
 def main() -> int:
     sim, aero, toml = sys.argv[1:4]
     cases = (VERTICAL, TILTED, TILTED_WIND)
     six = {case: run_6dof(sim, aero, *case) for case in cases}
     three = {case: run_3dof(toml, *case) for case in cases}
-    failed = False
+    ok = True
     for case, checks in ((VERTICAL, TOLERANCES), (TILTED, TILTED_TOLERANCES)):
         for key, (tol, relative) in checks.items():
             diff = six[case][key] - three[case][key]
             bound = tol * abs(three[case][key]) if relative else tol
-            ok = abs(diff) <= bound
-            failed |= not ok
-            print(
-                f"tilt {case.tilt_deg:g} deg, headwind {case.headwind_mps:g} m/s: {key} 6dof {six[case][key]:.4f} "
-                f"3dof {three[case][key]:.4f} diff {diff:+.4f} (limit {bound:.4f}) {'ok' if ok else 'MISMATCH'}"
-            )
+            detail = f"{key} 6dof {six[case][key]:.4f} 3dof {three[case][key]:.4f} diff {diff:+.4f} (limit {bound:.4f})"
+            ok &= report(case, detail, abs(diff) <= bound)
 
     # Zero-AoA point mass: the 3DOF turns its thrust into the wind instantly, so it only bounds the 6DOF's turn.
     calm, windy, bound = six[TILTED][ANGLE], six[TILTED_WIND][ANGLE], three[TILTED_WIND][ANGLE]
-    ok = calm < windy <= bound
-    failed |= not ok
-    print(
-        f"tilt {TILTED_WIND.tilt_deg:g} deg, headwind {TILTED_WIND.headwind_mps:g} m/s: {ANGLE} 6dof {windy:.4f} "
-        f"in (6dof calm {calm:.4f}, 3dof {bound:.4f}] {'ok' if ok else 'MISMATCH'}"
-    )
+    detail = f"{ANGLE} 6dof {windy:.4f} in (6dof calm {calm:.4f}, 3dof {bound:.4f}]"
+    ok &= report(TILTED_WIND, detail, calm < windy <= bound)
 
     # Rail and headwind both lie along world +x, so the flight path must stay in the x-z plane.
     for case in (TILTED, TILTED_WIND):
         az = six[case][AZIMUTH]
-        ok = abs(az) <= AZIMUTH_TOL_DEG
-        failed |= not ok
-        print(
-            f"tilt {case.tilt_deg:g} deg, headwind {case.headwind_mps:g} m/s: {AZIMUTH} 6dof {az:.4f} "
-            f"(limit {AZIMUTH_TOL_DEG:g}) {'ok' if ok else 'MISMATCH'}"
-        )
-    return 1 if failed else 0
+        ok &= report(case, f"{AZIMUTH} 6dof {az:.4f} (limit {AZIMUTH_TOL_DEG:g})", abs(az) <= AZIMUTH_TOL_DEG)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

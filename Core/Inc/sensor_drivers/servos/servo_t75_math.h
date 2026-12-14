@@ -4,7 +4,9 @@
 
 #include <stdint.h>
 
-#define SERVO_T75_FIN_COUNT  4
+#include "config/airframe.h"
+
+#define SERVO_T75_FIN_COUNT  CANARD_COUNT
 #define SERVO_T75_US_PER_DEG 11.111f
 
 typedef struct

@@ -10,6 +10,8 @@
 #include "utils/axes_remap.h"
 #include "main.h" // STM32 HAL types: GPIO_TypeDef, SPI_HandleTypeDef
 
+#define MMC5983MA_PRODUCT_ID 0x30 /* Product ID register value */
+
 typedef struct
 {
     float field_ut[3];     /* X,Y,Z in uT, body frame */
@@ -61,7 +63,7 @@ typedef struct
     axes_remap_t axes;
     bool initialized;
     bool configured;    /* read() needs cfg.axes, which only configure() installs */
-    uint8_t product_id; /* last ID read by init(); 0x30 when the part answers */
+    uint8_t product_id; /* last ID read by init(); MMC5983MA_PRODUCT_ID when the part answers */
 } mmc5983ma_t;
 
 WARN_UNUSED bool mmc5983ma_init(mmc5983ma_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port,

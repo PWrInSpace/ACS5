@@ -94,11 +94,30 @@ set(ACS5_SOURCES
     Core/Src/buzzer/buzzer_code.c
 )
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${ACS5_SOURCES})
-set_source_files_properties(${ACS5_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wextra;-Wdouble-promotion;-Werror")
+set_source_files_properties(${ACS5_SOURCES} PROPERTIES COMPILE_OPTIONS
+    "-Wextra;-Wdouble-promotion;-Wshadow;-Wstrict-prototypes;-Wundef;-Wformat=2;-Wvla;-Wcast-qual;-Wconversion;-Wsign-conversion;-Wmissing-prototypes;-Wnull-dereference;-Werror")
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Core/Inc
+)
+# Vendor headers as system headers: the warnings above apply to project code only.
+target_include_directories(${CMAKE_PROJECT_NAME} SYSTEM PRIVATE
+    Drivers/STM32H7xx_HAL_Driver/Inc
+    Drivers/STM32H7xx_HAL_Driver/Inc/Legacy
+    Drivers/CMSIS/Device/ST/STM32H7xx/Include
+    Drivers/CMSIS/Include
+    Drivers/CMSIS/RTOS2/Include
+    Middlewares/Third_Party/FreeRTOS/Source/include
+    Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2
+    Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F
+    Middlewares/Third_Party/FatFs/src
+    Middlewares/ST/STM32_USB_Device_Library/Core/Inc
+    Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc
+    FATFS/Target
+    FATFS/App
+    USB_DEVICE/App
+    USB_DEVICE/Target
 )
 
 # Add project symbols (macros)

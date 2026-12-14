@@ -59,11 +59,6 @@ uint16_t servo_t75_slew_step(uint16_t current, uint16_t target, float us_per_ms,
 
     if ((float)abs(diff) <= max_delta) return target;
 
-    const float step      = (diff > 0) ? max_delta : -max_delta;
-    const float new_pulse = (float)current + step;
-    const int new_pulse_i = (int)roundf(new_pulse);
-
-    if (new_pulse_i < 0) return 0;
-    if (new_pulse_i > 0xFFFF) return 0xFFFF;
-    return (uint16_t)new_pulse_i;
+    const float step = (diff > 0) ? max_delta : -max_delta;
+    return (uint16_t)roundf((float)current + step);
 }

@@ -64,7 +64,6 @@ static bool g_mag_seen;
 static bool g_baro_up;
 static bool g_mag_up;
 static bool g_calib_reported;
-static bool g_camera_on;
 static fault_record_t g_prev_fault;
 static bool g_have_prev_fault;
 /* Booted from a fault or watchdog reset, possibly in flight: canards neutral and locked. */
@@ -91,7 +90,6 @@ static void halt_forever(const char *msg)
     }
 }
 
-_Static_assert(SERVO_T75_FIN_COUNT == CANARD_COUNT, "one servo channel per canard");
 _Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_us) / sizeof(uint16_t) == CANARD_COUNT,
                "log record holds one pulse per canard");
 _Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == CANARD_COUNT,
@@ -118,7 +116,8 @@ _Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == 
 /* Servo travel from full deflection to neutral before the lock closes on the canards. */
 #define SAFE_NEUTRAL_SETTLE_MS 500u
 /* Baro and mag report FAIL until their first sample; codes wait that long out. */
-#define PAD_CODE_GRACE SEC_TO_TICKS(1.0f)
+#define PAD_CODE_GRACE       SEC_TO_TICKS(1.0f)
+#define SENSOR_INIT_ATTEMPTS 3
 
 /* Rising C-major arpeggio, ~0.7 s. */
 static const BuzzerNote_t STARTUP_CHIME[] = {
@@ -244,16 +243,14 @@ static void report_previous_fault(void)
 static void sensors_init(void)
 {
     /* -- IMU -------------------------------------------------------------- */
-    /* No estimation or control without inertial data: a dead IMU keeps the vehicle
-     * on the pad (no servo arming, no canard unlock, no control loop). */
     /* configure() fails the same way on a bad remap as on a dead part; name the remap. */
     const axes_remap_t imu_remap = BOARD_IMU_REMAP;
     if (!axes_remap_is_rotation(&imu_remap)) halt_forever("BOARD_IMU_REMAP is not a rotation - check axes.h");
     bool imu_up = false;
-    for (int attempt = 1; attempt <= 3 && !imu_up; attempt++) {
+    for (int attempt = 1; attempt <= SENSOR_INIT_ATTEMPTS && !imu_up; attempt++) {
         imu_up = imu_bring_up();
         if (!imu_up) {
-            USB_PRINTF("[ERROR] IMU bring-up FAILED (attempt %d/3)\r\n", attempt);
+            USB_PRINTF("[ERROR] IMU bring-up FAILED (attempt %d/%d)\r\n", attempt, SENSOR_INIT_ATTEMPTS);
             vTaskDelay(pdMS_TO_TICKS(100));
         }
     }
@@ -262,9 +259,10 @@ static void sensors_init(void)
 
     /* -- Barometer -------------------------------------------------------- */
     ms5611_config_t baro_cfg = ms5611_config_rocket_default();
-    for (int attempt = 1; attempt <= 3 && !g_baro_up; attempt++) {
+    for (int attempt = 1; attempt <= SENSOR_INIT_ATTEMPTS && !g_baro_up; attempt++) {
         g_baro_up = ms5611_init(&g_baro, &hspi2, BARO_CS_GPIO_Port, BARO_CS_Pin, &baro_cfg);
-        if (!g_baro_up) USB_PRINTF("[ERROR] Baro init FAILED (attempt %d/3)\r\n", attempt);
+        if (!g_baro_up)
+            USB_PRINTF("[ERROR] Baro init FAILED (attempt %d/%d)\r\n", attempt, SENSOR_INIT_ATTEMPTS);
     }
     if (g_baro_up) USB_PRINTF("[OK] Baro Initialized\r\n");
 
@@ -273,7 +271,8 @@ static void sensors_init(void)
     if (!axes_remap_is_rotation(&mag_cfg.axes))
         USB_PRINTF("[ERROR] BOARD_MAG_REMAP is not a rotation - check axes.h\r\n");
     if (!mmc5983ma_init(&g_mag, &hspi2, MAG_CS_GPIO_Port, MAG_CS_Pin))
-        USB_PRINTF("[ERROR] Mag init FAILED (ID 0x%02X, expected 0x30)\r\n", (unsigned)g_mag.product_id);
+        USB_PRINTF("[ERROR] Mag init FAILED (ID 0x%02X, expected 0x%02X)\r\n", (unsigned)g_mag.product_id,
+                   (unsigned)MMC5983MA_PRODUCT_ID);
     else if (!mmc5983ma_configure(&g_mag, &mag_cfg))
         USB_PRINTF("[ERROR] Mag configure FAILED\r\n");
     else {
@@ -354,15 +353,13 @@ static pad_health_t pad_health(bool baro_valid)
     };
 }
 
-/* Error code of the first failing unit, most critical first: 1 IMU, 2 baro, 3 SD, 4 mag;
- * 0 when all are up. */
-static uint8_t pad_error_code(const pad_health_t *h)
+static pad_code_t pad_error_code(const pad_health_t *h)
 {
-    if (!h->imu) return 1u;
-    if (!h->baro) return 2u;
-    if (!h->sd) return 3u;
-    if (!h->mag) return 4u;
-    return 0u;
+    if (!h->imu) return PAD_CODE_IMU;
+    if (!h->baro) return PAD_CODE_BARO;
+    if (!h->sd) return PAD_CODE_SD;
+    if (!h->mag) return PAD_CODE_MAG;
+    return PAD_CODE_NONE;
 }
 
 /* Ready: calibrated, pad datum set, no fault. Announced once on the console and the buzzer. */
@@ -371,7 +368,9 @@ static uint32_t g_ready_ms;
 
 static void announce_ready(const pad_health_t *h)
 {
-    if (g_ready_announced || !g_core.est.calib.done || !g_core.datum.set || pad_error_code(h) != 0u) return;
+    if (g_ready_announced || !g_core.est.calib.done || !g_core.datum.set ||
+        pad_error_code(h) != PAD_CODE_NONE)
+        return;
     g_ready_announced = true;
     g_ready_ms        = osKernelGetTickCount();
     USB_PRINTF("[READY] Calibrated, pad datum set, all units up\r\n");
@@ -382,7 +381,7 @@ static void pad_buzzer_tick(const pad_health_t *h)
 {
     const uint32_t now_ms = osKernelGetTickCount();
     const bool on         = g_core.sm.state == FLIGHT_STATE_STANDBY && g_loop_counter >= PAD_CODE_GRACE &&
-                    (buzzer_code_tone_on(pad_error_code(h), now_ms) ||
+                    (buzzer_code_tone_on((uint8_t)pad_error_code(h), now_ms) ||
                      (g_ready_announced && buzzer_ready_tone_on(now_ms - g_ready_ms)));
     if (on)
         Buzzer_On();
@@ -508,12 +507,9 @@ static void report_state_change(void)
         USB_PRINTF("[STATE] false launch #%lu - no climb on baro or IMU\r\n",
                    (unsigned long)g_core.sm.false_launch_count);
 
-    if (g_core.sm.state != FLIGHT_STATE_STANDBY) print_flag = false;
-
-    /* Power SPLIT V3 camera(s) as soon as we leave the pad. */
-    if (!g_camera_on && g_core.sm.state != FLIGHT_STATE_STANDBY) {
+    if (g_core.sm.state != FLIGHT_STATE_STANDBY) {
+        print_flag = false;
         camera_set_enabled(true);
-        g_camera_on = true;
     }
 }
 

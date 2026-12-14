@@ -10,8 +10,6 @@
 #include "sim_math.h"
 #include "utils/control_rate.h"
 
-#define FT_M 0.3048
-
 static sensors_config_t quiet_config(void)
 {
     sensors_config_t c = sensors_config_default();
@@ -90,7 +88,7 @@ static void test_gust_length_scales_follow_mil_f_8785c(void)
 
 static void test_gust_variance_and_correlation(void)
 {
-    const double sigma = 2.0, dt = 0.002, height = 500.0 * FT_M, v = 100.0;
+    const double sigma = 2.0, dt = SIM_TICK_S, height = 500.0 * FT_M, v = 100.0;
     double l_uv, l_w;
     gust_length_scales(height, &l_uv, &l_w);
     gust_t g;

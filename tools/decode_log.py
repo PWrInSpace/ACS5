@@ -12,6 +12,7 @@ import sys
 import zlib
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, NamedTuple, TextIO
 
 Cell = int | float | str
@@ -102,7 +103,8 @@ FIELDS = (
     _plain("I", "gyro_bias_n", "log_dropped", "log_errors", "spi_errors", "gnss_errors"),
 )
 RECORD = struct.Struct("<" + HEADER + "".join(f"{f.width}{f.code}" for f in FIELDS) + "I")
-assert RECORD.size == SIZE
+if RECORD.size != SIZE:
+    raise RuntimeError(f"record layout is {RECORD.size} B, expected {SIZE} B")
 SEQ = len(HEADER)
 BOOT_ID = SEQ + 1
 
@@ -169,13 +171,7 @@ def other_versions(buf: bytes) -> set[int]:
 
 
 def decode(buf: bytes, stats: Stats) -> Iterator[list[Cell]]:
-    """Yield CSV rows, accumulating counters into stats (tail_bytes is set once exhausted).
-
-    Bytes between valid records are corrupt. Bytes after the last valid record are
-    the preallocated, never-written tail: f_expand leaves whatever the card held,
-    including valid records of an earlier boot; their boot_id differs from the first
-    record's, and they are counted as foreign and skipped.
-    """
+    """Yield CSV rows of the first record's boot, counting into stats; tail_bytes is set once exhausted."""
     off, prev_seq, boot_id = 0, None, None
     while True:
         f = valid(buf, off)
@@ -219,7 +215,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     path: str = args.log
     try:
-        with open(path, "rb") as fh:
+        with Path(path).open("rb") as fh:
             buf = fh.read()
         if next_valid(buf, 0) is None:
             older = ", ".join(str(v) for v in sorted(other_versions(buf)))
@@ -229,7 +225,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         stats = Stats()
         if args.output:
             path = args.output
-            with open(path, "w", newline="") as out:
+            with Path(path).open("w", newline="") as out:
                 _write(buf, out, stats)
         else:
             _write(buf, sys.stdout, stats)
