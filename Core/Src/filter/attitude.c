@@ -10,7 +10,7 @@
 #define Kp_mag           0.25f
 #define Ki               0.005f
 #define BARO_VEL_ALPHA   0.02f
-#define ACCEL_CLAMP_MPS2 (200.0f * 9.81f)
+#define ACCEL_CLAMP_MPS2 (200.0f * G0_MS2)
 
 attitude_config_t attitude_config_default(void)
 {
@@ -39,7 +39,7 @@ void attitude_init(attitude_t *est, const attitude_config_t *cfg)
     if (est->cfg.n_calib < 1) est->cfg.n_calib = 1;
     est->baro_alpha          = cfg->baro_tau_s / (cfg->baro_tau_s + cfg->dt_s);
     est->q                   = quat_identity();
-    est->calib.mag_mean      = GRAVITY;
+    est->calib.mag_mean      = G0_MS2;
     est->still_need_ticks    = (uint32_t)(est->cfg.still_time_s / est->cfg.dt_s + 0.5f);
     est->learn_delay_ticks   = (uint32_t)(est->cfg.still_learn_delay_s / est->cfg.dt_s + 0.5f);
     const float sin_tilt     = sinf(est->cfg.still_tilt_rad);
@@ -75,7 +75,7 @@ static void calib_push(attitude_t *est, const float a[3])
         float inv = 1.0f / (float)est->cfg.n_calib;
         for (int i = 0; i < 3; i++) est->calib.mean[i] = (float)est->calib.sum[i] * inv;
         est->calib.mag_mean = vec3_norm(est->calib.mean);
-        if (est->calib.mag_mean < 0.1f) est->calib.mag_mean = GRAVITY;
+        if (est->calib.mag_mean < 0.1f) est->calib.mag_mean = G0_MS2;
         est->calib.done = true;
     }
 }
@@ -88,7 +88,7 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
     /* Right after power-up the ring holds a few samples, too noisy to judge. */
     if (est->buf_count < c->n_avg) return est->still_ticks >= est->still_need_ticks;
 
-    const float g_ref = est->calib.done ? est->calib.mag_mean : GRAVITY;
+    const float g_ref = est->calib.done ? est->calib.mag_mean : G0_MS2;
     const float mag   = vec3_norm(acc);
 
     bool quiet = mag > 0.0f && fabsf(mag - g_ref) <= c->still_mag_tol * g_ref;
@@ -302,7 +302,7 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     float accel_world[3] = {0};
     quat_rotate(est->q, avg, accel_world);
 
-    float grav_to_remove = est->calib.done ? est->calib.mag_mean : GRAVITY;
+    float grav_to_remove = est->calib.done ? est->calib.mag_mean : G0_MS2;
     accel_world[2] -= grav_to_remove;
     for (int i = 0; i < 3; i++) accel_world[i] -= est->acc_bias_w[i];
 

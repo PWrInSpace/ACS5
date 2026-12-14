@@ -9,8 +9,8 @@
 /* Attitude and navigation estimator: Mahony attitude, accel/baro vertical channel. */
 
 /* Accel magnitude window inside which the accelerometer is trusted as gravity. */
-#define ACCEL_TRUST_MIN (0.7f * GRAVITY)
-#define ACCEL_TRUST_MAX (1.3f * GRAVITY)
+#define ACCEL_TRUST_MIN (0.7f * G0_MS2)
+#define ACCEL_TRUST_MAX (1.3f * G0_MS2)
 
 /* Mahony filter state. */
 typedef struct

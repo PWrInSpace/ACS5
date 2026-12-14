@@ -25,7 +25,7 @@ static attitude_input_t level_input(void)
     attitude_input_t in = {0};
     /* Body frame, as the drivers deliver it: +Z runs to the nose, so an upright
      * airframe reads +g there. */
-    in.accel_mps2[2]    = GRAVITY;
+    in.accel_mps2[2]    = G0_MS2;
     in.imu_valid        = true;
     in.collecting_calib = true;
     return in;
@@ -62,8 +62,8 @@ static void test_inhibited_corrections_leave_the_estimate_to_the_gyro(void)
     attitude_euler(&est, before);
 
     /* 1 g tilted 30 deg off body Z, inside the magnitude window; zero gyro. */
-    in.accel_mps2[0]         = GRAVITY * 0.5f;
-    in.accel_mps2[2]         = GRAVITY * 0.866f;
+    in.accel_mps2[0]         = G0_MS2 * 0.5f;
+    in.accel_mps2[2]         = G0_MS2 * 0.866f;
     in.corrections_inhibited = true;
     for (int i = 0; i < (int)SEC_TO_TICKS(2.0f); i++) attitude_update(&est, &in);
 
@@ -180,7 +180,7 @@ static quat_t truth_step(quat_t q, const float w_body[3], float dt)
 
 static void body_gravity(quat_t q, float out[3])
 {
-    float g_w[3] = {0.0f, 0.0f, GRAVITY};
+    float g_w[3] = {0.0f, 0.0f, G0_MS2};
     quat_rotate(quat_conj(q), g_w, out);
 }
 
@@ -414,8 +414,8 @@ static void test_slow_rail_raise_is_not_learned_as_bias(void)
     in.gyro_rads[0] = bias_x + rate;
     for (int k = 0; k < (int)SEC_TO_TICKS(20.0f); k++) {
         angle += rate * CONTROL_DT_S;
-        in.accel_mps2[1] = GRAVITY * sinf(angle);
-        in.accel_mps2[2] = GRAVITY * cosf(angle);
+        in.accel_mps2[1] = G0_MS2 * sinf(angle);
+        in.accel_mps2[2] = G0_MS2 * cosf(angle);
         attitude_update(&est, &in);
         worst = fmaxf(worst, fabsf(est.gyro_bias[0] - bias_x));
     }
@@ -451,7 +451,7 @@ static void test_gyro_bias_learns_through_pad_vibration(void)
     uint32_t rng        = sim_rng_seed(777u);
     for (int k = 0; k < (int)SEC_TO_TICKS(20.0f); k++) {
         for (int i = 0; i < 3; i++) {
-            in.accel_mps2[i] = (i == 2 ? GRAVITY : 0.0f) + 0.024f * (float)sim_rng_gauss(&rng);
+            in.accel_mps2[i] = (i == 2 ? G0_MS2 : 0.0f) + 0.024f * (float)sim_rng_gauss(&rng);
             in.gyro_rads[i] =
                 0.0026f + 0.001f * (float)sim_rng_gauss(&rng); /* 0.15 deg/s bias, 0.06 deg/s noise */
         }
@@ -471,8 +471,8 @@ static void test_tilt_step_restarts_still_run(void)
     CHECK(est.still_ticks >= est.still_need_ticks);
 
     const float tilt = 0.2f * DEG2RAD;
-    in.accel_mps2[1] = GRAVITY * sinf(tilt);
-    in.accel_mps2[2] = GRAVITY * cosf(tilt);
+    in.accel_mps2[1] = G0_MS2 * sinf(tilt);
+    in.accel_mps2[2] = G0_MS2 * cosf(tilt);
     uint32_t least   = UINT32_MAX;
     for (int k = 0; k < (int)SEC_TO_TICKS(2.0f); k++) {
         attitude_update(&est, &in);

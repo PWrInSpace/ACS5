@@ -150,13 +150,13 @@ static void tick_baro(flight_sm_t *sm, float az, float baro_alt)
 /* 100 still ticks on the pad at 0 m. */
 static void pad_settle(flight_sm_t *sm)
 {
-    for (int i = 0; i < 100; i++) tick_baro(sm, GRAVITY, 0.0f);
+    for (int i = 0; i < 100; i++) tick_baro(sm, G0_MS2, 0.0f);
 }
 
 /* One tick at constant az with a fresh baro sample; v and h carry the integrated climb. */
 static void climb_tick(flight_sm_t *sm, float az, float *v, float *h)
 {
-    *v += (az - GRAVITY) * CONTROL_DT_S;
+    *v += (az - G0_MS2) * CONTROL_DT_S;
     *h += *v * CONTROL_DT_S;
     tick_baro(sm, az, *h);
 }
@@ -169,17 +169,17 @@ static void test_false_launch_reverts_to_standby(void)
     flight_sm_init(&sm, &cfg);
     pad_settle(&sm);
 
-    for (int i = 0; i < cfg.launch_debounce; i++) tick_baro(&sm, 2.0f * GRAVITY, 0.0f);
+    for (int i = 0; i < cfg.launch_debounce; i++) tick_baro(&sm, 2.0f * G0_MS2, 0.0f);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
-    for (uint32_t i = 0; i < cfg.launch_confirm_ticks; i++) tick_baro(&sm, GRAVITY, 0.1f);
+    for (uint32_t i = 0; i < cfg.launch_confirm_ticks; i++) tick_baro(&sm, G0_MS2, 0.1f);
     CHECK(sm.state == FLIGHT_STATE_STANDBY);
     CHECK(sm.false_launch_count == 1u);
     CHECK(!sm.launch_confirmed);
 
     /* The launch debounce restarts from zero after the revert. */
-    for (int i = 0; i < cfg.launch_debounce - 1; i++) tick_baro(&sm, 5.0f * GRAVITY, 0.0f);
+    for (int i = 0; i < cfg.launch_debounce - 1; i++) tick_baro(&sm, 5.0f * G0_MS2, 0.0f);
     CHECK(sm.state == FLIGHT_STATE_STANDBY);
-    tick_baro(&sm, 5.0f * GRAVITY, 0.0f);
+    tick_baro(&sm, 5.0f * G0_MS2, 0.0f);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
     CHECK(!sm.launch_confirmed);
 }
@@ -192,7 +192,7 @@ static void test_weak_real_launch_is_kept(void)
     flight_sm_init(&sm, &cfg);
     pad_settle(&sm);
 
-    const float az = 1.6f * GRAVITY;
+    const float az = 1.6f * G0_MS2;
     float v = 0.0f, h = 0.0f;
     for (uint32_t i = 0; i < 3u * cfg.launch_confirm_ticks; i++) climb_tick(&sm, az, &v, &h);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
@@ -205,8 +205,8 @@ static void test_launch_without_baro_is_kept(void)
     flight_sm_config_t cfg = flight_sm_config_default();
     flight_sm_t sm;
     flight_sm_init(&sm, &cfg);
-    step_n(&sm, cfg.launch_debounce, 2.0f * GRAVITY, 0, 0, false, CONTROL_DT_S);
-    step_n(&sm, (int)cfg.launch_confirm_ticks + 10, GRAVITY, 0, 0, false, CONTROL_DT_S);
+    step_n(&sm, cfg.launch_debounce, 2.0f * G0_MS2, 0, 0, false, CONTROL_DT_S);
+    step_n(&sm, (int)cfg.launch_confirm_ticks + 10, G0_MS2, 0, 0, false, CONTROL_DT_S);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
 }
 
@@ -216,8 +216,8 @@ static void test_launch_without_datum_is_kept(void)
     flight_sm_config_t cfg = flight_sm_config_default();
     flight_sm_t sm;
     flight_sm_init(&sm, &cfg);
-    step_n(&sm, cfg.launch_debounce, 2.0f * GRAVITY, 0, 0, true, CONTROL_DT_S);
-    step_n(&sm, (int)cfg.launch_confirm_ticks + 10, GRAVITY, 0, 0, true, CONTROL_DT_S);
+    step_n(&sm, cfg.launch_debounce, 2.0f * G0_MS2, 0, 0, true, CONTROL_DT_S);
+    step_n(&sm, (int)cfg.launch_confirm_ticks + 10, G0_MS2, 0, 0, true, CONTROL_DT_S);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
 }
 
@@ -330,7 +330,7 @@ static void test_early_burnout_still_faces_launch_confirm(void)
     flight_sm_init(&sm, &cfg);
     pad_settle(&sm);
 
-    for (int i = 0; i < cfg.launch_debounce; i++) tick_baro(&sm, 2.0f * GRAVITY, 0.0f);
+    for (int i = 0; i < cfg.launch_debounce; i++) tick_baro(&sm, 2.0f * G0_MS2, 0.0f);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
     const int quiet = (int)SEC_TO_TICKS(0.100f);
     for (int i = 0; i < quiet; i++) tick_baro(&sm, 0.0f, 0.0f);
@@ -350,7 +350,7 @@ static void test_real_launch_reaches_free_flight(void)
     flight_sm_init(&sm, &cfg);
     pad_settle(&sm);
 
-    const float az = 5.0f * GRAVITY;
+    const float az = 5.0f * G0_MS2;
     float v = 0.0f, h = 0.0f;
     for (int i = 0; i < (int)SEC_TO_TICKS(1.5f); i++) climb_tick(&sm, az, &v, &h);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);
@@ -371,7 +371,7 @@ static void test_launch_confirmed_from_the_confirm_tick(void)
     pad_settle(&sm);
     CHECK(!sm.launch_confirmed);
 
-    const float az = 5.0f * GRAVITY;
+    const float az = 5.0f * G0_MS2;
     float v = 0.0f, h = 0.0f;
     for (int i = 0; i < cfg.launch_debounce; i++) climb_tick(&sm, az, &v, &h);
     CHECK(sm.state == FLIGHT_STATE_ACCELERATION);

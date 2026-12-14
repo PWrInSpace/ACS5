@@ -6,7 +6,7 @@
 /* Pure-C math helpers shared by the control modules and sensor drivers.
  * No HAL/RTOS dependencies, so host tests compile against this directly. */
 
-#define GRAVITY 9.796f /* local g used by the Mahony-tuned filter, m/s^2 */
+#define G0_MS2  9.80665f /* standard gravity, m/s^2 */
 #define RAD2DEG 57.2957795f
 #define DEG2RAD 0.0174532925f
 #define PI_F    3.14159265358979f

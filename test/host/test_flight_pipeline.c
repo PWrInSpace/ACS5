@@ -94,30 +94,30 @@ static void tick(sim_t *s, float sf_z, float rate_z)
 
 static void pad(sim_t *s, float seconds, float rate_z)
 {
-    for (uint32_t i = 0; i < SEC_TO_TICKS(seconds); i++) tick(s, GRAVITY, rate_z);
+    for (uint32_t i = 0; i < SEC_TO_TICKS(seconds); i++) tick(s, G0_MS2, rate_z);
 }
 
 /* Over the launch threshold long enough to be detected, with no climb. */
 static void jolt(sim_t *s)
 {
-    for (uint32_t i = 0; i < SEC_TO_TICKS(0.1f); i++) tick(s, JOLT_SF_G * GRAVITY, 0.0f);
+    for (uint32_t i = 0; i < SEC_TO_TICKS(0.1f); i++) tick(s, JOLT_SF_G * G0_MS2, 0.0f);
 }
 
 static void boost(sim_t *s, float seconds, float rate_z)
 {
     for (uint32_t i = 0; i < SEC_TO_TICKS(seconds); i++) {
-        s->v += (BOOST_SF_G - 1.0f) * GRAVITY * CONTROL_DT_S;
+        s->v += (BOOST_SF_G - 1.0f) * G0_MS2 * CONTROL_DT_S;
         s->h += s->v * CONTROL_DT_S;
-        tick(s, BOOST_SF_G * GRAVITY, rate_z);
+        tick(s, BOOST_SF_G * G0_MS2, rate_z);
     }
 }
 
 static void coast(sim_t *s, float seconds)
 {
     for (uint32_t i = 0; i < SEC_TO_TICKS(seconds); i++) {
-        s->v += -(1.0f + DRAG_G) * GRAVITY * CONTROL_DT_S;
+        s->v += -(1.0f + DRAG_G) * G0_MS2 * CONTROL_DT_S;
         s->h += s->v * CONTROL_DT_S;
-        tick(s, -DRAG_G * GRAVITY, 0.0f);
+        tick(s, -DRAG_G * G0_MS2, 0.0f);
     }
 }
 

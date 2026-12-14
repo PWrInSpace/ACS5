@@ -8,7 +8,7 @@
 flight_sm_config_t flight_sm_config_default(void)
 {
     return (flight_sm_config_t){
-        .launch_accel_mps2  = 1.5f * GRAVITY,
+        .launch_accel_mps2  = 1.5f * G0_MS2,
         .launch_debounce    = (int)SEC_TO_TICKS(0.040f),
         .burnout_accel_mps2 = 1.0f,
         .burnout_debounce   = (int)SEC_TO_TICKS(0.032f),
@@ -86,7 +86,7 @@ bool flight_sm_step(flight_sm_t *sm, const flight_sm_input_t *in)
             break;
 
         case FLIGHT_STATE_ACCELERATION:
-            sm->boost_imu_v += (in->az_mps2 - GRAVITY) * CONTROL_DT_S;
+            sm->boost_imu_v += (in->az_mps2 - G0_MS2) * CONTROL_DT_S;
             sm->boost_imu_h += sm->boost_imu_v * CONTROL_DT_S;
             if (in->baro_fresh) {
                 sm->boost_baro_seen = true;

@@ -242,7 +242,7 @@ static float accel_sensitivity(iim42653_accel_fsr_t fsr)
 static void compute_scale_factors(iim42653_t *self)
 {
     self->gyro_scale  = DEG2RAD / gyro_sensitivity(self->config.gyro_fsr);
-    self->accel_scale = GRAVITY / accel_sensitivity(self->config.accel_fsr);
+    self->accel_scale = G0_MS2 / accel_sensitivity(self->config.accel_fsr);
 }
 
 static bool has_invalid(const int16_t data[3])

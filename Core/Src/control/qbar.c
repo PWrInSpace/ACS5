@@ -7,7 +7,6 @@
 #define KELVIN_OFFSET    273.15f
 #define R_DRY_AIR_J_KG_K 287.05f
 #define ISA_LAPSE_K_M    (-0.0065f) /* ISO 2533 troposphere */
-#define G0_MS2           9.80665f
 
 /* Density at alt_m from the anchor, hydrostatic along the ISA lapse; NAN when unknown. */
 static float isa_density(const qbar_anchor_t *a, float alt_m)
