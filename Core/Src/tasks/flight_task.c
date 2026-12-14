@@ -93,7 +93,8 @@ _Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == 
 #define LOG_INTERVAL_FLIGHT  SEC_TO_TICKS(0.008f)
 #define LOG_INTERVAL_STANDBY SEC_TO_TICKS(0.24f) /* bench-testing rate */
 #define PAD_STATUS_INTERVAL  SEC_TO_TICKS(24.0f)
-#define TELEMETRY_INTERVAL   HZ_TO_TICKS(12.5f)
+#define TELEMETRY_INTERVAL   HZ_TO_TICKS(1.0f)
+#define HEARTBEAT_INTERVAL   HZ_TO_TICKS(12.5f)
 /* A brown-out of the IMU alone powers its sensors off; reads then fail forever. */
 #define IMU_REINIT_AFTER SEC_TO_TICKS(0.1f)
 #define IMU_REINIT_EVERY SEC_TO_TICKS(1.0f)
@@ -344,15 +345,48 @@ static pad_health_t pad_health(void)
 static bool g_ready;
 static uint32_t g_ready_ms;
 
+static const char *not_ready_reason(const pad_health_t *h)
+{
+    return pad_not_ready_reason(g_core.est.calib.done, g_core.datum.set, h);
+}
+
+/* Console line on every ready edge; the ready tone restarts on each rise. */
 static void update_ready(const pad_health_t *h)
 {
-    const bool ready = !g_safe_mode && g_core.est.calib.done && g_core.datum.set && pad_go(h);
+    const char *reason = not_ready_reason(h);
+    const bool ready   = !g_safe_mode && reason == NULL;
     if (ready && !g_ready) {
         g_ready_ms = osKernelGetTickCount();
         USB_PRINTF("[READY] Calibrated, pad datum set, %s\r\n",
                    h->mag ? "all units up" : "magnetometer down (heading drifts)");
+    } else if (!ready && g_ready) {
+        USB_PRINTF("[WARN] Not ready: %s\r\n", reason ? reason : "safe mode");
     }
     g_ready = ready;
+}
+
+/* [WARN] / [OK] on every unit health edge after the grace period. */
+static void report_health_edges(const pad_health_t *h)
+{
+    static pad_health_t prev;
+    static bool have_prev;
+    if (g_loop_counter < PAD_CODE_GRACE) return;
+    const struct
+    {
+        const char *name;
+        bool now, before;
+    } units[] = {
+        {"imu", h->imu, prev.imu},
+        {"baro", h->baro, prev.baro},
+        {"sd", h->sd, prev.sd},
+        {"mag", h->mag, prev.mag},
+    };
+    if (have_prev)
+        for (size_t i = 0; i < sizeof units / sizeof units[0]; i++)
+            if (units[i].now != units[i].before)
+                USB_PRINTF(units[i].now ? "[OK] %s recovered\r\n" : "[WARN] %s FAIL\r\n", units[i].name);
+    prev      = *h;
+    have_prev = true;
 }
 
 /* Pad buzzer patterns in STANDBY; silent in every other state. */
@@ -388,23 +422,35 @@ static const char *gnss_fix_name(const gnss_fix_t *g)
 
 static void print_health(const pad_health_t *h)
 {
+    const char *reason = not_ready_reason(h);
+    if (g_safe_mode)
+        USB_PRINTF("[HEALTH] SAFE");
+    else if (reason != NULL)
+        USB_PRINTF("[HEALTH] NOT_READY(%s)", reason);
+    else
+        USB_PRINTF("[HEALTH] READY");
+
     const sd_log_state_t sd = sd_log_state();
-    const char *sd_text     = sd == SD_LOG_RUNNING    ? sd_log_filename()
-                              : sd == SD_LOG_MOUNTING ? "MOUNTING"
-                                                      : sd_log_error();
-    USB_PRINTF("[HEALTH] IMU %s BARO %s MAG %s SD %s GNSS %s sv=%u datum=%s "
-               "spi_err=%lu gnss_err=%lu",
-               ok_fail(h->imu), ok_fail(h->baro), ok_fail(h->mag), sd_text, gnss_fix_name(&g_gnss),
+    USB_PRINTF(" imu=%s baro=%s mag=%s", ok_fail(h->imu), ok_fail(h->baro), ok_fail(h->mag));
+    if (sd == SD_LOG_RUNNING)
+        USB_PRINTF(" sd=OK file=%s", sd_log_filename());
+    else
+        USB_PRINTF(" sd=%s", sd == SD_LOG_MOUNTING ? "MOUNTING" : sd_log_error());
+    USB_PRINTF(" gnss=%s sv=%u datum=%s spi_err=%lu gnss_err=%lu", gnss_fix_name(&g_gnss),
                (unsigned)g_gnss.pvt.num_sv, g_core.datum.set ? "SET" : "UNSET",
                (unsigned long)(g_imu.dev.errors + g_baro.dev.errors + g_mag.dev.errors),
                (unsigned long)g_gnss.errors);
-    if (g_have_prev_fault) USB_PRINTF(" FAULT %s", fault_record_kind_name(g_prev_fault.kind));
-    if (g_have_prev_fault && g_prev_fault.kind == FAULT_RECORD_STACK)
-        USB_PRINTF(" task=%s", g_prev_fault.file ? g_prev_fault.file : "?");
-    else if (g_have_prev_fault && g_prev_fault.file != NULL)
-        USB_PRINTF(" %s:%lu", g_prev_fault.file, (unsigned long)g_prev_fault.line);
-    else if (g_have_prev_fault && g_prev_fault.kind != FAULT_RECORD_WATCHDOG)
-        USB_PRINTF(" pc=0x%08lx lr=0x%08lx", (unsigned long)g_prev_fault.pc, (unsigned long)g_prev_fault.lr);
+
+    if (g_have_prev_fault) {
+        const fault_record_t *f = &g_prev_fault;
+        USB_PRINTF(" fault=%s", fault_record_kind_name(f->kind));
+        if (f->kind == FAULT_RECORD_STACK)
+            USB_PRINTF(" task=%s", f->file ? f->file : "?");
+        else if (f->file != NULL)
+            USB_PRINTF(" at=%s:%lu", f->file, (unsigned long)f->line);
+        else if (f->kind != FAULT_RECORD_WATCHDOG)
+            USB_PRINTF(" pc=0x%08lx lr=0x%08lx", (unsigned long)f->pc, (unsigned long)f->lr);
+    }
     USB_PRINTF("\r\n");
 }
 
@@ -558,15 +604,14 @@ static void fill_log_record(log_record_t *rec, const flight_core_output_t *out)
     rec->gnss_errors = g_gnss.errors;
 }
 
-/* LD1 heartbeat, achieved loop rate, overruns, longest loop body, attitude. */
+/* Achieved loop rate, overruns, longest loop body, attitude. */
 static void print_telemetry(const float eul[3])
 {
     uint32_t now_ms  = osKernelGetTickCount();
     uint32_t span    = now_ms - g_last_report_ms;
     g_last_report_ms = now_ms;
 
-    HAL_GPIO_TogglePin(LD1_GPIO_Port, LD1_Pin);
-    USB_PRINTF("[%-7s] %.0f Hz ovr=%lu busy=%lu us | ", flight_state_name(g_core.sm.state),
+    USB_PRINTF("[TLM] %s %.0f Hz ovr=%lu busy=%lu us | ", flight_state_name(g_core.sm.state),
                span ? (1000.0 * TELEMETRY_INTERVAL / (double)span) : 0.0, (unsigned long)g_overrun_count,
                (unsigned long)(g_busy_max_cycles / CYCLES_PER_US));
     g_busy_max_cycles = 0;
@@ -660,6 +705,7 @@ void StartFlightTask(void *argument)
             log_publish(&rec);
         }
 
+        if (g_loop_counter % HEARTBEAT_INTERVAL == 0) HAL_GPIO_TogglePin(LD1_GPIO_Port, LD1_Pin);
         if (do_telemetry) {
             float eul[3];
             attitude_euler(&g_core.est, eul);
@@ -675,6 +721,7 @@ void StartFlightTask(void *argument)
                        (double)g_core.est.calib.mag_mean);
             print_health(&health);
         }
+        report_health_edges(&health);
         update_ready(&health);
         pad_buzzer_tick(&health);
 

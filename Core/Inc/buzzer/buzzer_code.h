@@ -39,6 +39,9 @@ pad_code_t pad_error_code(const pad_health_t *h);
 /* Every unit the flight needs is up; the magnetometer is not one of them. */
 bool pad_go(const pad_health_t *h);
 
+/* First condition keeping the vehicle from ready ("calib", "datum", "imu", "baro", "sd"); NULL if none. */
+const char *pad_not_ready_reason(bool calib_done, bool datum_set, const pad_health_t *h);
+
 typedef struct
 {
     bool safe_mode;          /* booted from a fault: control off for this run */

@@ -13,7 +13,7 @@
 | 11 s to 31 s | gravity calibration; keep the vehicle still; ends with `[CALIB] Done` and `[HEALTH]` |
 | about 31 s | with the pad datum set and every NO-GO unit up: `[READY]` and a 1 s tone, then a short chirp every 9 s; the vehicle is ready to fly |
 
-Telemetry runs from the main loop on; LD1 toggles with every telemetry line.
+`[TLM]` telemetry runs once a second from the main loop on; LD1 blinks with the loop.
 
 ## LEDs
 
@@ -47,17 +47,18 @@ the IMU is dead and the flight loop is halted (`[FATAL]` on the console).
 ## `[HEALTH]` line
 
 ```
-[HEALTH] IMU OK BARO OK MAG FAIL SD LOG_007.BIN GNSS 3D sv=11 datum=SET spi_err=0 gnss_err=0
+[HEALTH] READY imu=OK baro=OK mag=FAIL sd=OK file=LOG_007.BIN gnss=3D sv=11 datum=SET spi_err=0 gnss_err=0
 ```
 
 | Field | Values |
 |---|---|
-| `IMU`, `BARO`, `MAG` | `OK` / `FAIL`, as for the buzzer codes; IMU fails after 0.1 s of failed reads |
-| `SD` | log file name, `MOUNTING`, or the FatFs error (`FR_NOT_READY`, ...) |
-| `GNSS` | `START`, `LINK_FAIL`, `NOFIX`, `2D`, `3D`, `3D+DR`; `sv` satellites used |
+| verdict | `READY`; `NOT_READY(<reason>)` with the first of `calib`, `datum`, `imu`, `baro`, `sd`; `SAFE` after a fault reset |
+| `imu`, `baro`, `mag` | `OK` / `FAIL`, as for the buzzer codes; IMU fails after 0.1 s of failed reads |
+| `sd` | `OK` with `file=` the log name, `MOUNTING`, `NO_CARD`, `NOT_FAT32`, `CARD_FULL (delete old logs)`, or another FatFs error (`FR_DISK_ERR`, ...) |
+| `gnss` | `START`, `LINK_FAIL`, `NOFIX`, `2D`, `3D`, `3D+DR`; `sv` satellites used |
 | `datum` | `SET` once the barometer has a pad reference (required for arming) |
 | `spi_err` | sensor-bus transfers that failed since boot (IMU, baro, mag) |
 | `gnss_err` | GNSS bring-up failures, silence re-inits and UART errors since boot |
-| `FAULT ...` | present only if the previous run ended in a fault: `HARDFAULT`, `ERROR_HANDLER`, `ASSERT`, `STACK_OVERFLOW` or `WATCHDOG`, then `file:line`, `task=` or `pc=`/`lr=` |
+| `fault=` | present only if the previous run ended in a fault: `HARDFAULT`, `ERROR_HANDLER`, `ASSERT`, `STACK_OVERFLOW` or `WATCHDOG`, then `at=file:line`, `task=` or `pc=`/`lr=` |
 
 `spi_err` and `gnss_err` are also logged in every record.

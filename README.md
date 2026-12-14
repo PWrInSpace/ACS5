@@ -118,12 +118,14 @@ Design rationale too long for code comments: `docs/design.md`.
 
 ## Running it
 
-USB CDC console (any terminal, 115200): boot messages, then telemetry at
-12.5 Hz — state, loop rate, overruns, longest loop body (`busy`), Euler angles.
-`[HEALTH]` 1 s after the main loop starts and again at `[CALIB] Done`; every
-24 s on the pad: log counters (`[LOG] dropped/errors`), the `[HEALTH]` line and
-gyro/accel bias (`[BIAS]`). Console output stops when the vehicle leaves
-STANDBY and resumes when it returns.
+USB CDC console (any terminal, 115200): boot messages, then `[TLM]` telemetry
+once a second — state, loop rate, overruns, longest loop body (`busy`), Euler
+angles. `[HEALTH]` 1 s after the main loop starts and again at `[CALIB] Done`;
+every 24 s on the pad: log counters (`[LOG] dropped/errors`), the `[HEALTH]` line
+and gyro/accel bias (`[BIAS]`). A unit going down or coming back prints
+`[WARN] <unit> FAIL` or `[OK] <unit> recovered`; `[READY]` is printed each time the
+vehicle becomes ready and `[WARN] Not ready: <reason>` when it stops being ready.
+Console output stops when the vehicle leaves STANDBY and resumes when it returns.
 
 A HardFault, `Error_Handler`, a failed `configASSERT` or `assert()` and a task
 stack overflow reset the MCU, and so does the watchdog if the flight loop stops

@@ -88,6 +88,13 @@ const char *sd_log_error(void)
         "FR_TOO_MANY_OPEN_FILES",
         "FR_INVALID_PARAMETER",
     };
+    switch (s_fresult) {
+        case FR_NOT_READY:     return "NO_CARD";
+        case FR_NO_FILESYSTEM: return "NOT_FAT32";
+        /* next_log_number's LOG_999 limit, or FatFs: the root directory is full */
+        case FR_DENIED: return "CARD_FULL (delete old logs)";
+        default:        break;
+    }
     const FRESULT r = s_fresult;
     return (unsigned)r < sizeof names / sizeof names[0] ? names[r] : "FR_?";
 }

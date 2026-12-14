@@ -25,7 +25,8 @@ sd_log_state_t sd_log_state(void);
 /* Log file name; meaningful once sd_log_state() is SD_LOG_RUNNING. */
 const char *sd_log_filename(void);
 
-/* FatFs result name of the failed mount or open; "FR_OK" otherwise. */
+/* Why the mount or open failed: NO_CARD, NOT_FAT32, CARD_FULL (delete old logs), else the FatFs result
+ * name; "FR_OK" otherwise. */
 const char *sd_log_error(void);
 
 /* FreeRTOS task entry (registered via osThreadNew in freertos.c). */

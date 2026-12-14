@@ -123,6 +123,22 @@ static void test_ready_tone_then_chirps(void)
     CHECK(tone_edges(&in, 0, BUZZER_READY_CHIRP_PERIOD_MS) == 0);
 }
 
+#include <string.h>
+
+static void test_not_ready_names_the_first_missing_condition(void)
+{
+    pad_health_t h = all_up();
+    CHECK(pad_not_ready_reason(true, true, &h) == NULL);
+    h.mag = false;
+    CHECK(pad_not_ready_reason(true, true, &h) == NULL);
+    h.sd = false;
+    CHECK(strcmp(pad_not_ready_reason(true, true, &h), "sd") == 0);
+    h.baro = false;
+    CHECK(strcmp(pad_not_ready_reason(true, true, &h), "baro") == 0);
+    CHECK(strcmp(pad_not_ready_reason(true, false, &h), "datum") == 0);
+    CHECK(strcmp(pad_not_ready_reason(false, false, &h), "calib") == 0);
+}
+
 int main(void)
 {
     test_code_n_gives_n_beeps();
@@ -132,5 +148,6 @@ int main(void)
     test_only_the_magnetometer_is_go();
     test_safe_mode_has_its_own_code();
     test_ready_tone_then_chirps();
+    test_not_ready_names_the_first_missing_condition();
     return test_report("buzzer_code");
 }

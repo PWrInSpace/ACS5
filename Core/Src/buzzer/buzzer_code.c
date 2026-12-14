@@ -1,5 +1,7 @@
 #include "buzzer/buzzer_code.h"
 
+#include <stddef.h>
+
 bool buzzer_code_tone_on(uint8_t code, uint32_t t_ms)
 {
     const uint32_t t = t_ms % BUZZER_CODE_PERIOD_MS;
@@ -18,6 +20,16 @@ pad_code_t pad_error_code(const pad_health_t *h)
 }
 
 bool pad_go(const pad_health_t *h) { return h->imu && h->baro && h->sd; }
+
+const char *pad_not_ready_reason(bool calib_done, bool datum_set, const pad_health_t *h)
+{
+    if (!calib_done) return "calib";
+    if (!datum_set) return "datum";
+    if (!h->imu) return "imu";
+    if (!h->baro) return "baro";
+    if (!h->sd) return "sd";
+    return NULL;
+}
 
 static bool safe_tone_on(uint32_t t_ms)
 {
