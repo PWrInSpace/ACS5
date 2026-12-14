@@ -329,11 +329,6 @@ static void report_sd_and_chime(void)
  *  Pad health
  * =========================================================================== */
 
-typedef struct
-{
-    bool imu, baro, mag, sd;
-} pad_health_t;
-
 static pad_health_t pad_health(void)
 {
     const flight_core_health_t core = flight_core_health(&g_core);
@@ -345,37 +340,33 @@ static pad_health_t pad_health(void)
     };
 }
 
-static pad_code_t pad_error_code(const pad_health_t *h)
-{
-    if (!h->imu) return PAD_CODE_IMU;
-    if (!h->baro) return PAD_CODE_BARO;
-    if (!h->sd) return PAD_CODE_SD;
-    if (!h->mag) return PAD_CODE_MAG;
-    return PAD_CODE_NONE;
-}
-
-/* Ready: calibrated, pad datum set, no fault. Announced once on the console and the buzzer. */
-static bool g_ready_announced;
+/* Ready: calibrated, pad datum set, every unit the flight needs up, not in safe mode. */
+static bool g_ready;
 static uint32_t g_ready_ms;
 
-static void announce_ready(const pad_health_t *h)
+static void update_ready(const pad_health_t *h)
 {
-    if (g_ready_announced || !g_core.est.calib.done || !g_core.datum.set ||
-        pad_error_code(h) != PAD_CODE_NONE)
-        return;
-    g_ready_announced = true;
-    g_ready_ms        = osKernelGetTickCount();
-    USB_PRINTF("[READY] Calibrated, pad datum set, all units up\r\n");
+    const bool ready = !g_safe_mode && g_core.est.calib.done && g_core.datum.set && pad_go(h);
+    if (ready && !g_ready) {
+        g_ready_ms = osKernelGetTickCount();
+        USB_PRINTF("[READY] Calibrated, pad datum set, %s\r\n",
+                   h->mag ? "all units up" : "magnetometer down (heading drifts)");
+    }
+    g_ready = ready;
 }
 
-/* Pad error code or the ready tone in STANDBY; silent in every other state. */
+/* Pad buzzer patterns in STANDBY; silent in every other state. */
 static void pad_buzzer_tick(const pad_health_t *h)
 {
-    const uint32_t now_ms = osKernelGetTickCount();
-    const bool on         = g_core.sm.state == FLIGHT_STATE_STANDBY && g_loop_counter >= PAD_CODE_GRACE &&
-                    (buzzer_code_tone_on((uint8_t)pad_error_code(h), now_ms) ||
-                     (g_ready_announced && buzzer_ready_tone_on(now_ms - g_ready_ms)));
-    if (on)
+    const uint32_t now_ms     = osKernelGetTickCount();
+    const pad_tone_input_t in = {
+        .safe_mode      = g_safe_mode,
+        .code           = pad_error_code(h),
+        .ready          = g_ready,
+        .ms_since_ready = now_ms - g_ready_ms,
+    };
+    if (g_core.sm.state == FLIGHT_STATE_STANDBY && g_loop_counter >= PAD_CODE_GRACE &&
+        pad_tone_on(&in, now_ms))
         Buzzer_On();
     else
         Buzzer_Off();
@@ -684,7 +675,7 @@ void StartFlightTask(void *argument)
                        (double)g_core.est.calib.mag_mean);
             print_health(&health);
         }
-        if (!g_safe_mode) announce_ready(&health);
+        update_ready(&health);
         pad_buzzer_tick(&health);
 
         if (g_core.sm.state == FLIGHT_STATE_STANDBY && g_loop_counter > 0 &&

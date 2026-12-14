@@ -11,7 +11,7 @@
 | about 11 s | `[LOG] writing LOG_007.BIN`, startup chime (rising arpeggio), `[BOOT] Entering main loop` |
 | about 12 s | first `[HEALTH]` line |
 | 11 s to 31 s | gravity calibration; keep the vehicle still; ends with `[CALIB] Done` and `[HEALTH]` |
-| about 31 s | with the pad datum set and every unit up: `[READY]` and a 1 s tone; the vehicle is ready to fly |
+| about 31 s | with the pad datum set and every NO-GO unit up: `[READY]` and a 1 s tone, then a short chirp every 9 s; the vehicle is ready to fly |
 
 Telemetry runs from the main loop on; LD1 toggles with every telemetry line.
 
@@ -28,19 +28,21 @@ Telemetry runs from the main loop on; LD1 toggles with every telemetry line.
 ## Buzzer
 
 The startup chime plays only when the IMU, barometer and SD log are all up. A
-single 1 s tone after calibration means ready (see Healthy boot). With a fault,
-the board instead repeats an error code every 3 s while in STANDBY: N short beeps
-for the first failing unit, most critical first. It never beeps outside STANDBY.
+1 s tone after calibration means ready (see Healthy boot); while ready, a short
+chirp follows every 9 s. With a fault the board repeats an error code every 3 s:
+N short beeps for the first failing unit, most critical first. It never beeps
+outside STANDBY.
 
-| Beeps | Fault |
-|---|---|
-| 1 | IMU: reads failing (re-init attempts every second) |
-| 2 | barometer: init failed or no fresh sample |
-| 3 | SD: not mounted or log file not open (also with `LOG_999.BIN` already on the card) |
-| 4 | magnetometer: init failed, or no plausible sample for 1 s (dead, or \|B\| more than 30 % off its pad reference) |
+| Beeps | Fault | Go/No-go |
+|---|---|---|
+| long + short | safe mode: the previous run ended in a fault (`[FAULT]` on the console); control is off until a reset or power cycle | NO-GO |
+| 1 | IMU: reads failing (re-init attempts every second) | NO-GO |
+| 2 | barometer: init failed or no fresh sample | NO-GO |
+| 3 | SD: not mounted or log file not open (also with `LOG_999.BIN` already on the card) | NO-GO |
+| 4 | magnetometer: init failed, or no plausible sample for 1 s (dead, or \|B\| more than 30 % off its pad reference) | GO: heading drifts; the ready chirp still plays |
 
-No chime and no beeps: the IMU is dead and the flight loop is halted
-(`[FATAL]` on the console).
+The safe-mode code takes priority over the unit codes. No chime and no beeps:
+the IMU is dead and the flight loop is halted (`[FATAL]` on the console).
 
 ## `[HEALTH]` line
 
