@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
+from acs5_aero.mc import dispersion_text
 from acs5_aero.motor import load_rasp
 from acs5_aero.rocket import load_rocket
 from acs5_aero.trajectory import fly
@@ -35,11 +36,11 @@ TILTED_TOLERANCES = TOLERANCES | {ANGLE: (2.0, False)}
 def run_6dof(sim: str, aero: str, tilt_deg: float, headwind_mps: float) -> dict[str, float]:
     """Open-loop sim6dof result lines as key -> value; exits on a sim6dof failure."""
     # The rail leans toward world +x and the headwind blows from there, as in fly().
-    disp = f"acs5_dispersion 1\nrail_tilt_deg {tilt_deg!r}\nwind_mps {headwind_mps!r}\nwind_from_deg 0\n"
-    with tempfile.NamedTemporaryFile("w", suffix=".disp") as f:
-        f.write(disp)
-        f.flush()
-        cmd = [sim, "--aero", aero, "--open-loop", "--dispersion", f.name]
+    disp = dispersion_text({"rail_tilt_deg": tilt_deg, "wind_mps": headwind_mps, "wind_from_deg": 0.0})
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "case.disp"
+        path.write_text(disp)
+        cmd = [sim, "--aero", aero, "--open-loop", "--dispersion", str(path)]
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         sys.exit(f"{' '.join(cmd)}: exit {proc.returncode}\n{proc.stderr}")

@@ -29,10 +29,9 @@ static void test_header_only_is_nominal(void)
     dispersion_t d;
     CHECK(dispersion_parse(HEADER, &d, err, sizeof err));
     const dispersion_t n = dispersion_nominal();
-    CHECK(d.inertia_scale == 1.0 && d.cd_scale == 1.0 && d.canard_eff_scale == 1.0);
-    CHECK(d.impulse_scale == 1.0 && d.burn_time_scale == 1.0);
-    CHECK(isnan(d.canard_stall_deg) && isnan(n.canard_stall_deg));
-    CHECK(d.rail_tilt_deg == 0.0 && d.wind_mps == 0.0 && d.tail_cant_deg == 0.0);
+    CHECK(memcmp(&d, &n, sizeof d) == 0);
+    CHECK(n.inertia_scale == 1.0 && n.accel_noise_scale == 1.0 && n.rail_tilt_deg == 0.0);
+    CHECK(isnan(n.canard_stall_deg) && isinf(n.baro_fail_t_s) && n.gust_intensity_mps == 0.0);
 }
 
 static void test_keys_in_any_order(void)
@@ -58,6 +57,7 @@ static void test_rejections(void)
 {
     check_rejected("magic", "acs5_aero 1\n", "not a dispersion file");
     check_rejected("version", "acs5_dispersion 2\n", "unsupported format version");
+    check_rejected("CRLF", "acs5_dispersion 1\r\n", "CRLF");
     check_rejected("unknown key", HEADER "wind_speed 3\n", "unknown key 'wind_speed'");
     check_rejected("twice", HEADER "cd_scale 1.1\ncd_scale 1.2\n", "cd_scale: given twice");
     check_rejected("zero scale", HEADER "inertia_scale 0\n", "outside (0, 10]");

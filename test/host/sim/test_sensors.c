@@ -96,19 +96,18 @@ static void test_gust_variance_and_correlation(void)
     gust_t g;
     gust_init(&g, sigma, 90.0, 7);
     const int n    = 400000;
-    double sum2[3] = {0.0}, lag[3] = {0.0};
+    double sum2[3] = {0.0}, lag_w = 0.0;
     const int lag_steps = (int)lround(l_w / v / dt); /* one vertical correlation length */
-    double hist[4096][3];
+    double hist_w[4096];
+    CHECK(lag_steps < 4096);
     for (int k = 0; k < n; k++) {
         gust_step(&g, dt, height, v);
-        for (int i = 0; i < 3; i++) {
-            sum2[i] += g.comp[i] * g.comp[i];
-            if (k >= lag_steps) lag[i] += g.comp[i] * hist[(k - lag_steps) % 4096][i];
-            hist[k % 4096][i] = g.comp[i];
-        }
+        for (int i = 0; i < 3; i++) sum2[i] += g.comp[i] * g.comp[i];
+        if (k >= lag_steps) lag_w += g.comp[2] * hist_w[(k - lag_steps) % 4096];
+        hist_w[k % 4096] = g.comp[2];
     }
     for (int i = 0; i < 3; i++) CHECK_NEAR(sqrt(sum2[i] / n), sigma, 0.1 * sigma);
-    CHECK_NEAR(lag[2] / sum2[2], exp(-1.0), 0.1);
+    CHECK_NEAR(lag_w / sum2[2], exp(-1.0), 0.1);
 
     double w[3];
     gust_velocity_w(&g, w);

@@ -59,7 +59,10 @@ typedef enum
 static const struct
 {
     const char *flag, *name;
-} CHECKS[] = {{NULL, NULL}, {"--check-nominal", "nominal"}, {"--check-dispersed", "dispersed"}};
+} CHECKS[] = {
+    [CHECK_NOMINAL]   = {"--check-nominal", "nominal"},
+    [CHECK_DISPERSED] = {"--check-dispersed", "dispersed"},
+};
 
 typedef struct
 {

@@ -246,13 +246,8 @@ static void test_rate_damping_every_axis(void)
         run(&in, 20);
         float u[3], want[CANARD_COUNT];
         for (int a = 0; a < 3; a++) {
-            const float p = cfg.kp_rate[a] * c.gain_scale * -in.rate_b[a];
-            if (a == axis) {
-                CHECK(p < 0.0f && c.integ[a] < 0.0f);
-            } else {
-                CHECK(p == 0.0f && c.integ[a] == 0.0f);
-            }
-            u[a] = p + c.integ[a];
+            CHECK(a == axis ? c.integ[a] < 0.0f : c.integ[a] == 0.0f);
+            u[a] = cfg.kp_rate[a] * c.gain_scale * -in.rate_b[a] + c.integ[a];
         }
         mixer_x(u, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
         for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
@@ -295,7 +290,7 @@ static void test_integrator_clamps_at_its_limit(void)
     CHECK(c.integ[2] == cfg.rate_int_limit_rad);
 }
 
-/* First tick with a pitch-rate error at qbar_pa: P path and output. */
+/* First tick with a pitch-rate error at qbar_pa; returns the gain scale. */
 static float first_step(float qbar_pa, float out[CANARD_COUNT])
 {
     setup();
@@ -304,16 +299,15 @@ static float first_step(float qbar_pa, float out[CANARD_COUNT])
     in.rate_b[0]        = 0.1f;
     step(&in);
     memcpy(out, fins, sizeof fins);
-    return cfg.kp_rate[0] * c.gain_scale * -in.rate_b[0];
+    return c.gain_scale;
 }
 
 static void test_gain_schedule(void)
 {
     float out_ref[CANARD_COUNT], out_half[CANARD_COUNT];
-    const float p_ref  = first_step(cfg.qbar_ref_pa, out_ref);
-    const float p_half = first_step(cfg.qbar_ref_pa / 2.0f, out_half);
-    CHECK(p_ref != 0.0f);
-    CHECK_NEAR(p_half, 2.0f * p_ref, 1e-6f * fabsf(p_ref));
+    CHECK(first_step(cfg.qbar_ref_pa, out_ref) == 1.0f);
+    CHECK_NEAR(first_step(cfg.qbar_ref_pa / 2.0f, out_half), 2.0f, 1e-6f);
+    CHECK(out_ref[0] != 0.0f);
     for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(out_half[i], 2.0f * out_ref[i], 1e-6f);
 
     const float unknown[] = {0.0f, -10.0f, NAN, INFINITY};

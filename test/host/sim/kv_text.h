@@ -26,8 +26,11 @@ kv_reader_t kv_reader(const char *text, size_t len, char *err, size_t err_len);
 /* Writes "line N: " and the formatted reason to the reader's err; returns false. */
 bool kv_fail(kv_reader_t *r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
-/* Rejects NUL and non-ASCII bytes and a missing final newline. */
+/* Rejects NUL, CR and non-ASCII bytes and a missing final newline. */
 bool kv_check_text(kv_reader_t *r);
+
+/* Reads the first line as "<magic> <version>"; what names the file kind in errors. */
+bool kv_header(kv_reader_t *r, const char *magic, unsigned version, const char *what);
 
 bool kv_at_end(const kv_reader_t *r);
 

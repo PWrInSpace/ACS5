@@ -59,7 +59,7 @@ Arming is one-way per flight. Dropping back to disarmed would clear the whole co
 
 ### Roll hold before arming
 
-From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT, with the baro datum set and the [altitude floor](#altitude-floor) passed, until arming, the attitude controller runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A gyro fault holds the canards for `abort_debounce_ticks`, then sends them to neutral until the gyro is back. A tail fin cant spins the rocket up from rail exit, about 90 °/s by launch confirmation in the worst Monte Carlo runs; holding roll from the lock instead lets the roll integrator build the trim before the pitch-over and carries it into arming. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
+From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT, with the baro datum set and the [altitude floor](#altitude-floor) passed, until arming, the attitude controller runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A gyro fault holds the canards for `abort_debounce_ticks`, then sends them to neutral until the gyro is back. A tail fin cant spins the rocket up from rail exit; holding roll from the lock instead lets the roll integrator build the trim before the pitch-over and carries it into arming. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
 
 ### Altitude floor
 
@@ -115,7 +115,7 @@ The integrator cancels standing trim moments: fin misalignment in roll, thrust m
 
 ### Gain tuning
 
-The airframe is statically stable, so a canard deflection sets an angle of attack (about δ/3.4 at burnout) rather than an angular acceleration, and the attitude turns only as fast as that angle of attack turns the flight path. Below the short-period frequency (about 31 rad/s at burnout on the nominal rocket) the canard-to-rate gain is small, so the rate loops need strong integral action: an integral time `kp / ki` of about 0.05 s in pitch and yaw and 0.025 s in roll. The proportional gain is held down by the light, effective corner of the Monte Carlo (inertia ×0.5, effectiveness ×2), whose short period at 7 to 9 Hz goes unstable with more phase-lagged rate feedback. The gains were chosen by sweeping them on the nominal flight and the corners of [Monte Carlo](#monte-carlo) in `sim6dof`, then on the full Monte Carlo.
+The airframe is statically stable, so a canard deflection sets an angle of attack (about δ/3.4 at burnout) rather than an angular acceleration, and the attitude turns only as fast as that angle of attack turns the flight path. Below the short-period frequency (about 31 rad/s at burnout on the nominal rocket) the canard-to-rate gain is small, so the rate loops need strong integral action: an integral time `kp / ki` of about 0.05 s in pitch and yaw and 0.04 s in roll. The proportional gain is held down by the light, effective corner of the Monte Carlo (inertia ×0.5, effectiveness ×2), whose short period at 7 to 9 Hz goes unstable with more phase-lagged rate feedback.
 
 ### Scheduling on dynamic pressure
 
@@ -125,7 +125,11 @@ The upper clamp is required: the ratio diverges as qbar goes to zero, and an unb
 
 A non-positive or non-finite qbar is the absence of a measurement: scale 1, floor not applied, so a caller without airspeed gets the fixed-gain controller.
 
-`flight_tick` computes qbar from the estimator velocity and an air density. With a valid baro sample the density is p/(R·T) of that sample, which also becomes the anchor: its pressure, temperature and the estimator altitude. Without one, the density is the anchor carried to the current estimator altitude along the ISA troposphere (−6.5 K/km, hydrostatic), so a barometer lost in flight keeps the schedule and the floor: the estimator altitude then integrates the IMU alone, which over the 15 s window drifts by metres, and a real lapse rate within the troposphere changes the density at 1.5 km by a few percent, far inside the canard effectiveness spread the gains must tolerate. qbar is unknown only before the first valid sample.
+`flight_tick` computes qbar from the estimator velocity and an air density. With a valid baro sample the density is p/(R·T) of that sample, and the sample becomes the anchor: its pressure, temperature and the estimator altitude.
+
+Without a valid sample, the density is the anchor carried to the current estimator altitude along the ISA troposphere (−6.5 K/km, hydrostatic), so a barometer lost in flight keeps the schedule and the floor. The estimator altitude then integrates the IMU alone and drifts by metres over the 15 s window; a real lapse rate changes the density at 1.5 km by a few percent. Both are far inside the canard effectiveness spread the gains tolerate.
+
+qbar is unknown only before the first valid sample.
 
 ### Low dynamic pressure hold
 
@@ -147,7 +151,7 @@ During powered flight and coast the accelerometer measures thrust and drag, not 
 
 ### Pad stillness gate
 
-The gyro bias learns on the pad only after `still_time_s` (3 s) of continuous stillness: every gyro axis below `still_rate_max_rads`, |accel| within `still_mag_tol` of g, and the gravity direction within `still_tilt_rad` (0.1°) of where the still run began. The direction is low-passed with `still_dir_tau_s` (0.5 s) before that test: the run needs 1500 consecutive passes, and on the 20-sample accel mean alone a single noise sample crosses 0.1° once the accel noise exceeds about 2.5 times the bench value. With the low-pass the gate holds at four times the bench noise, and a 0.2° step or a 1.5 °/s rail raise still restarts the run within a few tenths of a second.
+The gyro bias learns on the pad only after `still_time_s` (3 s) of continuous stillness: every gyro axis below `still_rate_max_rads`, |accel| within `still_mag_tol` of g, and the gravity direction within `still_tilt_rad` (0.1°) of where the still run began. The direction is low-passed with `still_dir_tau_s` (0.5 s) before that test: the run needs 1500 consecutive passes, and a per-sample test fails on a single accel noise spike. The low-pass also delays the detection of slow motion, so the bias learns the gyro sample `still_learn_delay_s` (0.6 s, longer than the low-pass) old, and only once the still run covers that sample: gyro samples from the start of an undetected movement are never learned. The delay line (`ATTITUDE_GYRO_DELAY`) holds 320 samples, 0.64 s at 500 Hz; a longer configured delay is cut to it.
 
 ### Attitude recovery after an IMU stall
 
@@ -247,7 +251,7 @@ The closed loop does not model the IMU filter bandwidth and aliasing, sensor sca
 
 The metrics (`test/host/sim/metrics.c`) are measured on the plant's attitude, so estimator error counts against the controller. The commanded direction is computed from the plant, not taken from `dir_w`: `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG` made world-horizontal at the plant attitude on the rail at ignition; a wrong mapping in `maneuver_dir_w` shows up as a direction error. Definitions and thresholds are in [Acceptance](#acceptance).
 
-`--check-nominal` exits 3 unless the [nominal criteria](#acceptance) hold, `--check-dispersed` unless the per-run criteria of the [Monte Carlo](#monte-carlo) hold. `ctest` runs the nominal flight on one seed, the dispersion files of `test/host/sim/scenarios/` (the slow, fast and windy corners and a barometer lost in TILT) with `--check-dispersed`, and the 500-run Monte Carlo gate. Other exit codes: 1 for a usage, `.aero` or CSV file error, 2 for a plant error.
+`--check-nominal` exits 3 unless the [nominal criteria](#acceptance) hold, `--check-dispersed` unless the per-run criteria of the [Monte Carlo](#monte-carlo) hold. `ctest` runs the nominal flight on one seed, the dispersion files of `test/host/sim/scenarios/` (the slow, fast and windy corners and a barometer lost in TILT) with `--check-dispersed`, and the 500-run Monte Carlo gate. Other exit codes: 1 for a usage, `.aero`, dispersion or CSV file error, 2 for a plant error.
 
 ### Acceptance
 
@@ -307,4 +311,4 @@ Per run, `--check-dispersed` reports:
 | `saturation` | `saturation_frac` ≤ 0.20 | 100 % |
 | `gyro_bias` | `gyro_bias_residual_dps` ≤ 0.05 °/s | 100 % |
 
-A run stopped by a plant error, such as Mach above the table, fails every criterion. The gate needs at least 500 runs. The report also gives the share of runs whose `max_roll_rate_dps` exceeds 30 °/s, without gating it. With the gains of [Gain tuning](#gain-tuning) about 10 % do, for a median 0.16 s and at most 1.5 s, while the roll integrator reaches its trim: the canard roll moment per degree varies about 46-fold across the ranges above (effectiveness, inertia and canard–tail interaction together), and roll gains that settle the weakest airframe faster set the strongest into a limit cycle.
+A run stopped by a plant error, such as Mach above the table, fails every criterion. The gate needs at least 500 runs. The report also gives the share of runs whose `max_roll_rate_dps` exceeds 30 °/s, without gating it: the roll rate peaks briefly while the roll integrator reaches its trim. The canard roll moment per degree varies about 46-fold across the ranges above (effectiveness, inertia and canard–tail interaction together), and roll gains that settle the weakest airframe faster set the strongest into a limit cycle.

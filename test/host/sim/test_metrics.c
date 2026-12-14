@@ -23,8 +23,6 @@ typedef struct
     bool armed, saturated;
 } tick_t;
 
-static double maneuver_az_deg(void) { return AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG; }
-
 /* Plant at t_s with body +Z leaning tilt_deg toward world azimuth lean_az_deg. */
 static plant_t plant_at(double t_s, const tick_t *k)
 {
@@ -64,9 +62,11 @@ static void start(run_metrics_t *m)
    linearly to 0 over return_s, qbar below the floor at 6 s; canards saturated from 1.0 to 1.5 s. */
 static tick_t profile_tick(double t, double return_s)
 {
-    tick_t k = {
-        .lean_az_deg = maneuver_az_deg(), .qbar_pa = 20000.0, .vel_up_mps = 100.0, .roll_rate_dps = 5.0};
-    k.armed = t >= ARM_S;
+    tick_t k = {.lean_az_deg   = AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG,
+                .qbar_pa       = 20000.0,
+                .vel_up_mps    = 100.0,
+                .roll_rate_dps = 5.0};
+    k.armed  = t >= ARM_S;
     if (!k.armed)
         k.phase = ATT_CTRL_IDLE;
     else if (t < ARM_S + 0.25)
@@ -142,7 +142,8 @@ static void test_direction_error_is_signed_azimuth(void)
 {
     run_metrics_t m;
     start(&m);
-    tick_t k = {.tilt_deg = 10.0, .lean_az_deg = maneuver_az_deg() + 30.0, .qbar_pa = 20000.0};
+    tick_t k = {
+        .tilt_deg = 10.0, .lean_az_deg = AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG + 30.0, .qbar_pa = 20000.0};
     feed(&m, BURNOUT_S, &k);
     CHECK_NEAR(m.burnout_dir_err_deg, 30.0, 1e-6);
 }
@@ -154,7 +155,8 @@ static void test_direction_follows_pad_roll(void)
     const double z[3] = {0.0, 0.0, 1.0};
     plant_t pad       = {.q = dquat_from_axis_angle(z, 90.0 * SIM_DEG2RAD), .on_rail = true};
     metrics_ignite(&m, &pad, true, 0.0);
-    tick_t k = {.tilt_deg = 10.0, .lean_az_deg = maneuver_az_deg() + 90.0, .qbar_pa = 20000.0};
+    tick_t k = {
+        .tilt_deg = 10.0, .lean_az_deg = AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG + 90.0, .qbar_pa = 20000.0};
     feed(&m, BURNOUT_S, &k);
     CHECK_NEAR(m.burnout_dir_err_deg, 0.0, 1e-6);
 }

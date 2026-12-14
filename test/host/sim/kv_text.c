@@ -32,11 +32,27 @@ bool kv_check_text(kv_reader_t *r)
         const unsigned char b = (unsigned char)*c;
         if (b == '\n')
             r->line++;
+        else if (b == '\r')
+            return kv_fail(r, "CR byte (CRLF line ending) is not allowed");
         else if (b == 0 || b > 0x7F)
             return kv_fail(r, "byte 0x%02X is not allowed", b);
     }
     if (r->p == r->end || r->end[-1] != '\n') return kv_fail(r, "missing newline at end of file");
     r->line = 0;
+    return true;
+}
+
+bool kv_header(kv_reader_t *r, const char *magic, unsigned version, const char *what)
+{
+    kv_field_t f[2];
+    char line[64];
+    snprintf(line, sizeof line, "'%s <version>'", magic);
+    if (!kv_check_text(r) || !kv_next_fields(r, f, 2, line)) return false;
+    if (!kv_field_is(f[0], magic))
+        return kv_fail(r, "not a %s file (starts with '%.*s')", what, KV_SHOWN(f[0]));
+    size_t v;
+    if (!kv_parse_count(f[1], version, &v) || v != version)
+        return kv_fail(r, "unsupported format version '%.*s', expected %u", KV_SHOWN(f[1]), version);
     return true;
 }
 

@@ -73,13 +73,7 @@ static bool parse(const char *text, size_t len, dispersion_t *d, char *err, size
     bool seen[COUNT(KEYS)] = {false};
     *d                     = dispersion_nominal();
 
-    if (!kv_check_text(&r) || !kv_next_fields(&r, f, 2, "'acs5_dispersion <version>'")) return false;
-    if (!kv_field_is(f[0], "acs5_dispersion"))
-        return kv_fail(&r, "not a dispersion file (starts with '%.*s')", KV_SHOWN(f[0]));
-    size_t version;
-    if (!kv_parse_count(f[1], DISPERSION_FORMAT_VERSION, &version) || version != DISPERSION_FORMAT_VERSION)
-        return kv_fail(&r, "unsupported format version '%.*s', expected %d", KV_SHOWN(f[1]),
-                       DISPERSION_FORMAT_VERSION);
+    if (!kv_header(&r, "acs5_dispersion", DISPERSION_FORMAT_VERSION, "dispersion")) return false;
 
     while (!kv_at_end(&r)) {
         if (!kv_next_fields(&r, f, 2, "'<key> <value>'")) return false;

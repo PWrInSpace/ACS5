@@ -131,15 +131,7 @@ static bool parse(const char *text, size_t len, aero_model_t *m, char *err, size
     kv_reader_t r = kv_reader(text, len, err, err_len);
     kv_field_t f[MAX_FIELDS];
 
-    if (!kv_check_text(&r) || !kv_next_fields(&r, f, 2, "'acs5_aero <version>'")) return false;
-    if (!kv_field_is(f[0], "acs5_aero"))
-        return kv_fail(&r, "not a .aero file (starts with '%.*s')", KV_SHOWN(f[0]));
-    size_t version;
-    if (!kv_parse_count(f[1], AERO_MAX_ROWS, &version))
-        return kv_fail(&r, "format version: '%.*s' is not a non-negative integer", KV_SHOWN(f[1]));
-    if (version != AERO_FORMAT_VERSION)
-        return kv_fail(&r, "unsupported format version %.*s, expected %d", KV_SHOWN(f[1]),
-                       AERO_FORMAT_VERSION);
+    if (!kv_header(&r, "acs5_aero", AERO_FORMAT_VERSION, ".aero")) return false;
 
     if (!kv_key_line(&r, f, "name")) return false;
     for (size_t i = 0; i < f[1].n; i++) {

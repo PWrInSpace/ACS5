@@ -6,7 +6,7 @@
 
 #define KELVIN_OFFSET    273.15f
 #define R_DRY_AIR_J_KG_K 287.05f
-#define ISA_LAPSE_K_M    -0.0065f /* ISO 2533 troposphere */
+#define ISA_LAPSE_K_M    (-0.0065f) /* ISO 2533 troposphere */
 #define G0_MS2           9.80665f
 
 /* Density at alt_m from the anchor, hydrostatic along the ISA lapse; NAN when unknown. */
@@ -26,7 +26,8 @@ float qbar_update(qbar_anchor_t *a, bool baro_valid, float pressure_pa, float te
     float rho;
     if (baro_valid && isfinite(pressure_pa) && pressure_pa > 0.0f && isfinite(temp_k) && temp_k > 0.0f) {
         rho = pressure_pa / (R_DRY_AIR_J_KG_K * temp_k);
-        if (isfinite(alt_m)) *a = (qbar_anchor_t){pressure_pa, temp_k, alt_m, true};
+        if (isfinite(alt_m))
+            *a = (qbar_anchor_t){.pressure_pa = pressure_pa, .temp_k = temp_k, .alt_m = alt_m, .set = true};
     } else {
         rho = isa_density(a, alt_m);
     }

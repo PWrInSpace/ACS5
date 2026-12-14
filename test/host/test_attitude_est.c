@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "filter/attitude.h"
+#include "sim/sim_rng.h"
 #include "utils/control_rate.h"
 #include "utils/mathx.h"
 
@@ -520,16 +521,6 @@ static void test_standby_reset_keeps_still_run(void)
     CHECK_NEAR((float)est.still_ticks, (float)SEC_TO_TICKS(10.0f) - 2.0f * cfg.n_avg, 2.0f);
 }
 
-/* Standard normal deviate from an LCG, Box-Muller. */
-static float gauss(unsigned *seed)
-{
-    *seed          = *seed * 1103515245u + 12345u;
-    const float u1 = ((float)((*seed >> 8) & 0xFFFFFF) + 1.0f) / 16777217.0f;
-    *seed          = *seed * 1103515245u + 12345u;
-    const float u2 = (float)((*seed >> 8) & 0xFFFFFF) / 16777216.0f;
-    return sqrtf(-2.0f * logf(u1)) * cosf(2.0f * PI_F * u2);
-}
-
 /* Three times the bench accel noise, as a vibrating pad may give: the bias must still be learned. */
 static void test_gyro_bias_learns_through_pad_vibration(void)
 {
@@ -540,11 +531,12 @@ static void test_gyro_bias_learns_through_pad_vibration(void)
 
     attitude_input_t in = level_input();
     in.zupt_active      = true;
-    unsigned seed       = 777u;
+    uint32_t rng        = sim_rng_seed(777u);
     for (int k = 0; k < (int)SEC_TO_TICKS(20.0f); k++) {
         for (int i = 0; i < 3; i++) {
-            in.accel_mps2[i] = (i == 2 ? GRAVITY : 0.0f) + 0.024f * gauss(&seed);
-            in.gyro_rads[i]  = 0.0026f + 0.001f * gauss(&seed); /* 0.15 deg/s bias, 0.06 deg/s noise */
+            in.accel_mps2[i] = (i == 2 ? GRAVITY : 0.0f) + 0.024f * (float)sim_rng_gauss(&rng);
+            in.gyro_rads[i] =
+                0.0026f + 0.001f * (float)sim_rng_gauss(&rng); /* 0.15 deg/s bias, 0.06 deg/s noise */
         }
         attitude_update(&est, &in);
     }

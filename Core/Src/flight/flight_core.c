@@ -70,8 +70,8 @@ static attitude_input_t build_est_input(const flight_core_t *c, const flight_cor
     e.collecting_calib            = gates.collecting_calib;
     e.zupt_active                 = gates.zupt_active;
     e.baro_alt_m                  = c->baro_alt_m;
-    /* A dead barometer keeps its last finite sample; only the age reveals it. Every sample after the
-       first is accepted, so the published age is the accepted sample's age once one was accepted. */
+    /* A dead barometer keeps its last finite sample; only the age reveals it. The age describes the
+       last accepted sample only after the datum accepted one: it rejects the first pad sample. */
     e.baro_valid = c->baro_accepted && in->baro_age_us < BARO_MAX_AGE_US;
     e.baro_vel_z = c->sm.baro_vel_z;
     e.baro_vel_valid =

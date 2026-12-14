@@ -10,15 +10,19 @@ from acs5_aero import cli, mc
 from acs5_aero.errors import AeroError
 
 FAKE_SIM = """\
+import os
 import sys
 args = sys.argv[1:]
 seed = int(args[args.index("--seed") + 1])
 text = open(args[args.index("--dispersion") + 1]).read()
 assert text.startswith("acs5_dispersion 1\\n")
-if seed % 7 == 0:
+all_pass = "FAKE_SIM_ALL_PASS" in os.environ
+if seed % 7 == 0 and not all_pass:
     print("sim6dof: Mach above the aero table", file=sys.stderr)
     sys.exit(2)
-burnout = int(seed % 5 != 0)
+burnout = int(seed % 5 != 0 or all_pass)
+if not burnout:
+    print("sim6dof: dispersed: burnout direction: burnout_dir_err_deg 12", file=sys.stderr)
 print("saturation_frac 0.05")
 for key in ("run_completed", "window_end_below_burnout", "window_end", "saturation", "gyro_bias"):
     print(f"pass_{key} 1")
@@ -28,11 +32,11 @@ sys.exit(0 if burnout else 3)
 
 
 @pytest.fixture
-def fake_sim(tmp_path: Path) -> str:
+def fake_sim(tmp_path: Path) -> Path:
     path = tmp_path / "fake_sim"
     path.write_text(f"#!{sys.executable}\n{FAKE_SIM}")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
-    return str(path)
+    return path
 
 
 def _run(index: int, returncode: int, passes: dict[str, int], saturation: float = 0.1, roll: float = 2.0) -> mc.Run:
@@ -108,7 +112,7 @@ def test_roll_rate_is_reported_not_gated() -> None:
     report = mc.evaluate(runs)
     assert report.ok
     assert report.roll_above_share == pytest.approx(0.2)
-    assert "20.0 %  of runs (reported, not gated)" in mc.format_report(report, "s", "a")
+    assert "20.0 %  of runs (reported, not gated)" in mc.format_report(report)
 
 
 def test_plant_error_fails_every_criterion() -> None:
@@ -121,7 +125,9 @@ def test_plant_error_fails_every_criterion() -> None:
 
 def test_too_few_runs_fail() -> None:
     report = mc.evaluate([_run(k, 0, ALL_PASS) for k in range(10)])
-    assert report.failed == [f"10 runs, at least {mc.MIN_RUNS} required"]
+    assert not report.failed
+    assert not report.ok
+    assert f"FAILED: 10 runs, at least {mc.MIN_RUNS} required" in mc.format_report(report)
 
 
 def test_input_error_and_missing_lines_are_errors() -> None:
@@ -134,30 +140,52 @@ def test_input_error_and_missing_lines_are_errors() -> None:
         mc.evaluate([])
 
 
-def test_run_monte_carlo_keeps_failed_runs(fake_sim: str, tmp_path: Path) -> None:
+def test_run_monte_carlo_keeps_failed_runs(fake_sim: Path, tmp_path: Path) -> None:
     out = tmp_path / "mc"
     out.mkdir()
     (out / "run_999.disp").write_text("stale")
-    report = mc.run_monte_carlo(fake_sim, "model.aero", 40, 9, out, jobs=4)
+    report = mc.run_monte_carlo(fake_sim, Path("model.aero"), runs=40, seed=9, out=out, jobs=4)
     failed = {r.index for r in report.runs if r.returncode != 0}
     assert failed
     assert {int(p.stem.split("_")[1]) for p in out.glob("run_*.disp")} == failed
-    assert (out / "results.csv").read_text().splitlines()[0].startswith("run,seed,exit")
-    text = mc.format_report(report, fake_sim, "model.aero")
+    header = (out / "results.csv").read_text().splitlines()[0].split(",")
+    assert header[:3] == ["run", "seed", "exit"]
+    assert "disp_wind_mps" in header and "disp_gust_intensity_mps" in header
+    text = mc.format_report(report)
     assert "FAILED: burnout" in text
     assert f"--seed {report.runs[min(failed)].seed}" in text
+    assert "    sim6dof: dispersed: burnout direction: burnout_dir_err_deg 12" in text
 
 
-def test_run_monte_carlo_is_reproducible(fake_sim: str, tmp_path: Path) -> None:
-    first = mc.run_monte_carlo(fake_sim, "m.aero", 12, 4, tmp_path / "a", jobs=2)
-    second = mc.run_monte_carlo(fake_sim, "m.aero", 12, 4, tmp_path / "b", jobs=3)
+def test_run_monte_carlo_is_reproducible(fake_sim: Path, tmp_path: Path) -> None:
+    first = mc.run_monte_carlo(fake_sim, Path("m.aero"), runs=12, seed=4, out=tmp_path / "a", jobs=2)
+    second = mc.run_monte_carlo(fake_sim, Path("m.aero"), runs=12, seed=4, out=tmp_path / "b", jobs=3)
     assert [r.seed for r in first.runs] == [r.seed for r in second.runs]
     for r in first.runs:
         if r.returncode != 0:
             assert r.dispersion.read_text() == (tmp_path / "b" / r.dispersion.name).read_text()
 
 
-def test_cli_mc_exit_status(fake_sim: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    argv = ["mc", "--sim", fake_sim, "--aero", "m.aero", "--runs", "15", "--out", str(tmp_path / "o")]
-    assert cli.main(argv) == 1
-    assert "Monte Carlo passed" not in capsys.readouterr().out
+@pytest.mark.parametrize("all_pass, status", [(True, 0), (False, 1)])
+def test_cli_mc_exit_status(
+    fake_sim: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    all_pass: bool,
+    status: int,
+) -> None:
+    monkeypatch.setattr(mc, "MIN_RUNS", 15)
+    if all_pass:
+        monkeypatch.setenv("FAKE_SIM_ALL_PASS", "1")
+    argv = ["mc", "--sim", str(fake_sim), "--aero", "m.aero", "--runs", "15", "--out", str(tmp_path / "o")]
+    assert cli.main(argv) == status
+    assert ("Monte Carlo passed" in capsys.readouterr().out) == all_pass
+
+
+@pytest.mark.parametrize("flag, value", [("--runs", "0"), ("--jobs", "-2"), ("--seed", "-1"), ("--runs", "x")])
+def test_cli_mc_rejects_bad_counts(flag: str, value: str, tmp_path: Path) -> None:
+    argv = ["mc", "--sim", "s", "--aero", "a", "--out", str(tmp_path), flag, value]
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(argv)
+    assert exit_info.value.code == 2

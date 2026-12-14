@@ -171,6 +171,7 @@ static void test_rejections(void)
         {"name with DEL", L_NAME, "name test\x7frocket\n", 2},
         {"name with non-ASCII byte", L_NAME, "name test\xc3\xa9\n", 2},
         {"name with space", L_NAME, "name test rocket\n", 2},
+        {"CRLF line ending", L_NAME, "name test\r\n", 2},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++)
         check_rejected(cases[i].what, mutate(cases[i].from, cases[i].to), cases[i].line);

@@ -60,10 +60,11 @@ bash test/host/run_tests.sh     # = cmake --preset host && build && ctest --pres
 Host unit tests for the platform-independent code (estimator, flight state
 machine, arming, attitude controller, the flight tick, parsers, log format, sensor
 math) plus the host simulator's plant tests, its open-loop cross-check against
-`tools/aero`, closed-loop acceptance flights of `flight_tick` and the 500-run Monte Carlo gate, built with ASan and
-UBSan. CI
-(`.github/workflows/ci.yml`) runs them, builds Debug, Release and Bench, and
-checks project C with clang-format (`.clang-format`) and cppcheck on every push.
+`tools/aero`, closed-loop acceptance flights of `flight_tick` and the 500-run
+Monte Carlo gate, built with ASan and UBSan. The Monte Carlo is labelled `slow`;
+`ctest --preset host -LE slow` skips it. CI (`.github/workflows/ci.yml`) runs
+them all, builds Debug, Release and Bench, and checks project C with
+clang-format (`.clang-format`) and cppcheck on every push.
 
 ## Architecture
 
@@ -287,6 +288,10 @@ holds the canards at zero. Model, outputs and acceptance criteria:
 uv run --project tools/aero acs5-aero mc --sim build/host-tests/test/host/sim6dof \
     --aero build/aero/nominal.aero --out build/mc
 ```
+
+It exits 1 when a share falls below the acceptance table or fewer than 500 runs
+were flown. `build/mc/results.csv` holds every run's outputs and its drawn
+dispersion (`disp_*` columns); the `.disp` files of failed runs stay next to it.
 
 ## Changing the CubeMX configuration
 

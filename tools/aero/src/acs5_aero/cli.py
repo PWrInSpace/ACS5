@@ -103,9 +103,23 @@ def _report(args: argparse.Namespace) -> int:
     return 1 if report.failures else 0
 
 
+def _count(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{value}: must be at least 1")
+    return value
+
+
+def _seed(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"{value}: must not be negative")
+    return value
+
+
 def _mc(args: argparse.Namespace) -> int:
-    report = run_monte_carlo(str(args.sim), str(args.aero), args.runs, args.seed, args.out, args.jobs)
-    print(format_report(report, str(args.sim), str(args.aero)))
+    report = run_monte_carlo(args.sim, args.aero, runs=args.runs, seed=args.seed, out=args.out, jobs=args.jobs)
+    print(format_report(report))
     return 0 if report.ok else 1
 
 
@@ -144,10 +158,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     mc.add_argument("--sim", type=Path, required=True, help="sim6dof executable")
     mc.add_argument("--aero", type=Path, required=True, help="nominal .aero model")
-    mc.add_argument("--runs", type=int, default=MIN_RUNS, help=f"number of runs (default {MIN_RUNS})")
-    mc.add_argument("--seed", type=int, default=1, help="Monte Carlo seed (default 1)")
+    mc.add_argument("--runs", type=_count, default=MIN_RUNS, help=f"number of runs (default {MIN_RUNS})")
+    mc.add_argument("--seed", type=_seed, default=1, help="Monte Carlo seed (default 1)")
     mc.add_argument("--out", type=Path, required=True, help="directory for results.csv and failed runs")
-    mc.add_argument("--jobs", type=int, help="parallel runs (default: CPU count)")
+    mc.add_argument("--jobs", type=_count, help="parallel runs (default: CPU count)")
     mc.set_defaults(run=_mc)
     args = parser.parse_args(argv)
     run: Callable[[argparse.Namespace], int] = args.run

@@ -130,4 +130,5 @@ add_test(NAME sim_monte_carlo
          COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
                  acs5-aero mc --sim $<TARGET_FILE:sim6dof> --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero
                  --runs 500 --seed 1 --out ${CMAKE_CURRENT_BINARY_DIR}/monte_carlo)
-set_tests_properties(sim_monte_carlo PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 900)
+set_tests_properties(sim_monte_carlo PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 900
+                                                 LABELS slow)
