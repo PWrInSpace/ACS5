@@ -1,0 +1,61 @@
+# Pad status
+
+## Healthy boot
+
+| Time after power-on | What happens |
+|---|---|
+| 0 s | LD2 on (SD mounting) |
+| about 2 s | SD mounted, log file open: LD2 off, then toggles on every card sync |
+| 8 s | console: `[BOOT] ACS5 flight task starting`, then `[OK]` per sensor |
+| about 8 s | lock opens, 3 s later closes; `[OK] Servos armed (neutral), canards locked` |
+| about 11 s | `[LOG] writing LOG_007.BIN`, startup chime (rising arpeggio), `[BOOT] Entering main loop` |
+| about 12 s | first `[HEALTH]` line |
+| 11 s to 31 s | gravity calibration; keep the vehicle still; ends with `[CALIB] Done` and `[HEALTH]` |
+| about 31 s | with the pad datum set and every unit up: `[READY]` and a 1 s tone; the vehicle is ready to fly |
+
+Telemetry runs from the main loop on; LD1 toggles with every telemetry line.
+
+## LEDs
+
+| LED | State | Meaning |
+|---|---|---|
+| LD1 (PA8) | blinking, about 6 times a second | flight loop running |
+| LD1 | steady | flight loop not running (still booting, or halted: see console) |
+| LD2 (PA4) | on solid | SD card mounting |
+| LD2 | slow toggle | logging: each toggle is a sync to the card |
+| LD2 | fast blink (5 Hz) | SD mount or log file open failed; no log this run |
+
+## Buzzer
+
+The startup chime plays only when the IMU, barometer and SD log are all up. A
+single 1 s tone after calibration means ready (see Healthy boot). With a fault,
+the board instead repeats an error code every 3 s while in STANDBY: N short beeps
+for the first failing unit, most critical first. It never beeps outside STANDBY.
+
+| Beeps | Fault |
+|---|---|
+| 1 | IMU: reads failing (re-init attempts every second) |
+| 2 | barometer: init failed or no fresh sample |
+| 3 | SD: not mounted or log file not open (also with `LOG_999.BIN` already on the card) |
+| 4 | magnetometer: init failed, or no plausible sample for 1 s (dead, or \|B\| more than 30 % off its pad reference) |
+
+No chime and no beeps: the IMU is dead and the flight loop is halted
+(`[FATAL]` on the console).
+
+## `[HEALTH]` line
+
+```
+[HEALTH] IMU OK BARO OK MAG FAIL SD LOG_007.BIN GNSS 3D sv=11 datum=SET spi_err=0 gnss_err=0
+```
+
+| Field | Values |
+|---|---|
+| `IMU`, `BARO`, `MAG` | `OK` / `FAIL`, as for the buzzer codes; IMU fails after 0.1 s of failed reads |
+| `SD` | log file name, `MOUNTING`, or the FatFs error (`FR_NOT_READY`, ...) |
+| `GNSS` | `START`, `LINK_FAIL`, `NOFIX`, `2D`, `3D`, `3D+DR`; `sv` satellites used |
+| `datum` | `SET` once the barometer has a pad reference (required for arming) |
+| `spi_err` | sensor-bus transfers that failed since boot (IMU, baro, mag) |
+| `gnss_err` | GNSS bring-up failures, silence re-inits and UART errors since boot |
+| `FAULT ...` | present only if the previous run ended in a fault: `HARDFAULT`, `ERROR_HANDLER`, `ASSERT` or `WATCHDOG`, then `file:line` or `pc=`/`lr=` |
+
+`spi_err` and `gnss_err` are also logged in every record.

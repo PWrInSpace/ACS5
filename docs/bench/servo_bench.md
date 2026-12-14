@@ -47,7 +47,7 @@ enumeration, no messages, no LED activity. Check the Y1 assembly and C34/C35
 fin i. Directions are seen from the nose, looking aft.
 
 - φ_i → `AIRFRAME_CANARD_ROLL_POS_DEG[i]`: roll position of the canard on that socket,
-  in degrees from +X_b toward +Y_b (body axes: README, "Board (ORC Meteor)" →
+  in degrees from +X_b toward +Y_b (body axes: docs/hardware.md,
   "Mechanics"); seen from the nose, +X_b toward +Y_b is counterclockwise.
 - Servo sign → `AIRFRAME_CANARD_SERVO_SIGN[i]`: the sign that makes δ_i > 0 produce a
   positive roll moment, right-handed about the nose-pointing +Z_b, which is

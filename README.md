@@ -5,6 +5,19 @@ Flight computer firmware for the ORC Meteor board (STM32H725VGT6, FreeRTOS): a
 burn and returns it to vertical after burnout, with attitude estimation,
 flight-phase detection, SD flight log and GNSS.
 
+## Quick start
+
+```bash
+cmake --preset Release && cmake --build --preset Release        # firmware -> build/Release/ACS5.elf
+bash test/host/run_tests.sh -LE slow                            # host tests, without the Monte Carlo
+```
+
+Flash over USB DFU (BOOT switch held at reset, see [Flash](#flash)), then open the console:
+`picocom -b 115200 /dev/ttyACM0` (Linux; `COMx` on Windows). Under WSL2 attach the board first
+from Windows with `usbipd attach --wsl --busid <id>` (`usbipd list` shows the id), once for DFU
+(`0483:df11`) and again for the running firmware's CDC port. After a flight, decode the log:
+`python3 tools/decode_log.py LOG_001.BIN -o LOG_001.csv`.
+
 ## Prerequisites
 
 | Tool | Used for |
@@ -121,65 +134,8 @@ or a power cycle starts a normal boot.
 
 ## Pad status
 
-### Healthy boot
-
-| Time after power-on | What happens |
-|---|---|
-| 0 s | LD2 on (SD mounting) |
-| about 2 s | SD mounted, log file open: LD2 off, then toggles on every card sync |
-| 8 s | console: `[BOOT] ACS5 flight task starting`, then `[OK]` per sensor |
-| about 8 s | lock opens, 3 s later closes; `[OK] Servos armed (neutral), canards locked` |
-| about 11 s | `[LOG] writing LOG_007.BIN`, startup chime (rising arpeggio), `[BOOT] Entering main loop` |
-| about 12 s | first `[HEALTH]` line |
-| 11 s to 31 s | gravity calibration; keep the vehicle still; ends with `[CALIB] Done` and `[HEALTH]` |
-| about 31 s | with the pad datum set and every unit up: `[READY]` and a 1 s tone; the vehicle is ready to fly |
-
-Telemetry runs from the main loop on; LD1 toggles with every telemetry line.
-
-### LEDs
-
-| LED | State | Meaning |
-|---|---|---|
-| LD1 (PA8) | blinking, about 6 times a second | flight loop running |
-| LD1 | steady | flight loop not running (still booting, or halted: see console) |
-| LD2 (PA4) | on solid | SD card mounting |
-| LD2 | slow toggle | logging: each toggle is a sync to the card |
-| LD2 | fast blink (5 Hz) | SD mount or log file open failed; no log this run |
-
-### Buzzer
-
-The startup chime plays only when the IMU, barometer and SD log are all up. A
-single 1 s tone after calibration means ready (see Healthy boot). With a fault,
-the board instead repeats an error code every 3 s while in STANDBY: N short beeps
-for the first failing unit, most critical first. It never beeps outside STANDBY.
-
-| Beeps | Fault |
-|---|---|
-| 1 | IMU: reads failing (re-init attempts every second) |
-| 2 | barometer: init failed or no fresh sample |
-| 3 | SD: not mounted or log file not open (also with `LOG_999.BIN` already on the card) |
-| 4 | magnetometer: init failed, or no plausible sample for 1 s (dead, or \|B\| more than 30 % off its pad reference) |
-
-No chime and no beeps: the IMU is dead and the flight loop is halted
-(`[FATAL]` on the console).
-
-### `[HEALTH]` line
-
-```
-[HEALTH] IMU OK BARO OK MAG FAIL SD LOG_007.BIN GNSS 3D sv=11 datum=SET spi_err=0 gnss_err=0
-```
-
-| Field | Values |
-|---|---|
-| `IMU`, `BARO`, `MAG` | `OK` / `FAIL`, as for the buzzer codes; IMU fails after 0.1 s of failed reads |
-| `SD` | log file name, `MOUNTING`, or the FatFs error (`FR_NOT_READY`, ...) |
-| `GNSS` | `START`, `LINK_FAIL`, `NOFIX`, `2D`, `3D`, `3D+DR`; `sv` satellites used |
-| `datum` | `SET` once the barometer has a pad reference (required for arming) |
-| `spi_err` | sensor-bus transfers that failed since boot (IMU, baro, mag) |
-| `gnss_err` | GNSS bring-up failures, silence re-inits and UART errors since boot |
-| `FAULT ...` | present only if the previous run ended in a fault: `HARDFAULT`, `ERROR_HANDLER`, `ASSERT` or `WATCHDOG`, then `file:line` or `pc=`/`lr=` |
-
-`spi_err` and `gnss_err` are also logged in every record.
+Boot timeline, LEDs, buzzer codes and the `[HEALTH]` line, printable for the launch crew:
+[docs/pad_checklist.md](docs/pad_checklist.md).
 
 ## Flight log
 
@@ -194,43 +150,10 @@ Format: `docs/log_format.md`.
 
 ## Board (ORC Meteor)
 
-| Function | Pins |
-|---|---|
-| IMU / baro / mag | SPI2 (PB13–15), CS PD13 / PD10 / PD8 |
-| SD card | SDMMC1, detect PD1 |
-| LEDs | PA8 / PA4 |
-| Buzzer | PE5, TIM15 |
-| GNSS (on-board MAX-M10S) | UART9: PD15 TX, PD14 RX; reset PC6 |
-| Cameras (SPLIT V3) | PC1 MOSFET, HIGH = on; on at STANDBY → ACCELERATION |
-| Servos / lock | TIM3 CH1–4 (PA6/PA7/PB0/PB1 = J4 CH5..CH2) / TIM2_CH1 (PA5 = J4 CH6) |
-
-J4 CH1 has no MCU pin on this board revision.
-
-The flight build keeps the lock closed on the pad, opens it at launch detection,
-holds the roll rate with the canards once the lock has cleared and the rocket is
-above the altitude floor, and flies the full maneuver once the controller arms,
-about 1 s after launch detection.
-Do not fly it before the servo sign test (`docs/bench/servo_bench.md`) has filled
+Pins, mechanics and the flight-build canard behaviour: [docs/hardware.md](docs/hardware.md).
+Do not fly the flight build before the servo sign test (`docs/bench/servo_bench.md`) has filled
 `AIRFRAME_CANARD_ROLL_POS_DEG` and `AIRFRAME_CANARD_SERVO_SIGN` and the controller
 gains have been tuned in the simulator.
-
-The GPS sheet nets `TX4/RX4` (module TXD/RXD) reach PD14/PD15, UART9 AF11.
-`TX6/RX6` on PE7/PE8 go to the external `UART6` port and are not configured.
-
-### Mechanics
-
-| Item | Value |
-|---|---|
-| Outline | 69 × 69 mm (measured), rounded corners, radius about 3 mm (estimated) |
-| Mounting holes | 4, one per corner |
-| Parts past the outline (estimated) | J4 header pins about 6 mm (CH1–CH6 edge); two power connectors about 2 mm (USB-C edge); microSD about 1 mm |
-| Body axes | +Z out of the component side, toward the nose; +X toward the USB-C edge; +Y = Z × X |
-| Mounting | across the airframe axis (component side forward) |
-| Minimum airframe inner diameter | about 95 mm across the rounded corners, 97.6 mm with square corners |
-
-Edge connectors: J4 servo header, USB-C, microSD, two SMA (one GNSS),
-three camera ports, UART and I2C ports, terminal block, two pyro channels
-(FIRE_1/FIRE_2), SWD header, BOOT switch, NRST button.
 
 ## Servo bench build
 
@@ -271,21 +194,7 @@ uv run --directory tools/aero ruff format . ../decode_log.py ../../test/host    
 uv run --directory tools/aero mypy src tests ../decode_log.py ../../test/host  # strict typing
 ```
 
-Cross-check against OpenRocket 24.12 (needs Java 17+; not part of the test run above):
-`acs5_aero.ork.write_ork` writes the rocket as an `.ork` file, and the `openrocket`
-tests compare launch mass and CG, CNα and CP at Mach 0.3, drag coefficients and
-the simulated burnout speed and apogee with this model. The jar is read from
-`ACS5_OPENROCKET_JAR`, by default `~/.cache/acs5/OpenRocket-24.12.jar`
-(release asset of [openrocket/openrocket](https://github.com/openrocket/openrocket/releases/tag/release-24.12)):
-
-```bash
-mkdir -p ~/.cache/acs5
-curl -L -o ~/.cache/acs5/OpenRocket-24.12.jar \
-  https://github.com/openrocket/openrocket/releases/download/release-24.12/OpenRocket-24.12.jar
-uv run --directory tools/aero --group openrocket pytest -m openrocket
-```
-
-Without the jar these tests are skipped.
+Cross-check against OpenRocket 24.12 and regenerating the CubeMX configuration: [docs/dev.md](docs/dev.md).
 
 ## Simulator
 
@@ -309,16 +218,3 @@ when a share falls below the acceptance table; with fewer than 500 runs (`--runs
 result is exploratory and not gated. `build/mc/results.csv` holds every run's outputs and its drawn
 dispersion (`disp_*` columns); the `.disp` files of failed runs stay next to it.
 
-## Changing the CubeMX configuration
-
-Peripheral setup lives in `ACS5.ioc`. Edit it in STM32CubeMX and regenerate;
-project code inside generated files sits in `USER CODE` blocks, which CubeMX
-keeps. Headless regeneration:
-
-```bash
-printf 'config load %s\nproject generate\nexit\n' "$PWD/ACS5.ioc" > gen.txt
-~/STM32CubeMX/STM32CubeMX -q gen.txt
-```
-
-Check `git diff` afterwards: CubeMX may rewrite the linker script with CRLF line
-endings; the project's copy carries the `.dma_buf` and `.noinit` sections.
