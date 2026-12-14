@@ -136,7 +136,7 @@ static void halt_failed(sd_log_state_t state, FRESULT res)
     }
 }
 
-/* SD card logging task. LED codes: README.md, "Pad status". */
+/* SD card logging task. LED codes: docs/pad_checklist.md. */
 void StartSDTask(void *argument)
 {
     (void)argument;

@@ -125,9 +125,10 @@ USB CDC console (any terminal, 115200): boot messages, then telemetry at
 gyro/accel bias (`[BIAS]`). Console output stops when the vehicle leaves
 STANDBY and resumes when it returns.
 
-A HardFault, `Error_Handler` or failed `configASSERT` resets the MCU, and so
-does the watchdog if the flight loop stops for 100 ms. The next boot prints
-`[FAULT] previous run: <kind> ...` with the PC/LR or file:line and starts in safe
+A HardFault, `Error_Handler`, a failed `configASSERT` or `assert()` and a task
+stack overflow reset the MCU, and so does the watchdog if the flight loop stops
+for 100 ms. The next boot prints `[FAULT] previous run: <kind> ...` with the
+PC/LR, file:line or task name and starts in safe
 mode, since the reset may have happened in flight: canards to neutral at once,
 lock closed 0.5 s later, control off, sensors and log running. The reset button
 or a power cycle starts a normal boot.

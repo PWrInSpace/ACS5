@@ -3,6 +3,8 @@
 #include "main.h"
 #include "utils/attributes.h"
 
+#include <assert.h>
+
 #define FAULT_RECORD_MAGIC 0xFA17FA17u
 
 /* .noinit survives a system reset (not a power cycle); the magic tells a record from garbage. */
@@ -50,6 +52,24 @@ void fault_record_assert(const char *file, int line)
     store_and_reset(FAULT_RECORD_ASSERT);
 }
 
+/* newlib's assert() lands here; without it a failed assert spins in _exit with no record. */
+void __assert_func(const char *file, int line, const char *func, const char *expr)
+{
+    (void)func;
+    (void)expr;
+    fault_record_assert(file, line);
+}
+
+void fault_record_stack_overflow(const char *task)
+{
+    __disable_irq();
+    s_record.file = task;
+    s_record.line = 0u;
+    s_record.pc   = 0u;
+    s_record.lr   = (uint32_t)__builtin_return_address(0);
+    store_and_reset(FAULT_RECORD_STACK);
+}
+
 bool fault_record_take(fault_record_t *out)
 {
     const bool watchdog = (RCC->RSR & RCC_RSR_IWDG1RSTF) != 0u;
@@ -85,6 +105,7 @@ const char *fault_record_kind_name(uint32_t kind)
         case FAULT_RECORD_ERROR_HANDLER: return "ERROR_HANDLER";
         case FAULT_RECORD_ASSERT:        return "ASSERT";
         case FAULT_RECORD_WATCHDOG:      return "WATCHDOG";
+        case FAULT_RECORD_STACK:         return "STACK_OVERFLOW";
         default:                         return "UNKNOWN";
     }
 }

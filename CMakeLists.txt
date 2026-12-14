@@ -95,7 +95,7 @@ set(ACS5_SOURCES
 )
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${ACS5_SOURCES})
 set_source_files_properties(${ACS5_SOURCES} PROPERTIES COMPILE_OPTIONS
-    "-Wextra;-Wdouble-promotion;-Wshadow;-Wstrict-prototypes;-Wundef;-Wformat=2;-Wvla;-Wcast-qual;-Wconversion;-Wsign-conversion;-Wmissing-prototypes;-Wnull-dereference;-Werror")
+    "-Wextra;-Wdouble-promotion;-Wshadow;-Wstrict-prototypes;-Wundef;-Wformat=2;-Wvla;-Wcast-qual;-Wconversion;-Wsign-conversion;-Wmissing-prototypes;-Wnull-dereference;-Werror;$<$<NOT:$<CONFIG:Release>>:-Wstack-usage=2048>")
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -141,4 +141,6 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 # Add linker options
 target_link_options(${CMAKE_PROJECT_NAME} PRIVATE
     -u _printf_float
+    # With LTO, newlib's stdio pulls these from syscalls.c only after LTO has dropped them as unused.
+    "LINKER:-u,_isatty" "LINKER:-u,_fstat"
 )

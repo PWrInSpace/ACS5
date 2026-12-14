@@ -221,6 +221,11 @@ static void report_previous_fault(void)
 {
     if (!g_have_prev_fault) return;
     const fault_record_t *f = &g_prev_fault;
+    if (f->kind == FAULT_RECORD_STACK) {
+        USB_PRINTF("[FAULT] previous run: %s task=%s\r\n", fault_record_kind_name(f->kind),
+                   f->file ? f->file : "?");
+        return;
+    }
     USB_PRINTF("[FAULT] previous run: %s pc=0x%08lx lr=0x%08lx cfsr=0x%08lx hfsr=0x%08lx "
                "bfar=0x%08lx mmfar=0x%08lx at %s:%lu\r\n",
                fault_record_kind_name(f->kind), (unsigned long)f->pc, (unsigned long)f->lr,
@@ -403,7 +408,9 @@ static void print_health(const pad_health_t *h)
                (unsigned long)(g_imu.dev.errors + g_baro.dev.errors + g_mag.dev.errors),
                (unsigned long)g_gnss.errors);
     if (g_have_prev_fault) USB_PRINTF(" FAULT %s", fault_record_kind_name(g_prev_fault.kind));
-    if (g_have_prev_fault && g_prev_fault.file != NULL)
+    if (g_have_prev_fault && g_prev_fault.kind == FAULT_RECORD_STACK)
+        USB_PRINTF(" task=%s", g_prev_fault.file ? g_prev_fault.file : "?");
+    else if (g_have_prev_fault && g_prev_fault.file != NULL)
         USB_PRINTF(" %s:%lu", g_prev_fault.file, (unsigned long)g_prev_fault.line);
     else if (g_have_prev_fault && g_prev_fault.kind != FAULT_RECORD_WATCHDOG)
         USB_PRINTF(" pc=0x%08lx lr=0x%08lx", (unsigned long)g_prev_fault.pc, (unsigned long)g_prev_fault.lr);

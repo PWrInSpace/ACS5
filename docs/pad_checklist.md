@@ -56,6 +56,6 @@ No chime and no beeps: the IMU is dead and the flight loop is halted
 | `datum` | `SET` once the barometer has a pad reference (required for arming) |
 | `spi_err` | sensor-bus transfers that failed since boot (IMU, baro, mag) |
 | `gnss_err` | GNSS bring-up failures, silence re-inits and UART errors since boot |
-| `FAULT ...` | present only if the previous run ended in a fault: `HARDFAULT`, `ERROR_HANDLER`, `ASSERT` or `WATCHDOG`, then `file:line` or `pc=`/`lr=` |
+| `FAULT ...` | present only if the previous run ended in a fault: `HARDFAULT`, `ERROR_HANDLER`, `ASSERT`, `STACK_OVERFLOW` or `WATCHDOG`, then `file:line`, `task=` or `pc=`/`lr=` |
 
 `spi_err` and `gnss_err` are also logged in every record.

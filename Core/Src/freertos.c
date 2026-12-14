@@ -21,6 +21,8 @@
 #include "usart.h"
 #include "tasks/gnss_task.h"
 #include "ff.h"
+#include "utils/fault_record.h"
+#include <string.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -145,6 +147,16 @@ __weak void StartFlightTask(void *argument)
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+/* The TCB holds a RAM copy of the name; the record keeps the flash string from the task attributes. */
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
+{
+  (void)xTask;
+  const osThreadAttr_t *const tasks[] = {&flightTask_attributes, &sdTask_attributes, &gnssTask_attributes};
+  const char *name = NULL;
+  for (size_t i = 0; i < sizeof tasks / sizeof tasks[0]; i++)
+    if (strncmp(pcTaskName, tasks[i]->name, configMAX_TASK_NAME_LEN) == 0) name = tasks[i]->name;
+  fault_record_stack_overflow(name);
+}
 
 /* USER CODE END Application */
 

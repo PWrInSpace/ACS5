@@ -174,6 +174,8 @@ standard names. */
  * snprintf). A shared newlib reent puts them on one _dtoa/Balloc freelist,
  * which the preempting flight task can corrupt mid-allocation. */
 #define configUSE_NEWLIB_REENTRANT 1
+/* Method 2: checks the stack's watermark pattern at every context switch. */
+#define configCHECK_FOR_STACK_OVERFLOW 2
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */
