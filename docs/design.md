@@ -135,6 +135,10 @@ Angular rate and attitude are not checked: there is no abort on either. The sign
 
 During powered flight and coast the accelerometer measures thrust and drag, not gravity. Coast drag reads a few tenths of a g pointing aft; levelling against it drives the estimate toward inverted, and the attitude controller reads its tilt from the same quaternion. A gravity-magnitude window cannot tell gravity from drag (a decelerating airframe can read about 1 g, and the margin moves with mass and drag coefficient), so the flight phase (`corrections_inhibited`) gates both the accel and mag corrections; the magnitude window remains only as a check against a faulty sensor.
 
+### Pad stillness gate
+
+The gyro bias learns on the pad only after `still_time_s` (3 s) of continuous stillness: every gyro axis below `still_rate_max_rads`, |accel| within `still_mag_tol` of g, and the gravity direction within `still_tilt_rad` (0.1°) of where the still run began. The direction is low-passed with `still_dir_tau_s` (0.5 s) before that test: the run needs 1500 consecutive passes, and on the 20-sample accel mean alone a single noise sample crosses 0.1° once the accel noise exceeds about 2.5 times the bench value. With the low-pass the gate holds at four times the bench noise, and a 0.2° step or a 1.5 °/s rail raise still restarts the run within a few tenths of a second.
+
 ### Attitude recovery after an IMU stall
 
 Gravity seeding reads the accelerometer as gravity, so it is gated with the corrections: an IMU stall that clears mid-coast would otherwise rebuild the attitude from the drag vector and call it valid. With nothing to rebuild from in flight, validity instead returns on the quaternion already held. A stall stops the quaternion being advanced; it does not corrupt it, and the cost is the drift accumulated over the stall. The alternative is unrecoverable loss of attitude for the rest of the flight, which holds the attitude controller in ABORT.

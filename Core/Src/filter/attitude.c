@@ -22,6 +22,7 @@ attitude_config_t attitude_config_default(void)
         .gyro_bias_tau_s     = 5.0f,
         .still_rate_max_rads = 5.0f * DEG2RAD,
         .still_tilt_rad      = 0.1f * DEG2RAD,
+        .still_dir_tau_s     = 0.5f,
         .still_mag_tol       = 0.05f,
         .still_time_s        = 3.0f,
     };
@@ -108,9 +109,16 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
     bool quiet = mag > 0.0f && fabsf(mag - g_ref) <= c->still_mag_tol * g_ref;
     for (int i = 0; i < 3; i++) quiet = quiet && fabsf(gyro[i]) <= c->still_rate_max_rads;
 
-    float u[3] = {0};
-    if (mag > 0.0f)
-        for (int i = 0; i < 3; i++) u[i] = acc[i] / mag;
+    /* Low-passed: a per-sample tilt test over 3 s fails on one noise spike among 1500 samples. */
+    if (mag > 0.0f) {
+        const float a = est->still_dir_valid ? c->dt_s / fmaxf(c->still_dir_tau_s, c->dt_s) : 1.0f;
+        for (int i = 0; i < 3; i++) est->still_dir[i] += a * (acc[i] / mag - est->still_dir[i]);
+        est->still_dir_valid = true;
+    }
+    const float dir_norm = vec3_norm(est->still_dir);
+    float u[3]           = {0};
+    if (dir_norm > 0.0f)
+        for (int i = 0; i < 3; i++) u[i] = est->still_dir[i] / dir_norm;
 
     if (quiet && est->still_anchor_valid) {
         float cross[3];
@@ -120,7 +128,7 @@ static bool pad_is_still(attitude_t *est, const float gyro[3], const float acc[3
 
     if (!quiet || !est->still_anchor_valid) {
         for (int i = 0; i < 3; i++) est->still_anchor[i] = u[i];
-        est->still_anchor_valid = mag > 0.0f;
+        est->still_anchor_valid = dir_norm > 0.0f;
         est->still_ticks        = 0;
         return false;
     }

@@ -30,7 +30,8 @@ typedef struct
     float gyro_bias_tau_s; /* pad gyro-bias averaging time constant */
     /* Pad stillness, required before the gyro bias learns: */
     float still_rate_max_rads; /* |gyro| per axis below this */
-    float still_tilt_rad;      /* gravity direction within this of its anchor */
+    float still_tilt_rad;      /* low-passed gravity direction within this of its anchor */
+    float still_dir_tau_s;     /* time constant of that low-pass */
     float still_mag_tol;       /* |accel| within this fraction of g */
     float still_time_s;        /* ...continuously for this long */
 } attitude_config_t;
@@ -97,8 +98,10 @@ typedef struct
     float acc_bias_w[3];
     /* Learned on the pad while still, frozen after: in flight the vertical is gyro-only. */
     float gyro_bias[3];
-    uint32_t gyro_bias_n;  /* samples averaged so far, saturating */
-    float still_anchor[3]; /* unit gravity direction where the still run began */
+    uint32_t gyro_bias_n; /* samples averaged so far, saturating */
+    float still_dir[3];   /* low-passed unit gravity direction */
+    bool still_dir_valid;
+    float still_anchor[3]; /* still_dir, normalised, where the still run began */
     bool still_anchor_valid;
     uint32_t still_ticks; /* consecutive still ticks, saturating */
     uint32_t still_need_ticks;
