@@ -109,9 +109,10 @@ void metrics_tick(run_metrics_t *m, const plant_t *p, const flight_core_t *core,
     if (isnan(m->arm_t_s) && core->arm.state == CTRL_ARM_ARMED) m->arm_t_s = t;
     const bool armed = !isnan(m->arm_t_s);
 
-    const bool tilt_entry = core->ctrl.phase == ATT_CTRL_TILT && m->phase != ATT_CTRL_TILT;
-    if (core->ctrl.phase != m->phase) {
-        m->phase = core->ctrl.phase;
+    const att_ctrl_phase_t phase = att_ctrl_reported_phase(&core->ctrl);
+    const bool tilt_entry        = phase == ATT_CTRL_TILT && m->phase != ATT_CTRL_TILT;
+    if (phase != m->phase) {
+        m->phase = phase;
         if (m->phase != ATT_CTRL_IDLE && m->phase != ATT_CTRL_ROLL_HOLD)
             append_phase(m->phases, sizeof m->phases, att_ctrl_phase_name(m->phase));
     }

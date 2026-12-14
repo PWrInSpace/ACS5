@@ -59,7 +59,7 @@ Arming is one-way per flight. Dropping back to disarmed would clear the whole co
 
 ### Roll hold before arming
 
-From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT, with the baro datum set and the [altitude floor](#altitude-floor) passed, until arming, the attitude controller is in ROLL_HOLD: it runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A gyro fault goes through the same [abort and resume](#data-fault-abort-and-resume) as an armed phase; the quaternion is not needed. A tail fin cant spins the rocket up from rail exit; holding roll from the lock lets the roll integrator build the trim before the pitch-over and carries it into arming. Arming during an ABORT from ROLL_HOLD resumes into VERTICAL. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
+From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT, with the baro datum set and the [altitude floor](#altitude-floor) passed, until arming, the attitude controller is in ROLL_HOLD: it runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A gyro fault goes through the same [abort and resume](#data-fault-abort-and-resume) as an armed phase; the quaternion is not needed. A tail fin cant spins the rocket up from rail exit; holding roll from the lock lets the roll integrator build the trim before the pitch-over and carries it into arming. Arming during an abort from ROLL_HOLD enters VERTICAL, where the controller resumes. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
 
 ### Altitude floor
 
@@ -91,9 +91,8 @@ The setpoint is a tilt vector (`control/tilt_setpoint.h`): world horizontal, poi
 | TILT | armed time reaches `vertical_time_s` | `tilt_angle_rad` along `dir_w` |
 | HOLD | the TILT path is complete | unchanged |
 | RETURN | `burnout` in VERTICAL, TILT or HOLD | vertical, until disarmed |
-| ABORT | data fault, see [Data-fault abort and resume](#data-fault-abort-and-resume) | frozen |
 
-On the first armed tick the setpoint starts at the measured body axis, so arming on a tilted rail or after weathercocking commands no step. Burnout retargets from the current setpoint, so a motor that burns out mid-tilt turns back without a jump. A non-finite or zero `dir_w` is no maneuver direction: the TILT target is vertical.
+On the first armed tick the setpoint starts at the measured body axis, so arming on a tilted rail or after weathercocking commands no step. Burnout retargets from the current setpoint, so a motor that burns out mid-tilt turns back without a jump. A non-finite or zero `dir_w` is no maneuver direction: the TILT target is vertical. A [data-fault abort](#data-fault-abort-and-resume) sits on top of the phase and does not stop it.
 
 With the nominal values the tilt is a 0.5 s triangle profile (10 deg at 40 deg/s peak, 160 deg/s²) starting 0.25 s after arming. On the nominal rocket arming comes about 1.0 s after ignition, so the tilt runs from about 1.25 s to 1.75 s and HOLD lasts until burnout at 3.5 s.
 
@@ -137,9 +136,9 @@ Below `qbar_floor_pa` the proportional paths are dropped and the mixer receives 
 
 ### Data-fault abort and resume
 
-A data fault is a rejected quaternion (`q_valid` false or a non-finite component), a non-finite gyro sample or a stale gyro. ABORT requires `abort_debounce_ticks` consecutive faulted ticks (16 ms), so a single dropped sample or estimator blip does not end the maneuver. Before the debounce expires, a faulted tick keeps the previous rate setpoint when the quaternion is bad, and keeps the previous canard command, with the integrators untouched, when the gyro is bad.
+A data fault is a rejected quaternion (`q_valid` false or a non-finite component), a non-finite gyro sample or a stale gyro. The abort requires `abort_debounce_ticks` consecutive faulted ticks (16 ms), so a single dropped sample or estimator blip does not end the maneuver. Before the debounce expires, a faulted tick keeps the previous rate setpoint when the quaternion is bad, and keeps the previous canard command, with the integrators untouched, when the gyro is bad.
 
-In ABORT the canards slew to neutral and the integrators are held. After `recover_debounce_ticks` (250 ms) of consecutive healthy ticks the controller returns to the phase it left, with the setpoint restarted at the measured body axis and moving toward that phase's target, so drift during the fault is not a step on resume. Recovery is much slower than abort, so an intermittent fault cannot cycle the controller through ABORT. Burnout during ABORT makes RETURN the phase to resume. Armed time keeps counting through ABORT.
+The abort is a flag over the phase: the canards slew to neutral and the integrators are held, while the phases keep advancing on armed time and burnout. After `recover_debounce_ticks` (250 ms) of consecutive healthy ticks the flag clears and the controller continues in its current phase, with the setpoint restarted at the measured body axis and moving toward that phase's target, so drift during the fault is not a step on resume. Recovery is much slower than abort, so an intermittent fault cannot cycle the controller in and out of the abort. The log and the simulator's `phases` output report the phase as ABORT while the flag is set.
 
 Angular rate and attitude are not checked: there is no abort on either. The sign chain from rate error to canard moment is tested by `test/host/sim/test_mixer_plant.c`, which composes the mixer with the simulator plant, and the servo signs are measured with `docs/bench/servo_bench.md`.
 
@@ -155,7 +154,7 @@ The gyro bias learns on the pad only after `still_time_s` (3 s) of continuous st
 
 ### Attitude recovery after an IMU stall
 
-Gravity seeding reads the accelerometer as gravity, so it is gated with the corrections: an IMU stall that clears mid-coast would otherwise rebuild the attitude from the drag vector and call it valid. With nothing to rebuild from in flight, validity instead returns on the quaternion already held. A stall stops the quaternion being advanced; it does not corrupt it, and the cost is the drift accumulated over the stall. The alternative is unrecoverable loss of attitude for the rest of the flight, which holds the attitude controller in ABORT.
+Gravity seeding reads the accelerometer as gravity, so it is gated with the corrections: an IMU stall that clears mid-coast would otherwise rebuild the attitude from the drag vector and call it valid. With nothing to rebuild from in flight, validity instead returns on the quaternion already held. A stall stops the quaternion being advanced; it does not corrupt it, and the cost is the drift accumulated over the stall. The alternative is unrecoverable loss of attitude for the rest of the flight, which holds the attitude controller aborted.
 
 ## Memory and DMA
 

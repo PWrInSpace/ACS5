@@ -21,6 +21,11 @@ const char *att_ctrl_phase_name(att_ctrl_phase_t p)
     }
 }
 
+att_ctrl_phase_t att_ctrl_reported_phase(const att_ctrl_t *c)
+{
+    return c->aborted ? ATT_CTRL_ABORT : c->phase;
+}
+
 att_ctrl_config_t att_ctrl_config_default(void)
 {
     static const float pos_deg[CANARD_COUNT] = AIRFRAME_CANARD_ROLL_POS_DEG;
@@ -91,17 +96,15 @@ static void update_faults(att_ctrl_t *c, bool healthy, const float dir_w[2])
     if (!healthy) {
         c->recover_count = 0;
         if (c->abort_count < k->abort_debounce_ticks) c->abort_count++;
-        if (c->abort_count >= k->abort_debounce_ticks && c->phase != ATT_CTRL_ABORT) {
-            c->resume_phase = c->phase;
-            c->phase        = ATT_CTRL_ABORT;
-        }
+        if (c->abort_count >= k->abort_debounce_ticks) c->aborted = true;
         return;
     }
     c->abort_count = 0;
-    if (c->phase == ATT_CTRL_ABORT && ++c->recover_count >= k->recover_debounce_ticks) {
+    if (c->aborted && ++c->recover_count >= k->recover_debounce_ticks) {
         c->recover_count = 0;
+        c->aborted       = false;
         tilt_sp_init(&c->sp, c->tilt_meas);
-        enter_phase(c, c->resume_phase, dir_w);
+        enter_phase(c, c->phase, dir_w);
     }
 }
 
@@ -109,10 +112,6 @@ static void update_faults(att_ctrl_t *c, bool healthy, const float dir_w[2])
 static void run_sequencer(att_ctrl_t *c, const att_ctrl_input_t *in)
 {
     const att_ctrl_config_t *k = &c->cfg;
-    if (c->phase == ATT_CTRL_ABORT) {
-        if (in->burnout) c->resume_phase = ATT_CTRL_RETURN;
-        return;
-    }
     if (in->burnout && c->phase != ATT_CTRL_RETURN) {
         enter_phase(c, ATT_CTRL_RETURN, in->dir_w);
     } else if (c->phase == ATT_CTRL_VERTICAL &&
@@ -190,8 +189,6 @@ static void follow_mode(att_ctrl_t *c, att_ctrl_mode_t mode, const float dir_w[2
         /* From the measured axis, so arming tilted is not a step: tilt_meas is {0,0} without a good q. */
         tilt_sp_init(&c->sp, c->tilt_meas);
         enter_phase(c, ATT_CTRL_VERTICAL, dir_w);
-    } else if (c->phase == ATT_CTRL_ABORT && c->resume_phase == ATT_CTRL_ROLL_HOLD) {
-        c->resume_phase = ATT_CTRL_VERTICAL;
     } else {
         c->armed_ticks++;
     }
@@ -202,7 +199,7 @@ static void control_targets(att_ctrl_t *c, const att_ctrl_input_t *in, bool att_
                             const float z_w[3], float target[CANARD_COUNT])
 {
     const att_ctrl_config_t *k = &c->cfg;
-    if (c->phase == ATT_CTRL_ABORT) {
+    if (c->aborted) {
         c->rate_sp[0] = c->rate_sp[1] = c->rate_sp[2] = 0.0f;
         for (int i = 0; i < CANARD_COUNT; i++) target[i] = 0.0f;
         c->mix_scale = 1.0f;

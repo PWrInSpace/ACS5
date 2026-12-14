@@ -15,7 +15,7 @@ typedef enum
     ATT_CTRL_TILT      = 2, /* setpoint to tilt_angle_rad along dir_w */
     ATT_CTRL_HOLD      = 3, /* tilt held until burnout */
     ATT_CTRL_RETURN    = 4, /* setpoint back to vertical until disarmed */
-    ATT_CTRL_ABORT     = 5, /* data fault: canards to neutral, resumes when healthy */
+    ATT_CTRL_ABORT     = 5, /* logged in place of the phase while the data-fault abort holds */
     ATT_CTRL_ROLL_HOLD = 6, /* before arming: roll rate held at zero, pitch and yaw neutral */
 } att_ctrl_phase_t;         /* logged, do not renumber */
 
@@ -29,6 +29,11 @@ typedef enum
 
 /* Short printable name of a phase; "UNKNOWN" for out-of-range values. */
 const char *att_ctrl_phase_name(att_ctrl_phase_t p);
+
+typedef struct att_ctrl att_ctrl_t;
+
+/* The phase to log and display: ABORT while the data-fault abort holds, the phase otherwise. */
+att_ctrl_phase_t att_ctrl_reported_phase(const att_ctrl_t *c);
 
 typedef struct
 {
@@ -57,8 +62,8 @@ typedef struct
     float deflection_slew_rads; /* per-canard slew limit */
 
     uint16_t
-        abort_debounce_ticks; /* consecutive faulted ticks before ABORT; att_ctrl_init clamps 0 up to 1 */
-    uint16_t recover_debounce_ticks; /* consecutive healthy ticks before ABORT resumes */
+        abort_debounce_ticks; /* consecutive faulted ticks before the abort; att_ctrl_init clamps 0 up to 1 */
+    uint16_t recover_debounce_ticks; /* consecutive healthy ticks before the abort clears */
 
     float canard_roll_pos_rad[CANARD_COUNT]; /* phi_i of canard i, from +X_b toward +Y_b */
 } att_ctrl_config_t;
@@ -79,11 +84,11 @@ typedef struct
     float dir_w[2];
 } att_ctrl_input_t;
 
-typedef struct
+struct att_ctrl
 {
     att_ctrl_config_t cfg;
-    att_ctrl_phase_t phase;
-    att_ctrl_phase_t resume_phase; /* where a recovered ABORT goes back to */
+    att_ctrl_phase_t phase; /* never ATT_CTRL_ABORT */
+    bool aborted;           /* data fault: canards to neutral while the phases run on */
 
     tilt_sp_t sp;       /* tilt setpoint */
     float tilt_meas[2]; /* measured tilt vector, last good quaternion */
@@ -95,10 +100,10 @@ typedef struct
     float gain_scale;            /* applied rate-loop multiplier */
     bool below_qbar_floor;       /* P paths dropped, integrators held */
 
-    uint32_t armed_ticks;   /* since the arming tick, ABORT included */
+    uint32_t armed_ticks;   /* since the arming tick, aborted ticks included */
     uint16_t abort_count;   /* consecutive faulted ticks, saturating at abort_debounce_ticks */
-    uint16_t recover_count; /* consecutive healthy ticks while in ABORT */
-} att_ctrl_t;
+    uint16_t recover_count; /* consecutive healthy ticks while aborted */
+};
 
 void att_ctrl_init(att_ctrl_t *c, const att_ctrl_config_t *cfg);
 

@@ -506,7 +506,7 @@ static void fill_log_record(log_record_t *rec, const flight_core_output_t *out)
     *rec                         = (log_record_t){0};
     rec->tick_ms                 = osKernelGetTickCount();
     rec->flight_state            = (uint8_t)g_core.sm.state;
-    rec->ctrl_phase              = (uint8_t)ctrl->phase;
+    rec->ctrl_phase              = (uint8_t)att_ctrl_reported_phase(ctrl);
     rec->ctrl_arm                = (uint8_t)g_core.arm.state;
     const iim42653_sample_t *imu = &g_fd.imu_sample;
     rec->flags =

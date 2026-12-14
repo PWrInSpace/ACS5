@@ -372,8 +372,8 @@ static void test_data_fault_abort_and_resume(void)
     float prev[CANARD_COUNT], integ_at_abort[3];
     memcpy(prev, fins, sizeof fins);
     step(&in);
-    CHECK(c.phase == ATT_CTRL_ABORT);
-    CHECK(c.resume_phase == ATT_CTRL_HOLD);
+    CHECK(c.aborted);
+    CHECK(c.phase == ATT_CTRL_HOLD);
     memcpy(integ_at_abort, c.integ, sizeof integ_at_abort);
 
     for (int t = 0; t < 50; t++) {
@@ -383,7 +383,7 @@ static void test_data_fault_abort_and_resume(void)
         }
         memcpy(prev, fins, sizeof fins);
         step(&in);
-        CHECK(c.phase == ATT_CTRL_ABORT);
+        CHECK(c.aborted);
         for (int a = 0; a < 3; a++) CHECK(c.integ[a] == integ_at_abort[a]);
     }
     for (int i = 0; i < CANARD_COUNT; i++) CHECK(fins[i] == 0.0f);
@@ -393,9 +393,10 @@ static void test_data_fault_abort_and_resume(void)
     in.q       = axis_angle(-1.0f, 0.0f, 0.0f, 5.0f * DEG2RAD);
     for (int t = 1; t < cfg.recover_debounce_ticks; t++) {
         step(&in);
-        CHECK(c.phase == ATT_CTRL_ABORT);
+        CHECK(c.aborted);
     }
     step(&in);
+    CHECK(!c.aborted);
     CHECK(c.phase == ATT_CTRL_HOLD);
     CHECK_NEAR(c.sp.from[0], 0.0f, 1e-6f);
     CHECK_NEAR(c.sp.from[1], 5.0f * DEG2RAD, 1e-6f);
@@ -417,7 +418,7 @@ static int ticks_to_abort(void (*spoil)(att_ctrl_input_t *))
     for (int t = 1; t <= 100; t++) {
         step(&in);
         CHECK(all_finite(fins, CANARD_COUNT));
-        if (c.phase == ATT_CTRL_ABORT) return t;
+        if (c.aborted) return t;
     }
     return -1;
 }
@@ -447,31 +448,30 @@ static void test_gyro_and_quaternion_faults(void)
     for (int i = 0; i < CANARD_COUNT; i++) CHECK(fins[i] == before[i]);
     for (int a = 0; a < 3; a++) CHECK(c.integ[a] == integ[a]);
 
-    /* a second fault run inside ABORT keeps the phase to resume */
+    /* a second fault run inside an abort keeps it aborted, in the same phase */
     in.rate_fresh = true;
     in.q_valid    = false;
     run(&in, cfg.abort_debounce_ticks);
-    CHECK(c.phase == ATT_CTRL_ABORT && c.resume_phase == ATT_CTRL_HOLD);
+    CHECK(c.aborted && c.phase == ATT_CTRL_HOLD);
     in.q_valid = true;
     run(&in, 10);
     in.q_valid = false;
     run(&in, 2 * cfg.abort_debounce_ticks);
-    CHECK(c.resume_phase == ATT_CTRL_HOLD);
+    CHECK(c.aborted && c.phase == ATT_CTRL_HOLD);
     in.q_valid = true;
     run(&in, cfg.recover_debounce_ticks);
-    CHECK(c.phase == ATT_CTRL_HOLD);
+    CHECK(!c.aborted && c.phase == ATT_CTRL_HOLD);
 
-    /* burnout during ABORT resumes into RETURN */
-    in.rate_fresh = true;
-    in.q_valid    = false;
+    /* burnout during an abort moves the phase to RETURN at once; recovery continues there */
+    in.q_valid = false;
     run(&in, cfg.abort_debounce_ticks);
-    CHECK(c.phase == ATT_CTRL_ABORT);
+    CHECK(c.aborted);
     in.burnout = true;
     step(&in);
-    in.burnout = false;
+    CHECK(c.aborted && c.phase == ATT_CTRL_RETURN);
     in.q_valid = true;
     run(&in, cfg.recover_debounce_ticks);
-    CHECK(c.phase == ATT_CTRL_RETURN);
+    CHECK(!c.aborted && c.phase == ATT_CTRL_RETURN);
 }
 
 static void check_state_finite(void)
@@ -518,7 +518,7 @@ static void test_nan_never_propagates(void)
         }
         step(&in);
         check_state_finite();
-        if (c.phase == ATT_CTRL_ABORT)
+        if (c.aborted)
             aborted = true;
         else if (aborted)
             resumed = true;
@@ -536,7 +536,7 @@ static void test_no_rate_abort(void)
         memcpy(in.rate_b, rates[k], sizeof in.rate_b);
         for (int t = 0; t < (int)SEC_TO_TICKS(1.0f); t++) {
             step(&in);
-            CHECK(c.phase != ATT_CTRL_ABORT);
+            CHECK(!c.aborted);
         }
     }
 }
@@ -551,7 +551,7 @@ static void test_bad_dir_w_stays_vertical(void)
         in.dir_w[1]         = bad[k][1];
         for (int t = 0; t < (int)SEC_TO_TICKS(1.0f); t++) {
             step(&in);
-            CHECK(c.phase != ATT_CTRL_ABORT);
+            CHECK(!c.aborted);
             CHECK(c.sp.s[0] == 0.0f && c.sp.s[1] == 0.0f);
             check_state_finite();
         }
@@ -595,7 +595,7 @@ static void test_output_bounds(void)
             CHECK(fabsf(fins[i] - prev[i]) <= slew_step + 1e-6f);
             prev[i] = fins[i];
         }
-        CHECK(c.phase != ATT_CTRL_ABORT);
+        CHECK(!c.aborted);
     }
 }
 
@@ -654,27 +654,64 @@ static void test_roll_hold_gyro_fault_aborts_and_resumes(void)
     run(&in, cfg.abort_debounce_ticks - 1);
     CHECK(fins[0] == before);
     run(&in, (int)SEC_TO_TICKS(0.5f));
-    CHECK(c.phase == ATT_CTRL_ABORT);
+    CHECK(c.aborted && c.phase == ATT_CTRL_ROLL_HOLD);
     CHECK(max_abs_fin() == 0.0f);
 
     in.rate_fresh = true;
     run(&in, cfg.recover_debounce_ticks - 1);
-    CHECK(c.phase == ATT_CTRL_ABORT);
+    CHECK(c.aborted);
     step(&in);
-    CHECK(c.phase == ATT_CTRL_ROLL_HOLD);
+    CHECK(!c.aborted && c.phase == ATT_CTRL_ROLL_HOLD);
 }
 
-/* Arming during a roll-hold ABORT resumes into the maneuver, not roll hold. */
+/* Arming during a roll-hold abort enters the maneuver; recovery continues there, not in roll hold. */
 static void test_arming_in_roll_hold_abort_resumes_vertical(void)
 {
     att_ctrl_input_t in = roll_hold_spun_up();
     in.rate_fresh       = false;
     run(&in, (int)SEC_TO_TICKS(0.1f));
-    CHECK(c.phase == ATT_CTRL_ABORT);
+    CHECK(c.aborted);
     in.mode       = ATT_CTRL_MODE_ARMED;
     in.rate_fresh = true;
-    run(&in, cfg.recover_debounce_ticks);
+    step(&in);
+    CHECK(c.aborted && c.phase == ATT_CTRL_VERTICAL);
+    run(&in, cfg.recover_debounce_ticks - 1);
+    CHECK(!c.aborted && c.phase == ATT_CTRL_VERTICAL);
+}
+
+/* The maneuver clock runs through an abort: a fault across the tilt tick resumes in the tilt, from the
+ * measured axis, while the canards stay neutral until recovery. */
+static void test_phases_advance_through_an_abort(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    run(&in, TILT_TICK / 2);
     CHECK(c.phase == ATT_CTRL_VERTICAL);
+    in.q_valid = false;
+    run(&in, TILT_TICK);
+    CHECK(c.aborted && c.phase != ATT_CTRL_VERTICAL);
+    CHECK(max_abs_fin() == 0.0f);
+
+    in.q_valid = true;
+    run(&in, cfg.recover_debounce_ticks);
+    CHECK(!c.aborted);
+    CHECK(c.phase == ATT_CTRL_TILT || c.phase == ATT_CTRL_HOLD);
+    run(&in, PROFILE_TICKS);
+    CHECK(c.phase == ATT_CTRL_HOLD);
+    CHECK_NEAR(c.sp.s[0], TILT_RAD, 1e-5f);
+}
+
+/* While aborted the logged phase is ABORT; the controller keeps its real phase. */
+static void test_reported_phase_shows_the_abort(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    run(&in, (int)SEC_TO_TICKS(1.0f));
+    CHECK(att_ctrl_reported_phase(&c) == ATT_CTRL_HOLD);
+    in.q_valid = false;
+    run(&in, cfg.abort_debounce_ticks);
+    CHECK(att_ctrl_reported_phase(&c) == ATT_CTRL_ABORT);
+    CHECK(c.phase == ATT_CTRL_HOLD);
 }
 
 /* Below the qbar floor roll hold keeps its roll trim and stops integrating. */
@@ -714,6 +751,8 @@ int main(void)
     test_leaving_roll_hold_unarmed_clears_state();
     test_roll_hold_gyro_fault_aborts_and_resumes();
     test_arming_in_roll_hold_abort_resumes_vertical();
+    test_phases_advance_through_an_abort();
+    test_reported_phase_shows_the_abort();
     test_roll_hold_below_floor_keeps_trim();
     return test_report("test_att_ctrl");
 }

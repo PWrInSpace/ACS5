@@ -231,13 +231,13 @@ static void test_imu_loss_after_arming_aborts(void)
     pad(s, PAD_S, 0.0f);
     boost(s, 1.5f, 0.0f);
     CHECK(s->c.arm.state == CTRL_ARM_ARMED);
-    CHECK(s->c.ctrl.phase != ATT_CTRL_ABORT);
+    CHECK(!s->c.ctrl.aborted);
 
     /* shorter than the estimator's IMU staleness limit: q stays valid, only the rate is stale */
     s->imu_dead = true;
     boost(s, 0.05f, 0.0f);
     CHECK(s->c.est.q_valid);
-    CHECK(s->c.ctrl.phase == ATT_CTRL_ABORT);
+    CHECK(s->c.ctrl.aborted);
     boost(s, 0.2f, 0.0f);
     for (int i = 0; i < CANARD_COUNT; i++) CHECK(s->out.fin_cmd_rad[i] == 0.0f);
 }
