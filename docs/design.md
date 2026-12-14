@@ -208,10 +208,10 @@ Canard authority is checked by `turn_to_vertical`, a planar point-mass coast int
 
 - mass, CG, roll and transverse inertia interpolated in time from the motor table; thrust along the body axis at the nozzle, with an optional misalignment;
 - the launch rail: the rocket slides along it with its attitude fixed until it has travelled the rail length;
-- from the Mach table: axial drag (motor on and off), nose and tail normal force at their centres of pressure from the local flow, including the flow induced by the body rate; four canards with lift clamped at the stall angle and their roll forcing; tail and canard roll damping; an optional standing roll moment and a tail roll moment proportional to the canard roll moment;
-- the ISA troposphere (ISO 2533) at the site altitude plus the CG height, and a constant wind.
+- from the Mach table: axial drag (motor on and off), nose and tail normal force at their centres of pressure from the local flow, including the flow induced by the body rate; four canards with lift clamped at the stall angle and their roll forcing; tail and canard roll damping; the roll moment of a common tail fin cant and a tail roll moment proportional to the canard roll moment;
+- the ISA troposphere (ISO 2533) at the site altitude plus the CG height, and a wind constant over each control tick.
 
-It does not model jet damping, the moment from the changing inertia (dI/dt·ω), wind gusts or shear, the canard wake on the tail fins in pitch and yaw, or Earth rotation; gravity is a constant `g0`. A Mach number above the last table row stops the flight with an error instead of extrapolating.
+It does not model jet damping, the moment from the changing inertia (dI/dt·ω), wind shear, the canard wake on the tail fins in pitch and yaw, or Earth rotation; gravity is a constant `g0`. A Mach number above the last table row stops the flight with an error instead of extrapolating.
 
 ### Closed loop
 
@@ -219,9 +219,13 @@ It does not model jet damping, the moment from the changing inertia (dI/dt·ω),
 
 Sensors (`test/host/sim/sensors.c`), white Gaussian noise from xorshift32 and Box–Muller, deterministic for a given `--seed`:
 
-- IMU, every tick: the plant's specific force and body rate, accel noise 0.02 m/s², gyro noise 0.06 °/s RMS per axis.
+- IMU, every tick: the plant's specific force and body rate, accel noise 0.02 m/s², gyro noise 0.06 °/s RMS per axis, plus a constant gyro bias; read a whole number of 0.5 ms plant steps late (`imu_delay_ms`).
 - Magnetometer, on the flight task's 100 Hz poll: a constant world field of {0, 20, −45} µT rotated into the body, noise 0.04 µT.
-- Barometer: the MS5611 driver polled every 10 ms. A poll reads the pressure conversion started on the previous poll and publishes it; after every 16th pressure conversion a temperature conversion takes one poll, so that sample publishes one poll late and the next interval is 20 ms. Publish interval and sample age are those the driver reports. Pressure is ISA at the plant altitude with 1.2 Pa RMS noise; temperature is the ISA air temperature at the temperature conversion.
+- Barometer: the MS5611 driver polled every 10 ms. A poll reads the pressure conversion started on the previous poll and publishes it; after every 16th pressure conversion a temperature conversion takes one poll, so that sample publishes one poll late and the next interval is 20 ms. Publish interval and sample age are those the driver reports. Pressure is ISA at the plant altitude with 1.2 Pa RMS noise; temperature is the ISA air temperature at the temperature conversion. A pressure sample is the plant state at the poll that reads it, not the 9 ms conversion that produced it. From `baro_fail_t_s` the barometer publishes nothing more.
+
+Gusts (`test/host/sim/gust.c`): each world component, along and across the mean wind and vertical, is first-order Dryden noise (the longitudinal spectrum of MIL-F-8785C) of RMS `gust_intensity_mps`, with that standard's length scales: low-altitude below 1000 ft, 1750 ft from 2000 ft, linear between, height floored at 10 ft. It is advanced every control tick at the plant's airspeed and added to the steady wind; it draws from its own random stream, so gusts leave the sensor noise of a seed unchanged.
+
+`--dispersion` ([format](dispersion_format.md)) sets the bias, delay, accel noise scale, gusts and barometer failure along with the rocket and launch departures; the bias residual `gyro_bias_residual_dps` is the largest axis difference between the injected bias and the estimator's at ignition.
 
 Servos (`test/host/sim/servo_model.c`): each canard command goes through the flight build's pulse path (`servo_t75_math`: 1 µs pulse, per-channel limits and sign, slew limit), then the horn follows the pulse with a 30 ms first-order lag; the plant clamps it to the `.aero` maximum deflection.
 

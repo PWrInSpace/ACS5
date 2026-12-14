@@ -15,36 +15,38 @@
 void metrics_init(run_metrics_t *m, double burnout_t_s)
 {
     *m = (run_metrics_t){
-        .arm_t_s             = NAN,
-        .pre_tilt_max_deg    = NAN,
-        .hold_tilt_min_deg   = NAN,
-        .hold_tilt_max_deg   = NAN,
-        .burnout_tilt_deg    = NAN,
-        .burnout_dir_err_deg = NAN,
-        .return_t_s          = NAN,
-        .window_end_t_s      = NAN,
-        .window_end_tilt_deg = NAN,
-        .max_roll_rate_dps   = NAN,
-        .saturation_frac     = NAN,
-        .max_mach            = NAN,
-        .burnout_t_s         = burnout_t_s,
-        .dir_w               = {NAN, NAN},
-        .last_above_t_s      = NAN,
-        .phase               = ATT_CTRL_IDLE,
+        .arm_t_s                = NAN,
+        .pre_tilt_max_deg       = NAN,
+        .hold_tilt_min_deg      = NAN,
+        .hold_tilt_max_deg      = NAN,
+        .burnout_tilt_deg       = NAN,
+        .burnout_dir_err_deg    = NAN,
+        .return_t_s             = NAN,
+        .window_end_t_s         = NAN,
+        .window_end_tilt_deg    = NAN,
+        .max_roll_rate_dps      = NAN,
+        .saturation_frac        = NAN,
+        .max_mach               = NAN,
+        .gyro_bias_residual_dps = NAN,
+        .burnout_t_s            = burnout_t_s,
+        .dir_w                  = {NAN, NAN},
+        .last_above_t_s         = NAN,
+        .phase                  = ATT_CTRL_IDLE,
     };
 }
 
-void metrics_ignite(run_metrics_t *m, const plant_t *p, bool pad_ready)
+void metrics_ignite(run_metrics_t *m, const plant_t *p, bool pad_ready, double gyro_bias_residual_dps)
 {
     const double az     = AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG * SIM_DEG2RAD;
     const double v_b[3] = {cos(az), sin(az), 0.0};
     double v_w[3];
     dquat_rotate(p->q, v_b, v_w);
-    const double h = hypot(v_w[0], v_w[1]);
-    m->dir_w[0]    = v_w[0] / h;
-    m->dir_w[1]    = v_w[1] / h;
-    m->pad_ready   = pad_ready;
-    m->ignited     = true;
+    const double h            = hypot(v_w[0], v_w[1]);
+    m->dir_w[0]               = v_w[0] / h;
+    m->dir_w[1]               = v_w[1] / h;
+    m->pad_ready              = pad_ready;
+    m->gyro_bias_residual_dps = gyro_bias_residual_dps;
+    m->ignited                = true;
 }
 
 /* Body +Z of attitude q in world axes. */
@@ -142,6 +144,7 @@ void metrics_tick(run_metrics_t *m, const plant_t *p, const flight_core_t *core,
 void metrics_print(FILE *f, const run_metrics_t *m)
 {
     fprintf(f, "pad_ready %d\n", m->pad_ready);
+    fprintf(f, "gyro_bias_residual_dps %.6f\n", m->gyro_bias_residual_dps);
     fprintf(f, "arm_t_s %.6f\n", m->arm_t_s);
     fprintf(f, "phases %s\n", m->phases[0] ? m->phases : "none");
     fprintf(f, "pre_tilt_max_deg %.6f\n", m->pre_tilt_max_deg);

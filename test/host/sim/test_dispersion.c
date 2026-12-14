@@ -68,6 +68,8 @@ static void test_rejections(void)
     check_rejected("no value", HEADER "cd_scale\n", "expected '<key> <value>'");
     check_rejected("no final newline", HEADER "cd_scale 1.1", "missing newline");
     check_rejected("empty", "", "missing newline");
+    check_rejected("delay above 4 ms", HEADER "imu_delay_ms 4.5\n", "outside [0, 4]");
+    check_rejected("zero accel noise scale", HEADER "accel_noise_scale 0\n", "outside (0, 10]");
 }
 
 static double impulse(const aero_model_t *m)
@@ -149,6 +151,32 @@ static void test_apply_plant(void)
     CHECK(cfg.aero == &m);
 }
 
+static void test_apply_sensors(void)
+{
+    dispersion_t d      = dispersion_nominal();
+    d.gyro_bias_x_dps   = 0.05;
+    d.gyro_bias_z_dps   = -0.1;
+    d.accel_noise_scale = 2.5;
+    d.imu_delay_ms      = 3.0;
+    d.baro_fail_t_s     = 1.001;
+    sensors_config_t c  = sensors_config_default();
+    const double accel  = c.accel_noise_mps2;
+    dispersion_apply_sensors(&d, 15000, 0.0005, &c);
+    CHECK_NEAR(c.gyro_bias_rads[0], 0.05 * SIM_DEG2RAD, 1e-15);
+    CHECK(c.gyro_bias_rads[1] == 0.0);
+    CHECK_NEAR(c.gyro_bias_rads[2], -0.1 * SIM_DEG2RAD, 1e-15);
+    CHECK_NEAR(c.accel_noise_mps2, 2.5 * accel, 1e-15);
+    CHECK(c.imu_delay_substeps == 6);
+    CHECK(c.baro_fail_tick == 15000 + 501);
+
+    c              = sensors_config_default();
+    dispersion_t n = dispersion_nominal();
+    dispersion_apply_sensors(&n, 15000, 0.0005, &c);
+    CHECK(c.baro_fail_tick == UINT32_MAX);
+    CHECK(c.imu_delay_substeps == 0);
+    CHECK(c.accel_noise_mps2 == accel);
+}
+
 static void test_load_missing_file_fails(void)
 {
     dispersion_t d;
@@ -165,6 +193,7 @@ int main(void)
     test_apply_model();
     test_nominal_leaves_the_model_unchanged();
     test_apply_plant();
+    test_apply_sensors();
     test_load_missing_file_fails();
     return test_report("test_dispersion");
 }

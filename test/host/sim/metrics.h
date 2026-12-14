@@ -22,6 +22,7 @@ typedef struct
     double max_mach;               /* ignition to the end of the run */
     char phases[128];              /* att_ctrl phases entered, IDLE left out, comma-separated */
     bool pad_ready;                /* gravity calibration, valid attitude and baro datum at ignition */
+    double gyro_bias_residual_dps; /* largest axis error of the estimator gyro bias at ignition */
     unsigned long nonfinite_ticks; /* pad included */
 
     /* tracking state */
@@ -34,9 +35,9 @@ typedef struct
 /* Every metric unknown (NaN), no phase entered; burnout_t_s is the end of the thrust table. */
 void metrics_init(run_metrics_t *m, double burnout_t_s);
 
-/* At ignition, plant p at rest on the rail: records pad readiness and the commanded world direction,
-   body azimuth AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG made horizontal at the plant attitude. */
-void metrics_ignite(run_metrics_t *m, const plant_t *p, bool pad_ready);
+/* At ignition, plant p at rest on the rail: records pad readiness, the gyro bias residual and the commanded
+   world direction, body azimuth AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG made horizontal at the plant attitude. */
+void metrics_ignite(run_metrics_t *m, const plant_t *p, bool pad_ready, double gyro_bias_residual_dps);
 
 /* One control tick: plant state p at the tick start, core and out after flight_tick; finite tells
    whether every flight-software value of the tick was finite. Before ignition only finite counts. */

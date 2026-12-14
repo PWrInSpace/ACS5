@@ -64,7 +64,7 @@ acs5_host_test(test_timestamp_math)
 acs5_host_test(test_trapezoid       control/trapezoid.c)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
-add_library(sim_lib STATIC sim/kv_text.c sim/aero_file.c sim/dispersion.c sim/atmos.c sim/plant.c sim/sensors.c sim/servo_model.c
+add_library(sim_lib STATIC sim/kv_text.c sim/aero_file.c sim/dispersion.c sim/atmos.c sim/gust.c sim/plant.c sim/sensors.c sim/servo_model.c
             ${SRC}/sensor_drivers/servos/servo_t75_math.c)
 target_include_directories(sim_lib PUBLIC sim)
 target_link_libraries(sim_lib PUBLIC host_test_flags)
@@ -73,6 +73,7 @@ acs5_host_test(sim/test_aero_file   LIBS sim_lib)
 acs5_host_test(sim/test_plant       LIBS sim_lib)
 acs5_host_test(sim/test_mixer_plant control/mixer_x.c LIBS sim_lib)
 acs5_host_test(sim/test_dispersion  LIBS sim_lib)
+acs5_host_test(sim/test_sensors     LIBS sim_lib)
 
 # Closed-loop run metrics and acceptance criteria, on the plant and the flight core.
 add_library(sim_run STATIC sim/metrics.c sim/criteria.c)

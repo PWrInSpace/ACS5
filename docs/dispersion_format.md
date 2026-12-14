@@ -48,3 +48,8 @@ Angles in degrees; azimuths are measured in world axes from +x toward +y.
 | `pad_roll_deg` | 0 | [−360, 360] | body +X azimuth on a vertical rail |
 | `wind_mps` | 0 | [0, 50] | steady wind speed |
 | `wind_from_deg` | 0 | [−360, 360] | azimuth the wind blows from |
+| `gust_intensity_mps` | 0 | [0, 20] | RMS of each gust component, closed loop only ([Gusts](design.md#closed-loop)) |
+| `gyro_bias_x_dps`, `gyro_bias_y_dps`, `gyro_bias_z_dps` | 0 | [−5, 5] | constant gyro bias per body axis, closed loop only |
+| `accel_noise_scale` | 1 | (0, 10] | multiplies the accelerometer noise, closed loop only |
+| `imu_delay_ms` | 0 | [0, 4] | IMU sample age, rounded to whole 0.5 ms plant steps, closed loop only |
+| `baro_fail_t_s` | never | [0, 1000] | time after ignition from which the barometer publishes nothing, closed loop only |

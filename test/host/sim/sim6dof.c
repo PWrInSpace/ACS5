@@ -17,6 +17,7 @@
 #include "criteria.h"
 #include "dispersion.h"
 #include "flight/flight_core.h"
+#include "gust.h"
 #include "metrics.h"
 #include "plant.h"
 #include "sensors.h"
@@ -29,6 +30,7 @@
 #define PAD_S                   30.0 /* closed loop: still on the rail before ignition */
 #define APOGEE_TAIL_S           1.0  /* closed loop: flown past apogee unless FALLING comes first */
 #define SERVO_TAU_S             0.03
+#define GUST_SEED_SALT          0x6A09E667u /* gusts draw from their own stream, independent of sensor noise */
 #define SMOKE_MAX_ROLL_RATE_DPS 90.0
 
 /* Exit codes; EXIT_INPUT: usage, .aero or dispersion load, or CSV file error. */
@@ -208,10 +210,11 @@ static bool track_events(events_t *ev, const plant_t *p)
     return !isnan(ev->apogee_m);
 }
 
-/* One control tick of SUBSTEPS plant steps, canards from servo (stepped along) or at zero without one;
-   writes the CSV row of the tick's start state, no line end. False with the reason in err on a plant failure. */
-static bool plant_tick(plant_t *p, const plant_config_t *cfg, servo_model_t *servo, FILE *csv, char *err,
-                       size_t err_len)
+/* One control tick of SUBSTEPS plant steps, canards from servo (stepped along) or at zero without one,
+   each substep recorded into the IMU delay line of sensors when given; writes the CSV row of the tick's
+   start state, no line end. False with the reason in err on a plant failure. */
+static bool plant_tick(plant_t *p, const plant_config_t *cfg, servo_model_t *servo, sensors_t *sensors,
+                       FILE *csv, char *err, size_t err_len)
 {
     const double h_s = CONTROL_TICK_MS / 1000.0 / SUBSTEPS;
     if (p->t_s >= MAX_FLIGHT_S) {
@@ -223,6 +226,7 @@ static bool plant_tick(plant_t *p, const plant_config_t *cfg, servo_model_t *ser
         if (servo) servo_model_step(servo, h_s);
         const double *delta = servo ? servo->pos : ZERO_DELTA;
         if (!plant_step(p, cfg, delta, h_s, err, err_len)) return false;
+        if (sensors) sensors_record_imu(sensors, p);
         if (k == 0 && csv) csv_row(csv, start.t_s, &start, &p->diag, delta);
     }
     return true;
@@ -244,7 +248,7 @@ static bool fly_open_loop(const plant_config_t *cfg, FILE *csv, result_t *r, cha
             r->burnout_speed_mps     = dvec3_norm(v_air);
             r->burnout_air_angle_deg = atan2(hypot(v_air[0], v_air[1]), v_air[2]) / SIM_DEG2RAD;
         }
-        if (!plant_tick(&p, cfg, NULL, csv, err, err_len)) return false;
+        if (!plant_tick(&p, cfg, NULL, NULL, csv, err, err_len)) return false;
         if (csv) fputc('\n', csv);
     }
     r->rail_exit_t_s = ev.rail_exit_t_s;
@@ -275,14 +279,21 @@ static bool tick_finite(const flight_core_input_t *in, const flight_core_t *c,
 
 /* Pad phase, ignition, then flight_tick every control tick on the sensor models, servos and plant every
    RK4 substep, until FALLING or APOGEE_TAIL_S after apogee; false with the reason in err on a plant failure. */
-static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv, closed_result_t *r,
-                            char *err, size_t err_len)
+static bool fly_closed_loop(const plant_config_t *nominal_cfg, const dispersion_t *disp, uint32_t seed,
+                            FILE *csv, closed_result_t *r, char *err, size_t err_len)
 {
-    const aero_model_t *m    = cfg->aero;
+    plant_config_t cfg       = *nominal_cfg;
+    const aero_model_t *m    = cfg.aero;
     const uint32_t pad_ticks = SEC_TO_TICKS(PAD_S);
+    const double tick_s      = CONTROL_TICK_MS / 1000.0;
+    double steady_wind_w[3];
+    memcpy(steady_wind_w, cfg.wind_w, sizeof steady_wind_w);
+    gust_t gust;
+    gust_init(&gust, disp->gust_intensity_mps, disp->wind_from_deg, seed ^ GUST_SEED_SALT);
 
     sensors_config_t sensors_cfg = sensors_config_default();
     sensors_cfg.seed             = seed;
+    dispersion_apply_sensors(disp, pad_ticks, tick_s / SUBSTEPS, &sensors_cfg);
     sensors_t sensors;
     sensors_init(&sensors, &sensors_cfg);
     servo_model_t servo;
@@ -290,7 +301,7 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
     flight_core_t core;
     flight_core_init(&core);
     plant_t p;
-    plant_init(&p, cfg);
+    plant_init(&p, &cfg);
 
     r->apogee_m = NAN;
     metrics_init(&r->metrics, m->mass[m->n_mass - 1].t_s);
@@ -299,8 +310,15 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
 
     for (uint32_t k = 0;; k++) {
         const bool ignited = k >= pad_ticks;
-        if (k == pad_ticks)
-            metrics_ignite(&r->metrics, &p, core.est.calib.done && core.est.q_valid && core.datum.set);
+        if (k == pad_ticks) {
+            double residual_dps = 0.0;
+            for (int i = 0; i < 3; i++)
+                residual_dps =
+                    fmax(residual_dps,
+                         fabs(sensors_cfg.gyro_bias_rads[i] - (double)core.est.gyro_bias[i]) / SIM_DEG2RAD);
+            metrics_ignite(&r->metrics, &p, core.est.calib.done && core.est.q_valid && core.datum.set,
+                           residual_dps);
+        }
         if (ignited) {
             track_events(&ev, &p);
             if (core.sm.state == FLIGHT_STATE_FALLING || p.t_s >= ev.apogee_t_s + APOGEE_TAIL_S) {
@@ -317,7 +335,13 @@ static bool fly_closed_loop(const plant_config_t *cfg, uint32_t seed, FILE *csv,
 
         servo_model_command(&servo, out.fin_cmd_rad, CONTROL_TICK_MS);
         if (!ignited) continue;
-        if (!plant_tick(&p, cfg, &servo, csv, err, err_len)) return false;
+        if (disp->gust_intensity_mps > 0.0) {
+            gust_step(&gust, tick_s, p.pos_w[2], p.diag.airspeed_mps);
+            double g[3];
+            gust_velocity_w(&gust, g);
+            for (int i = 0; i < 3; i++) cfg.wind_w[i] = steady_wind_w[i] + g[i];
+        }
+        if (!plant_tick(&p, &cfg, &servo, &sensors, csv, err, err_len)) return false;
         if (csv) csv_closed_loop_cols(csv, &core, &out);
     }
 }
@@ -433,7 +457,7 @@ int main(int argc, char **argv)
     }
 
     closed_result_t r;
-    const bool flown  = fly_closed_loop(&cfg, o.seed, csv, &r, err, sizeof err);
+    const bool flown  = fly_closed_loop(&cfg, &disp, o.seed, csv, &r, err, sizeof err);
     const bool csv_ok = close_csv(csv, o.csv_path);
     if (!flown) {
         fprintf(stderr, "sim6dof: %s\n", err);

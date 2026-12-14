@@ -6,6 +6,7 @@
 
 #include "kv_text.h"
 #include "sim_math.h"
+#include "utils/control_rate.h"
 
 #define DISPERSION_FORMAT_VERSION 1
 #define COUNT(a)                  (sizeof(a) / sizeof((a)[0]))
@@ -40,17 +41,26 @@ static const disp_key_t KEYS[] = {
     KEY(pad_roll_deg, -360.0, 360.0, false),
     KEY(wind_mps, 0.0, 50.0, false),
     KEY(wind_from_deg, -360.0, 360.0, false),
+    KEY(gust_intensity_mps, 0.0, 20.0, false),
+    KEY(gyro_bias_x_dps, -5.0, 5.0, false),
+    KEY(gyro_bias_y_dps, -5.0, 5.0, false),
+    KEY(gyro_bias_z_dps, -5.0, 5.0, false),
+    KEY(accel_noise_scale, 0.0, 10.0, true),
+    KEY(imu_delay_ms, 0.0, 4.0, false),
+    KEY(baro_fail_t_s, 0.0, 1000.0, false),
 };
 
 dispersion_t dispersion_nominal(void)
 {
     return (dispersion_t){
-        .inertia_scale    = 1.0,
-        .cd_scale         = 1.0,
-        .canard_eff_scale = 1.0,
-        .canard_stall_deg = NAN,
-        .impulse_scale    = 1.0,
-        .burn_time_scale  = 1.0,
+        .inertia_scale     = 1.0,
+        .cd_scale          = 1.0,
+        .canard_eff_scale  = 1.0,
+        .canard_stall_deg  = NAN,
+        .impulse_scale     = 1.0,
+        .burn_time_scale   = 1.0,
+        .accel_noise_scale = 1.0,
+        .baro_fail_t_s     = INFINITY,
     };
 }
 
@@ -138,4 +148,17 @@ void dispersion_apply_plant(const dispersion_t *d, plant_config_t *cfg)
     cfg->thrust_misalign_az_deg = d->thrust_misalign_az_deg;
     cfg->k_int                  = d->roll_interaction;
     cfg->tail_cant_deg          = d->tail_cant_deg;
+}
+
+void dispersion_apply_sensors(const dispersion_t *d, uint32_t ignition_tick, double substep_s,
+                              sensors_config_t *cfg)
+{
+    cfg->gyro_bias_rads[0] = d->gyro_bias_x_dps * SIM_DEG2RAD;
+    cfg->gyro_bias_rads[1] = d->gyro_bias_y_dps * SIM_DEG2RAD;
+    cfg->gyro_bias_rads[2] = d->gyro_bias_z_dps * SIM_DEG2RAD;
+    cfg->accel_noise_mps2 *= d->accel_noise_scale;
+    cfg->imu_delay_substeps = (unsigned)lround(d->imu_delay_ms / 1000.0 / substep_s);
+    cfg->baro_fail_tick     = isinf(d->baro_fail_t_s)
+                                  ? UINT32_MAX
+                                  : ignition_tick + (uint32_t)ceil(d->baro_fail_t_s * 1000.0 / CONTROL_TICK_MS);
 }

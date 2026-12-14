@@ -5,6 +5,7 @@
 
 #include "aero_file.h"
 #include "plant.h"
+#include "sensors.h"
 
 typedef struct
 {
@@ -16,10 +17,13 @@ typedef struct
     double thrust_misalign_deg, thrust_misalign_az_deg;
     /* launch */
     double rail_tilt_deg, rail_azimuth_deg, pad_roll_deg;
-    double wind_mps, wind_from_deg;
+    double wind_mps, wind_from_deg, gust_intensity_mps;
+    /* sensors */
+    double gyro_bias_x_dps, gyro_bias_y_dps, gyro_bias_z_dps, accel_noise_scale, imu_delay_ms;
+    double baro_fail_t_s; /* since ignition; INFINITY: never */
 } dispersion_t;
 
-/* The nominal run: unit scales, zero offsets, the model's stall angle. */
+/* The nominal run: unit scales, zero offsets, the model's stall angle, no gusts, no baro failure. */
 dispersion_t dispersion_nominal(void);
 
 /* Parses dispersion text into *d, keys absent from it nominal; false with "line N: <reason>" in err. */
@@ -31,5 +35,10 @@ bool dispersion_load(const char *path, dispersion_t *d, char *err, size_t err_le
 /* Applies the rocket keys to the tables and scalars of *m. */
 void dispersion_apply_model(const dispersion_t *d, aero_model_t *m);
 
-/* Sets the launch, wind, assembly and roll-interaction fields of *cfg. */
+/* Sets the launch, steady wind, assembly and roll-interaction fields of *cfg. */
 void dispersion_apply_plant(const dispersion_t *d, plant_config_t *cfg);
+
+/* Sets the gyro bias, accel noise, IMU delay in substeps of substep_s, and the baro failure tick counted
+   from the first sample, ignition at ignition_tick. */
+void dispersion_apply_sensors(const dispersion_t *d, uint32_t ignition_tick, double substep_s,
+                              sensors_config_t *cfg);

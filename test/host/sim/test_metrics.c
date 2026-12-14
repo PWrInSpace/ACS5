@@ -57,7 +57,7 @@ static void start(run_metrics_t *m)
 {
     metrics_init(m, BURNOUT_S);
     const plant_t pad = plant_at(0.0, &(tick_t){0});
-    metrics_ignite(m, &pad, true);
+    metrics_ignite(m, &pad, true, 0.0);
 }
 
 /* A nominal profile: armed at 1 s, TILT at 1.25 s to 10 deg by 1.75 s, HOLD to burnout, RETURN
@@ -153,7 +153,7 @@ static void test_direction_follows_pad_roll(void)
     metrics_init(&m, BURNOUT_S);
     const double z[3] = {0.0, 0.0, 1.0};
     plant_t pad       = {.q = dquat_from_axis_angle(z, 90.0 * SIM_DEG2RAD), .on_rail = true};
-    metrics_ignite(&m, &pad, true);
+    metrics_ignite(&m, &pad, true, 0.0);
     tick_t k = {.tilt_deg = 10.0, .lean_az_deg = maneuver_az_deg() + 90.0, .qbar_pa = 20000.0};
     feed(&m, BURNOUT_S, &k);
     CHECK_NEAR(m.burnout_dir_err_deg, 0.0, 1e-6);
