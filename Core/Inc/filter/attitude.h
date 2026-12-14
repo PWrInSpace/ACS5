@@ -23,6 +23,8 @@ typedef struct
 typedef struct
 {
     float baro_tau_s;      /* complementary blend time constant on pos Z */
+    float baro_vel_tau_s;  /* pull of vel Z toward the baro velocity */
+    float acc_bias_tau_s;  /* pad accel-bias learning time constant */
     float imu_max_stale_s; /* q_valid drops after this long without IMU data */
     int n_avg;             /* accel ring length (capped by ATTITUDE_N_AVG) */
     int n_calib;           /* pad gravity samples before seeding quat */
@@ -86,6 +88,8 @@ typedef struct
     /* internals */
     bool baro_inited;
     float baro_alpha;
+    float baro_vel_alpha; /* per tick, from baro_vel_tau_s */
+    float acc_bias_gain;  /* per tick, from acc_bias_tau_s */
     float buf[3][ATTITUDE_N_AVG];
     int buf_idx, buf_count;
     int imu_stale_ticks;

@@ -5,17 +5,17 @@
 
 #include <math.h>
 
-#define Ki_acc           0.00002f
 #define Kp_accel         0.5f
 #define Kp_mag           0.25f
 #define Ki               0.005f
-#define BARO_VEL_ALPHA   0.02f
 #define ACCEL_CLAMP_MPS2 (200.0f * G0_MS2)
 
 attitude_config_t attitude_config_default(void)
 {
     return (attitude_config_t){
         .baro_tau_s          = 0.5f,
+        .baro_vel_tau_s      = 0.1f,
+        .acc_bias_tau_s      = 100.0f,
         .imu_max_stale_s     = 0.1f,
         .n_avg               = ATTITUDE_N_AVG,
         .n_calib             = (int)SEC_TO_TICKS(20.0f),
@@ -37,6 +37,8 @@ void attitude_init(attitude_t *est, const attitude_config_t *cfg)
     if (est->cfg.n_avg > ATTITUDE_N_AVG) est->cfg.n_avg = ATTITUDE_N_AVG;
     if (est->cfg.n_calib < 1) est->cfg.n_calib = 1;
     est->baro_alpha          = cfg->baro_tau_s / (cfg->baro_tau_s + CONTROL_DT_S);
+    est->baro_vel_alpha      = CONTROL_DT_S / cfg->baro_vel_tau_s;
+    est->acc_bias_gain       = CONTROL_DT_S / cfg->acc_bias_tau_s;
     est->q                   = quat_identity();
     est->calib.mag_mean      = G0_MS2;
     est->still_need_ticks    = (uint32_t)(est->cfg.still_time_s / CONTROL_DT_S + 0.5f);
@@ -306,7 +308,7 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     for (int i = 0; i < 3; i++) est->acc[i] = clampf(accel_world[i], -ACCEL_CLAMP_MPS2, ACCEL_CLAMP_MPS2);
 
     if (in->zupt_active && est->q_valid && accel_trustworthy) {
-        for (int i = 0; i < 3; i++) est->acc_bias_w[i] += Ki_acc * est->acc[i];
+        for (int i = 0; i < 3; i++) est->acc_bias_w[i] += est->acc_bias_gain * est->acc[i];
         for (int i = 0; i < 3; i++) est->acc_bias_w[i] = clampf(est->acc_bias_w[i], -1.0f, 1.0f);
     }
 
@@ -323,7 +325,7 @@ void attitude_update(attitude_t *est, const attitude_input_t *in)
     }
 
     if (est->baro_inited && in->baro_vel_valid && isfinite(in->baro_vel_z)) {
-        est->vel[2] = (1.0f - BARO_VEL_ALPHA) * est->vel[2] + BARO_VEL_ALPHA * in->baro_vel_z;
+        est->vel[2] = (1.0f - est->baro_vel_alpha) * est->vel[2] + est->baro_vel_alpha * in->baro_vel_z;
     }
 
     est->pos[0] += est->vel[0] * dt;
