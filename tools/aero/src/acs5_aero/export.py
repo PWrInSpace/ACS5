@@ -17,6 +17,8 @@ from acs5_aero.rocket import NAME_PATTERN, Rocket, check_name
 from acs5_aero.roll import fin_mac_radius_m, roll_damping, roll_forcing_per_fin
 
 FORMAT_VERSION = 2
+MAX_NAME_CHARS = 63  # limits of the C reader, test/host/sim/aero_file.h
+MAX_ROWS = 256
 MAGIC = "acs5_aero"
 # Grids are k / 20, the doubles nearest to multiples of 0.05; k * 0.05 or linspace drifts off them.
 _GRID_STEPS_PER_UNIT = 20
@@ -99,6 +101,8 @@ def write_aero(rocket: Rocket, motor: Motor, path: Path) -> None:
     """Compute the tables of the rocket with the motor and write them to path as a .aero file."""
     path = Path(path)
     check_name(rocket.name, AeroError)
+    if len(rocket.name) > MAX_NAME_CHARS:
+        raise AeroError(f"name {rocket.name!r} is longer than {MAX_NAME_CHARS} characters")
     canards = rocket.canards
     scalars: dict[str, str | int | float] = {
         "name": rocket.name,
@@ -116,6 +120,10 @@ def write_aero(rocket: Rocket, motor: Motor, path: Path) -> None:
         "aero": [_aero_row(rocket, motor, float(m)) for m in MACH_GRID],
         "mass": [_mass_row(rocket, motor, float(t)) for t in mass_times(motor)],
     }
+
+    for name, table in rows.items():
+        if len(table) > MAX_ROWS:
+            raise AeroError(f"table {name}: {len(table)} rows, at most {MAX_ROWS}")
 
     lines = [f"{MAGIC} {FORMAT_VERSION}"]
     for key in SCALARS:

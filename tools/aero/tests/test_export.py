@@ -1,9 +1,11 @@
+import dataclasses
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 
+from acs5_aero import export
 from acs5_aero.barrowman import fin_cp_x
 from acs5_aero.errors import AeroError
 from acs5_aero.export import MACH_GRID, _aero_row, _mass_row, read_aero, write_aero
@@ -187,3 +189,19 @@ def test_read_rejects_trailing_content(aero_path: Path, tmp_path: Path) -> None:
     bad.write_text(aero_path.read_text() + "extra 1.0\n")
     with pytest.raises(AeroError):
         read_aero(bad)
+
+
+def test_write_rejects_name_longer_than_the_c_reader_takes(
+    nominal_rocket: Rocket, nominal_motor: Motor, tmp_path: Path
+) -> None:
+    rocket = dataclasses.replace(nominal_rocket, name="r" * 64)
+    with pytest.raises(AeroError, match="longer than 63"):
+        write_aero(rocket, nominal_motor, tmp_path / "long.aero")
+
+
+def test_write_rejects_more_rows_than_the_c_reader_takes(
+    nominal_rocket: Rocket, nominal_motor: Motor, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(export, "MAX_ROWS", 10)
+    with pytest.raises(AeroError, match="at most 10"):
+        write_aero(nominal_rocket, nominal_motor, tmp_path / "rows.aero")

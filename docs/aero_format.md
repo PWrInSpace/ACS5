@@ -41,6 +41,7 @@ The writer and a reference reader are `write_aero` and `read_aero` in
   converts back to the same IEEE 754 double, so `strtod` in the `C` locale
   recovers every value exactly.
 - Integers (`version`, `<rows>`) are unsigned decimal.
+- `name` has at most 63 characters and every table 2 to 256 rows.
 
 ```
 acs5_aero <version>

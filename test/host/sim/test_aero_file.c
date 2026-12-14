@@ -1,6 +1,8 @@
 // .aero parser and table interpolation; with "load <path>" parses that file instead.
+#define _POSIX_C_SOURCE 200809L /* mkstemp, fdopen */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../test_assert.h"
@@ -247,6 +249,46 @@ static void test_mass_at(void)
     for (size_t j = 2; j < MASS_NCOL; j++) CHECK_NEAR(got[j], MASS_WANT[0][j], 0.0);
 }
 
+static void test_mass_at_nan_is_nan(void)
+{
+    CHECK(aero_parse(VALID, &model, err, sizeof err));
+    const mass_row_t row = aero_mass_at(&model, NAN);
+    CHECK(isnan(row.mass_kg));
+    CHECK(isnan(row.iyy_kgm2));
+}
+
+/* Interpolation in every segment of a 5-row table, where the binary search takes more than one step. */
+static void test_at_mach_many_rows(void)
+{
+    CHECK(aero_parse(VALID, &model, err, sizeof err));
+    model.n_aero = 5;
+    for (size_t i = 0; i < model.n_aero; i++)
+        model.aero[i] = (aero_row_t){.mach = 0.1 * (double)(i * i), .cd_off = (double)i};
+    for (size_t i = 0; i + 1 < model.n_aero; i++) {
+        aero_row_t row;
+        const double mid = 0.5 * (model.aero[i].mach + model.aero[i + 1].mach);
+        CHECK(aero_at_mach(&model, mid, &row));
+        CHECK_NEAR(row.cd_off, (double)i + 0.5, 1e-12);
+    }
+}
+
+static void test_load_rejects_nul_byte(void)
+{
+    char path[]  = "/tmp/acs5_aero_nul_XXXXXX";
+    const int fd = mkstemp(path);
+    CHECK(fd >= 0);
+    if (fd < 0) return;
+    FILE *f = fdopen(fd, "wb");
+    fwrite(VALID, 1, 40, f);
+    fputc('\0', f);
+    fputs(VALID + 40, f);
+    fclose(f);
+    err[0] = '\0';
+    CHECK(!aero_load(path, &model, err, sizeof err));
+    CHECK(strstr(err, "byte 0x00") != NULL);
+    remove(path);
+}
+
 static int load(const char *path)
 {
     err[0]        = '\0';
@@ -268,5 +310,8 @@ int main(int argc, char **argv)
     test_load_missing_file_fails();
     test_at_mach();
     test_mass_at();
+    test_mass_at_nan_is_nan();
+    test_at_mach_many_rows();
+    test_load_rejects_nul_byte();
     return test_report("aero_file");
 }
