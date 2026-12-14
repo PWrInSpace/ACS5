@@ -221,8 +221,8 @@ static void csv_closed_loop_cols(FILE *f, const flight_core_t *c, const flight_c
     fprintf(f, ",%.9g,%.9g,%.9g,%.9g,%s,%s,%s,%.9g,%.9g,%.9g,%.9g\n", out->fin_cmd_rad[0] / SIM_DEG2RAD,
             out->fin_cmd_rad[1] / SIM_DEG2RAD, out->fin_cmd_rad[2] / SIM_DEG2RAD,
             out->fin_cmd_rad[3] / SIM_DEG2RAD, flight_state_name(c->sm.state),
-            ctrl_arm_state_name(c->arm.state), att_ctrl_phase_name(c->ctrl.phase), c->est.q.w, c->est.q.x,
-            c->est.q.y, c->est.q.z);
+            ctrl_arm_state_name(c->arm.state), att_ctrl_phase_name(att_ctrl_reported_phase(&c->ctrl)),
+            c->est.q.w, c->est.q.x, c->est.q.y, c->est.q.z);
 }
 
 /* Records the events reached by the state p at its time; true once past apogee. */
