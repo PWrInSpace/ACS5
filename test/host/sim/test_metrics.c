@@ -223,6 +223,58 @@ static void test_nominal_criteria_report_each_failure(void)
     fclose(sink);
 }
 
+/* Value of "pass_<key>" written by criteria_dispersed for m; -1 when absent. */
+static int dispersed_pass(const run_metrics_t *m, const char *key)
+{
+    FILE *out = tmpfile(), *sink = tmpfile();
+    CHECK(out != NULL && sink != NULL);
+    if (!out || !sink) return -1;
+    (void)criteria_dispersed(m, out, sink);
+    rewind(out);
+    char k[64];
+    int v, found = -1;
+    while (fscanf(out, "pass_%63s %d\n", k, &v) == 2)
+        if (strcmp(k, key) == 0) found = v;
+    fclose(out);
+    fclose(sink);
+    return found;
+}
+
+static void test_dispersed_criteria(void)
+{
+    run_metrics_t good;
+    fly_profile(&good, 1.5, 7.0);
+    good.gyro_bias_residual_dps     = 0.01;
+    static const char *const KEYS[] = {"run_completed", "burnout",    "window_end_below_burnout",
+                                       "window_end",    "saturation", "gyro_bias"};
+    for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) CHECK(dispersed_pass(&good, KEYS[i]) == 1);
+
+    run_metrics_t m    = good;
+    m.burnout_tilt_deg = 13.5;
+    CHECK(dispersed_pass(&m, "burnout") == 0);
+    CHECK(dispersed_pass(&m, "window_end") == 1);
+    m                     = good;
+    m.burnout_dir_err_deg = 10.5;
+    CHECK(dispersed_pass(&m, "burnout") == 0);
+    m                     = good;
+    m.window_end_tilt_deg = 5.5;
+    CHECK(dispersed_pass(&m, "window_end") == 0);
+    CHECK(dispersed_pass(&m, "window_end_below_burnout") == 1);
+    m.window_end_tilt_deg = 10.5;
+    CHECK(dispersed_pass(&m, "window_end_below_burnout") == 0);
+    m                 = good;
+    m.saturation_frac = 0.25;
+    CHECK(dispersed_pass(&m, "saturation") == 0);
+    m                        = good;
+    m.gyro_bias_residual_dps = 0.06;
+    CHECK(dispersed_pass(&m, "gyro_bias") == 0);
+    CHECK(dispersed_pass(&m, "run_completed") == 1);
+    m           = good;
+    m.pad_ready = false;
+    CHECK(dispersed_pass(&m, "run_completed") == 0);
+    CHECK(dispersed_pass(&m, "burnout") == 1);
+}
+
 int main(void)
 {
     test_nominal_profile();
@@ -233,5 +285,6 @@ int main(void)
     test_pre_tilt_includes_the_tilt_entry_only_after_arm_plus_quarter_second();
     test_nonfinite_counted_on_the_pad();
     test_nominal_criteria_report_each_failure();
+    test_dispersed_criteria();
     return test_report("test_metrics");
 }

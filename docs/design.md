@@ -266,3 +266,37 @@ Every run must have the calibration and baro datum before ignition, arm, enter V
 | Return to vertical | `return_t_s` ≤ 2 s |
 | Roll rate | `max_roll_rate_dps` ≤ 30 °/s |
 | Canard saturation | `saturation_frac` ≤ 0.20 |
+
+### Monte Carlo
+
+`acs5-aero mc` (`tools/aero/src/acs5_aero/mc.py`) draws a dispersion file per run from one seed, flies each with `sim6dof --closed-loop --check-dispersed` and a sensor seed of its own, and keeps `results.csv` and the dispersion files of the runs that failed a criterion; each failed run is reproduced by the command the report prints. Ranges, uniform unless marked log-uniform (equal odds of halving and doubling):
+
+| Departure | Range |
+|---|---|
+| inertia | ×0.5 to ×2, log-uniform |
+| static margin | nominal ±1 calibre (CG shift) |
+| canard effectiveness | ×0.5 to ×2, log-uniform |
+| canard–tail roll interaction k_int | −0.5 to +1 |
+| canard stall angle | 10° to 20° |
+| drag coefficient | ×0.85 to ×1.15 |
+| total impulse, burn time | ±5 % each |
+| thrust misalignment | 0 to 0.25°, any azimuth |
+| tail fin cant | ±0.25° |
+| rail tilt | 0 to 10°, any azimuth; any pad roll |
+| steady wind | 0 to 10 m/s from any azimuth; gust RMS 0 to 0.2 of the wind |
+| raw gyro bias, per axis | ±0.15 °/s, learned on the pad by the estimator |
+| accel noise | ×1 to ×3 the bench value |
+| IMU delay | 0 to 4 ms |
+
+Per run, `--check-dispersed` reports:
+
+| Criterion (`pass_…`) | Holds when | Required share |
+|---|---|---|
+| `run_completed` | the requirements of every run above | 100 % |
+| `burnout` | burnout tilt `AIRFRAME_TILT_ANGLE_DEG` ± 3° and \|`burnout_dir_err_deg`\| ≤ 10° | ≥ 95 % |
+| `window_end_below_burnout` | `window_end_tilt_deg` below `burnout_tilt_deg` | 100 % |
+| `window_end` | `window_end_tilt_deg` ≤ 5° | ≥ 95 % |
+| `saturation` | `saturation_frac` ≤ 0.20 | 100 % |
+| `gyro_bias` | `gyro_bias_residual_dps` ≤ 0.05 °/s | 100 % |
+
+A run stopped by a plant error, such as Mach above the table, fails every criterion. The gate needs at least 500 runs.

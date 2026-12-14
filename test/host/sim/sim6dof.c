@@ -2,8 +2,8 @@
 //   Open loop, canards held at zero from ignition to apogee:
 //     sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]
 //   Closed loop, flight_tick on the sensor and servo models from a pad phase through ignition to apogee:
-//     sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | --check-nominal] [--dispersion <file>]
-//             [--csv <file>]
+//     sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | --check-nominal | --check-dispersed]
+//             [--dispersion <file>] [--csv <file>]
 #include <errno.h>
 #include <math.h>
 #include <stdbool.h>
@@ -50,11 +50,28 @@ typedef enum
     MODE_CLOSED_LOOP
 } sim_mode_t;
 
+typedef enum
+{
+    CHECK_NONE,
+    CHECK_SMOKE,
+    CHECK_NOMINAL,
+    CHECK_DISPERSED
+} check_t;
+
+static const struct
+{
+    const char *flag, *name;
+} CHECKS[] = {{NULL, NULL},
+              {"--check-smoke", "smoke"},
+              {"--check-nominal", "nominal"},
+              {"--check-dispersed", "dispersed"}};
+
 typedef struct
 {
     const char *aero_path, *csv_path;
     sim_mode_t mode;
-    bool check_smoke, check_nominal, seed_given, help;
+    check_t check;
+    bool seed_given, help;
     uint32_t seed;
     const char *dispersion_path;
 } options_t;
@@ -73,11 +90,11 @@ typedef struct
 
 static aero_model_t model;
 
-static const char USAGE[] =
-    "usage: sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]\n"
-    "       sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | --check-nominal] "
-    "[--dispersion <file>]\n"
-    "               [--csv <file>]\n";
+static const char USAGE[] = "usage: sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]\n"
+                            "       sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | "
+                            "--check-nominal | --check-dispersed] "
+                            "[--dispersion <file>]\n"
+                            "               [--csv <file>]\n";
 
 static const char HELP[] =
     "\n"
@@ -89,6 +106,8 @@ static const char HELP[] =
     "  --check-smoke        closed loop: exit 3 unless the smoke conditions hold (docs/design.md)\n"
     "  --check-nominal      closed loop: exit 3 unless the nominal acceptance criteria hold "
     "(docs/design.md)\n"
+    "  --check-dispersed    closed loop: print pass_<criterion> 0|1 for the per-run Monte Carlo criteria, "
+    "exit 3 unless all hold\n"
     "  --csv <file>         per-tick trace\n"
     "\n"
     "Prints one \"key value\" result per line. Exit codes: 0 ok, 1 input error, 2 plant error, 3 check "
@@ -132,11 +151,12 @@ static int parse_options(int argc, char **argv, options_t *o)
             o->mode = open ? MODE_OPEN_LOOP : MODE_CLOSED_LOOP;
             continue;
         }
-        if (strcmp(key, "--check-smoke") == 0 || strcmp(key, "--check-nominal") == 0) {
-            if (o->check_smoke || o->check_nominal)
-                return usage_error("%s: give only one of --check-smoke, --check-nominal", key);
-            o->check_smoke   = strcmp(key, "--check-smoke") == 0;
-            o->check_nominal = !o->check_smoke;
+        check_t check = CHECK_NONE;
+        for (check_t c = CHECK_SMOKE; c <= CHECK_DISPERSED; c++)
+            if (strcmp(key, CHECKS[c].flag) == 0) check = c;
+        if (check != CHECK_NONE) {
+            if (o->check != CHECK_NONE) return usage_error("%s: give only one --check-* option", key);
+            o->check = check;
             continue;
         }
         if (i + 1 >= argc) return usage_error("%s: unknown option or missing value", key);
@@ -154,8 +174,8 @@ static int parse_options(int argc, char **argv, options_t *o)
         } else
             return usage_error("%s: unknown option", key);
     }
-    if (o->mode == MODE_OPEN_LOOP && (o->check_smoke || o->check_nominal || o->seed_given))
-        return usage_error("%s", "--seed, --check-smoke and --check-nominal need --closed-loop");
+    if (o->mode == MODE_OPEN_LOOP && (o->check != CHECK_NONE || o->seed_given))
+        return usage_error("%s", "--seed and --check-* need --closed-loop");
     if (o->mode == MODE_NONE) return usage_error("%s", "give one of --open-loop, --closed-loop");
     if (o->aero_path == NULL) return usage_error("%s", "--aero <file> is required");
     return 0;
@@ -472,13 +492,13 @@ int main(int argc, char **argv)
     if (r.metrics.nonfinite_ticks > 0)
         fprintf(stderr, "sim6dof: %lu ticks with a non-finite flight-software value\n",
                 r.metrics.nonfinite_ticks);
-    if (o.check_smoke) {
-        if (!check_smoke(&r)) return EXIT_CHECK;
-        fputs("sim6dof: smoke: OK\n", stderr);
+    bool ok = true;
+    switch (o.check) {
+        case CHECK_NONE:      break;
+        case CHECK_SMOKE:     ok = check_smoke(&r); break;
+        case CHECK_NOMINAL:   ok = criteria_nominal(&r.metrics, stderr); break;
+        case CHECK_DISPERSED: ok = criteria_dispersed(&r.metrics, stdout, stderr); break;
     }
-    if (o.check_nominal) {
-        if (!criteria_nominal(&r.metrics, stderr)) return EXIT_CHECK;
-        fputs("sim6dof: nominal: OK\n", stderr);
-    }
-    return 0;
+    if (o.check != CHECK_NONE && ok) fprintf(stderr, "sim6dof: %s: OK\n", CHECKS[o.check].name);
+    return ok ? 0 : EXIT_CHECK;
 }

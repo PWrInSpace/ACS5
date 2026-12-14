@@ -15,6 +15,12 @@
 #define NOMINAL_ROLL_RATE_MAX_DPS 30.0
 #define NOMINAL_SATURATION_MAX    0.20
 
+#define DISPERSED_TILT_TOL_DEG       3.0
+#define DISPERSED_DIR_TOL_DEG        10.0
+#define DISPERSED_WINDOW_END_MAX_DEG 5.0
+#define DISPERSED_SATURATION_MAX     0.20
+#define DISPERSED_GYRO_BIAS_MAX_DPS  0.05
+
 typedef struct
 {
     FILE *report;
@@ -66,4 +72,46 @@ bool criteria_nominal(const run_metrics_t *m, FILE *report)
     check(&c, m->saturation_frac <= NOMINAL_SATURATION_MAX, "canard saturation", "saturation_frac",
           m->saturation_frac);
     return c.ok;
+}
+
+/* Writes "pass_<key> 0|1" for the criterion checked since the last call and restarts the checker. */
+static bool emit(checker_t *c, FILE *out, const char *key)
+{
+    const bool ok = c->ok;
+    fprintf(out, "pass_%s %d\n", key, ok);
+    c->ok = true;
+    return ok;
+}
+
+bool criteria_dispersed(const run_metrics_t *m, FILE *out, FILE *report)
+{
+    checker_t c    = {report, "dispersed", true};
+    const double t = AIRFRAME_TILT_ANGLE_DEG;
+    bool all       = true;
+
+    check_run_completed(&c, m);
+    all &= emit(&c, out, "run_completed");
+
+    check(&c, fabs(m->burnout_tilt_deg - t) <= DISPERSED_TILT_TOL_DEG, "burnout tilt", "burnout_tilt_deg",
+          m->burnout_tilt_deg);
+    check(&c, fabs(m->burnout_dir_err_deg) <= DISPERSED_DIR_TOL_DEG, "burnout direction",
+          "burnout_dir_err_deg", m->burnout_dir_err_deg);
+    all &= emit(&c, out, "burnout");
+
+    check(&c, m->window_end_tilt_deg < m->burnout_tilt_deg, "window end below burnout tilt",
+          "window_end_tilt_deg", m->window_end_tilt_deg);
+    all &= emit(&c, out, "window_end_below_burnout");
+
+    check(&c, m->window_end_tilt_deg <= DISPERSED_WINDOW_END_MAX_DEG, "window end tilt",
+          "window_end_tilt_deg", m->window_end_tilt_deg);
+    all &= emit(&c, out, "window_end");
+
+    check(&c, m->saturation_frac <= DISPERSED_SATURATION_MAX, "canard saturation", "saturation_frac",
+          m->saturation_frac);
+    all &= emit(&c, out, "saturation");
+
+    check(&c, m->gyro_bias_residual_dps <= DISPERSED_GYRO_BIAS_MAX_DPS, "gyro bias residual",
+          "gyro_bias_residual_dps", m->gyro_bias_residual_dps);
+    all &= emit(&c, out, "gyro_bias");
+    return all;
 }
