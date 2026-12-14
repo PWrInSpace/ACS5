@@ -2,6 +2,7 @@
 // arming, dynamic pressure and the attitude controller, as the flight task runs them.
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "test_assert.h"
 
@@ -34,6 +35,7 @@ typedef struct
     int fins_in_hold;             /* ticks in ROLL_HOLD with a nonzero canard command */
     bool fins_moved;              /* a nonzero canard command on some tick */
     bool imu_dead;                /* feed imu_ok = false */
+    bool baro_dead;               /* publish no more baro samples */
 } sim_t;
 
 static void sim_init(sim_t *s)
@@ -62,7 +64,7 @@ static void tick(sim_t *s, float sf_z, float rate_z)
     flight_core_input_t in = {.imu_ok = !s->imu_dead};
     in.accel_mps2[2]       = sf_z;
     in.gyro_rads[2]        = rate_z;
-    if (s->k % BARO_EVERY == 0) {
+    if (s->k % BARO_EVERY == 0 && !s->baro_dead) {
         in.baro_new         = true;
         in.baro_pressure_pa = isa_pressure(s->h);
         in.baro_temp_c      = PAD_T_C;
@@ -177,6 +179,26 @@ static void test_roll_hold_moves_canards_before_arming(void)
     CHECK(s->fins_in_hold > 0);
 }
 
+/* After the barometer dies in coast, dynamic pressure follows the estimator and stays near truth. */
+static void test_qbar_tracks_truth_after_baro_loss(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    pad(s, PAD_S, 0.0f);
+    boost(s, 2.0f, 0.0f);
+    coast(s, 0.5f);
+    s->baro_dead = true;
+    coast(s, 1.0f);
+    CHECK(!s->out.baro_valid);
+
+    const float v_true[3] = {0.0f, 0.0f, s->v};
+    qbar_anchor_t anchor  = {0};
+    const float q_true    = qbar_update(&anchor, true, isa_pressure(s->h), PAD_T_C, s->h, v_true);
+    printf("  qbar 1 s after baro loss: %.0f Pa, truth %.0f Pa\n", (double)s->c.qbar_pa, (double)q_true);
+    /* The coast baro-velocity lag at the loss carries over: about 6 % in |v|, 13 % in qbar. */
+    CHECK_NEAR(s->c.qbar_pa, q_true, 0.15f * q_true);
+}
+
 static void test_arms_after_confirm(void)
 {
     sim_t *s = &g_sim;
@@ -268,6 +290,7 @@ int main(void)
     test_boost_velocity_and_qbar_track_truth();
     test_lock_and_fins_through_false_launch();
     test_roll_hold_moves_canards_before_arming();
+    test_qbar_tracks_truth_after_baro_loss();
     test_arms_after_confirm();
     test_imu_loss_after_arming_aborts();
     test_imu_loss_in_boost_reaches_falling_on_baro();
