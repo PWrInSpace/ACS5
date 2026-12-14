@@ -30,6 +30,9 @@ with `-Wall -Wextra -Werror`.
 
 ## Flash
 
+Read [Board (ORC Meteor)](#board-orc-meteor) before flashing the flight build: it drives the canards in flight
+and must not fly before the servo sign test.
+
 **USB DFU** (no programmer):
 
 1. Hold BOOT0, press reset: the board enumerates as `0483:df11`.

@@ -185,6 +185,24 @@ static void test_state_names(void)
     CHECK(strcmp(ctrl_arm_state_name((ctrl_arm_state_t)7), "UNKNOWN") == 0);
 }
 
+static void test_never_arms_in_recovery(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    CHECK(!run(&a, ready_in(FLIGHT_STATE_RECOVERY), (int)SEC_TO_TICKS(2.0f)));
+    CHECK(a.state == CTRL_ARM_PREARM);
+    CHECK(!ctrl_arm_roll_hold(&a));
+}
+
+static void test_lock_count_saturates_open(void)
+{
+    ctrl_arm_t a        = fresh_gate();
+    a.lock_open_ticks   = UINT32_MAX - 1u;
+    ctrl_arm_input_t in = ready_in(FLIGHT_STATE_FREE_FLIGHT);
+    run(&a, in, 3);
+    CHECK(a.lock_open_ticks == UINT32_MAX);
+    CHECK(ctrl_arm_lock_open(&a));
+}
+
 /* Roll hold: from the tick the lock has cleared in flight until arming; never on the pad or after. */
 static void test_roll_hold_window(void)
 {
@@ -232,5 +250,7 @@ int main(void)
     test_altitude_dip_after_arming_does_not_disarm();
     test_state_names();
     test_roll_hold_window();
+    test_never_arms_in_recovery();
+    test_lock_count_saturates_open();
     return test_report("arming");
 }

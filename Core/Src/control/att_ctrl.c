@@ -40,8 +40,8 @@ att_ctrl_config_t att_ctrl_config_default(void)
                              .qbar_floor_pa          = AIRFRAME_QBAR_FLOOR_PA,
                              .max_deflection_rad     = AIRFRAME_MAX_DEFLECTION_DEG * DEG2RAD,
                              .deflection_slew_rads   = AIRFRAME_CANARD_SLEW_DEGS * DEG2RAD,
-                             .abort_debounce_ticks   = (uint16_t)SEC_TO_TICKS(0.016f),
-                             .recover_debounce_ticks = (uint16_t)SEC_TO_TICKS(0.25f),
+                             .abort_debounce_ticks   = (uint16_t)SEC_TO_TICKS(AIRFRAME_ABORT_DEBOUNCE_S),
+                             .recover_debounce_ticks = (uint16_t)SEC_TO_TICKS(AIRFRAME_RECOVER_DEBOUNCE_S),
     };
     for (int i = 0; i < CANARD_COUNT; i++) c.canard_roll_pos_rad[i] = pos_deg[i] * DEG2RAD;
     return c;

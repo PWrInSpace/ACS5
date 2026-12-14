@@ -2,7 +2,6 @@
 // arming, dynamic pressure and the attitude controller, as the flight task runs them.
 #include <math.h>
 #include <stdint.h>
-#include <stdio.h>
 
 #include "test_assert.h"
 
@@ -143,8 +142,6 @@ static void test_boost_velocity_and_qbar_track_truth(void)
     coast(s, 0.5f);
     CHECK(s->c.sm.state == FLIGHT_STATE_FREE_FLIGHT);
 
-    printf("  burnout vz est %.1f / true %.1f m/s; +0.5 s qbar est %.0f / true %.0f Pa\n", v_burnout_est,
-           v_burnout_true, q_half_est, q_half_true);
     CHECK_NEAR(v_burnout_est, v_burnout_true, 0.03f * v_burnout_true);
     /* In coast the estimate leans toward the baro velocity, which lags by baro_vel_tau_s times
      * the deceleration: about 4 m/s (7 %) here, 9 % in qbar. */
@@ -170,7 +167,6 @@ static void test_arms_after_confirm(void)
     sim_init(s);
     pad(s, PAD_S, 0.0f);
     boost(s, 2.0f, 0.0f);
-    printf("  launch confirmed at tick %d, armed at tick %d\n", s->k_confirm, s->k_arm);
     CHECK(s->k_confirm >= 0);
     CHECK(s->k_arm >= 0);
     CHECK(s->k_arm >= s->k_confirm);
@@ -211,7 +207,6 @@ static void test_imu_loss_in_boost_reaches_falling_on_baro(void)
         coast(s, CONTROL_DT_S);
         if (k_apogee < 0 && s->v <= 0.0f) k_apogee = s->k;
     }
-    printf("  FALLING %.2f s after the true apogee\n", (float)(s->k - k_apogee) * CONTROL_DT_S);
     CHECK(s->c.sm.state == FLIGHT_STATE_FALLING);
     CHECK(k_apogee >= 0);
     CHECK_LT((float)(s->k - k_apogee) * CONTROL_DT_S, 3.0f);
@@ -246,8 +241,6 @@ static void test_direction_latched_from_pad(void)
     const float az_still  = azimuth_deg(still->c.dir_w);
     const float az_pad    = azimuth_deg(turned_on_pad->c.dir_w);
     const float az_flight = azimuth_deg(turned_in_flight->c.dir_w);
-    printf("  dir_w azimuth: still %.1f, turned on the pad %.1f, turned in flight %.1f deg\n", az_still,
-           az_pad, az_flight);
     CHECK_NEAR(hypotf(still->c.dir_w[0], still->c.dir_w[1]), 1.0f, 1e-3f);
     CHECK_NEAR(hypotf(turned_on_pad->c.dir_w[0], turned_on_pad->c.dir_w[1]), 1.0f, 1e-3f);
     CHECK_NEAR(az_pad - az_still, 90.0f, 2.0f);

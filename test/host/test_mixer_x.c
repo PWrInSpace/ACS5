@@ -79,11 +79,43 @@ static void test_unsaturated_scale_is_one(void)
     for (int i = 0; i < 4; i++) CHECK_NEAR(d[i], u[2] - (u[0] * cosf(pos[i]) + u[1] * sinf(pos[i])), TOL);
 }
 
+static void test_yaw_saturation_scales_uniformly(void)
+{
+    const float u[3] = {0.0f, 0.6f, 0.0f};
+    float pos[4], d[4];
+    to_rad(AIRFRAME_POS_DEG, pos);
+    const float scale = mixer_x(u, pos, LIMIT, d);
+    CHECK(scale < 1.0f);
+    CHECK_NEAR(max_abs(d), LIMIT, TOL);
+    for (int i = 0; i < 4; i++) CHECK_NEAR(d[i], -scale * u[1] * sinf(pos[i]), TOL);
+}
+
+static void test_peak_at_the_limit_is_unsaturated(void)
+{
+    float pos[4], d[4];
+    to_rad(AIRFRAME_POS_DEG, pos);
+    const float u[3] = {0.0f, 0.0f, LIMIT};
+    CHECK(mixer_x(u, pos, LIMIT, d) == 1.0f);
+    for (int i = 0; i < 4; i++) CHECK(d[i] == LIMIT);
+}
+
+static void test_zero_limit_zeroes_every_canard(void)
+{
+    float pos[4], d[4];
+    to_rad(AIRFRAME_POS_DEG, pos);
+    const float u[3] = {0.1f, -0.05f, 0.02f};
+    CHECK(mixer_x(u, pos, 0.0f, d) == 0.0f);
+    for (int i = 0; i < 4; i++) CHECK(d[i] == 0.0f);
+}
+
 int main(void)
 {
     test_roll_command_deflects_all_four_equally();
     test_pitch_yaw_patterns();
     test_saturation_scales_uniformly();
     test_unsaturated_scale_is_one();
+    test_yaw_saturation_scales_uniformly();
+    test_peak_at_the_limit_is_unsaturated();
+    test_zero_limit_zeroes_every_canard();
     return test_report("mixer_x");
 }

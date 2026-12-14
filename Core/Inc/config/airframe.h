@@ -35,6 +35,8 @@
 #define AIRFRAME_GAIN_SCALE_MIN       0.5f     /* clamp of qbar_ref/qbar */
 #define AIRFRAME_GAIN_SCALE_MAX       50.0f
 #define AIRFRAME_QBAR_FLOOR_PA        150.0f /* about 17 m/s, 1.7 s before apogee */
+#define AIRFRAME_ABORT_DEBOUNCE_S     0.016f /* consecutive faulted time before ABORT */
+#define AIRFRAME_RECOVER_DEBOUNCE_S   0.25f  /* consecutive healthy time before ABORT resumes */
 
 /* Canards; canard i on J4 CH(2+i). Roll positions: read into the att_ctrl config, which passes them to
  * control/mixer_x.c. Servo signs: sensor_drivers/servos/servo_t75.c. */

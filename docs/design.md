@@ -28,6 +28,7 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 - `AIRFRAME_ATT_QBAR_REF_PA`: nominal burnout dynamic pressure, where the attitude gains apply unscaled, see [Scheduling on dynamic pressure](#scheduling-on-dynamic-pressure).
 - `AIRFRAME_GAIN_SCALE_MIN`, `AIRFRAME_GAIN_SCALE_MAX`: clamp of the gain scale `qbar_ref/qbar`.
 - `AIRFRAME_QBAR_FLOOR_PA`: about 17 m/s, roughly 1.7 s before apogee on the nominal rocket. Below it the attitude controller drops the proportional paths and holds the integrators, see [Low dynamic pressure hold](#low-dynamic-pressure-hold). The gain-scale clamp (at most 50 times, relative to `AIRFRAME_ATT_QBAR_REF_PA`) stops compensating at 517 Pa, above the floor; between the two the loop gain falls with qbar, to about 0.29 of its tuned value at the floor.
+- `AIRFRAME_ABORT_DEBOUNCE_S`, `AIRFRAME_RECOVER_DEBOUNCE_S`: consecutive faulted and healthy time before the attitude controller aborts and resumes, see [Data-fault abort and resume](#data-fault-abort-and-resume).
 - `AIRFRAME_MAX_DEFLECTION_DEG`: mechanical canard deflection limit, enforced by the mixer and the servo bank.
 - `AIRFRAME_CANARD_SLEW_DEGS`: canard slew rate, enforced by the attitude controller and the servo bank, see [Servo slew limit](#servo-slew-limit).
 - `AIRFRAME_CANARD_ROLL_POS_DEG`: roll position φ_i of canard i (J4 CH(2+i)), degrees from +X_b toward +Y_b. `att_ctrl_config_default` reads it into the attitude-controller config, which passes it to the mixer (`control/mixer_x.c`); the host simulator places the canards from it.
