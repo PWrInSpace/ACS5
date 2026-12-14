@@ -39,6 +39,7 @@ typedef struct
     ctrl_arm_config_t cfg;
     ctrl_arm_state_t state;
     uint32_t lock_open_ticks; /* ticks the lock has been open, this one included; 0 in STANDBY */
+    bool roll_hold;           /* last tick stepped: lock cleared in flight, not yet armed */
 } ctrl_arm_t;
 
 void ctrl_arm_init(ctrl_arm_t *a, const ctrl_arm_config_t *cfg);
@@ -48,3 +49,7 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in);
 
 /* Canard lock command for the last tick stepped: open outside STANDBY. */
 bool ctrl_arm_lock_open(const ctrl_arm_t *a);
+
+/* For the last tick stepped: PREARM in ACCELERATION or FREE_FLIGHT with the lock cleared, when the
+ * canards may hold the roll rate before arming: docs/design.md#roll-hold-before-arming */
+bool ctrl_arm_roll_hold(const ctrl_arm_t *a);

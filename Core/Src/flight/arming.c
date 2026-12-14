@@ -29,11 +29,12 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
     else if (a->lock_open_ticks < UINT32_MAX)
         a->lock_open_ticks++;
 
+    /* The count includes the opening tick. */
+    const bool lock_clear =
+        powered_or_coasting(in->flight_state) && a->lock_open_ticks > c->lock_travel_ticks;
     switch (a->state) {
         case CTRL_ARM_PREARM:
-            if (powered_or_coasting(in->flight_state) && in->launch_confirmed &&
-                a->lock_open_ticks > c->lock_travel_ticks && /* count includes the opening tick */
-                in->baro_datum_set && in->alt_m >= c->min_altitude_m)
+            if (lock_clear && in->launch_confirmed && in->baro_datum_set && in->alt_m >= c->min_altitude_m)
                 a->state = CTRL_ARM_ARMED;
             break;
 
@@ -44,11 +45,14 @@ bool ctrl_arm_step(ctrl_arm_t *a, const ctrl_arm_input_t *in)
 
         case CTRL_ARM_SPENT: break;
     }
+    a->roll_hold = a->state == CTRL_ARM_PREARM && lock_clear;
 
     return a->state == CTRL_ARM_ARMED;
 }
 
 bool ctrl_arm_lock_open(const ctrl_arm_t *a) { return a->lock_open_ticks > 0u; }
+
+bool ctrl_arm_roll_hold(const ctrl_arm_t *a) { return a->roll_hold; }
 
 const char *ctrl_arm_state_name(ctrl_arm_state_t s)
 {

@@ -43,7 +43,7 @@ The period, not the rate, is primary. The loop wakes on `osDelayUntil` against a
 
 ### Arming trigger
 
-The canard lock opens at launch detection, on entry to ACCELERATION, and closes in STANDBY. The servos sit at neutral until the controller arms, so an open lock on a false launch moves nothing, and the return to STANDBY closes it again.
+The canard lock opens at launch detection, on entry to ACCELERATION, and closes in STANDBY. Once it has cleared, the canards [hold the roll rate](#roll-hold-before-arming) until the controller arms; a false launch therefore moves them for up to `AIRFRAME_LAUNCH_CONFIRM_S`, and the return to STANDBY sets them to neutral and closes the lock again.
 
 The controller arms on the first tick in ACCELERATION or FREE_FLIGHT that meets all of:
 
@@ -55,6 +55,10 @@ The controller arms on the first tick in ACCELERATION or FREE_FLIGHT that meets 
 The pitch-over is flown during the motor burn, so every tick of delay comes out of the powered phase. Launch confirmation is the trigger: it already requires a debounced launch detection that the barometer and IMU climb check did not undo, a far stronger statement about not being on the pad than any altitude threshold. On the nominal rocket it comes about 1.0 s after ignition at 31 m; the lock has been open for that whole second, and the floor was crossed at about 0.7 s, so neither delays arming.
 
 Arming is one-way per flight. Dropping back to disarmed would clear the whole controller state and restart the maneuver from wherever the airframe then points. Leaving ACCELERATION and FREE_FLIGHT, which after a confirmed launch means entering FALLING, disarms permanently. Altitude is not consulted for disarming: a barometric error through the floor would end control for the rest of the flight.
+
+### Roll hold before arming
+
+From the tick the lock has cleared in ACCELERATION or FREE_FLIGHT until arming, the attitude controller runs only its roll loop, with a zero rate setpoint, and leaves pitch and yaw neutral. A tail fin cant spins the rocket up from rail exit, about 90 °/s by launch confirmation in the worst Monte Carlo runs; holding roll from the lock instead lets the roll integrator build the trim before the pitch-over and carries it into arming. Leaving the hold without arming, by returning to STANDBY, clears the controller state.
 
 ### Altitude floor
 

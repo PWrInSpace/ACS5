@@ -185,6 +185,38 @@ static void test_state_names(void)
     CHECK(strcmp(ctrl_arm_state_name((ctrl_arm_state_t)7), "UNKNOWN") == 0);
 }
 
+/* Roll hold: from the tick the lock has cleared in flight until arming; never on the pad or after. */
+static void test_roll_hold_window(void)
+{
+    ctrl_arm_t a          = fresh_gate();
+    ctrl_arm_input_t in   = ready();
+    in.launch_confirmed   = false;
+    const uint32_t travel = a.cfg.lock_travel_ticks;
+    for (uint32_t k = 0; k < travel; k++) {
+        ctrl_arm_step(&a, &in);
+        CHECK(!ctrl_arm_roll_hold(&a));
+    }
+    ctrl_arm_step(&a, &in);
+    CHECK(ctrl_arm_roll_hold(&a));
+
+    in.launch_confirmed = true;
+    CHECK(ctrl_arm_step(&a, &in));
+    CHECK(!ctrl_arm_roll_hold(&a));
+
+    ctrl_arm_t b        = fresh_gate();
+    in.launch_confirmed = false;
+    run(&b, in, (int)travel + 5);
+    CHECK(ctrl_arm_roll_hold(&b));
+    run(&b, ready_in(FLIGHT_STATE_STANDBY), 1);
+    CHECK(!ctrl_arm_roll_hold(&b));
+
+    ctrl_arm_t f             = fresh_gate();
+    ctrl_arm_input_t falling = ready_in(FLIGHT_STATE_FALLING);
+    falling.launch_confirmed = false;
+    run(&f, falling, (int)travel + 5);
+    CHECK(!ctrl_arm_roll_hold(&f));
+}
+
 int main(void)
 {
     test_false_launch_opens_the_lock_without_arming();
@@ -199,5 +231,6 @@ int main(void)
     test_spent_at_falling_and_never_rearms();
     test_altitude_dip_after_arming_does_not_disarm();
     test_state_names();
+    test_roll_hold_window();
     return test_report("arming");
 }

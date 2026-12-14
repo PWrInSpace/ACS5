@@ -28,8 +28,8 @@
 #define AIRFRAME_ATT_RATE_LIMIT_DEGS  120.0f /* pitch/yaw rate setpoint norm clamp */
 #define AIRFRAME_RATE_KP_PY           0.07f  /* pitch and yaw (body X, Y) */
 #define AIRFRAME_RATE_KI_PY           1.5f
-#define AIRFRAME_RATE_KP_ROLL         0.005f
-#define AIRFRAME_RATE_KI_ROLL         0.2f
+#define AIRFRAME_RATE_KP_ROLL         0.004f
+#define AIRFRAME_RATE_KI_ROLL         0.1f
 #define AIRFRAME_RATE_INT_LIMIT_DEG   10.0f
 #define AIRFRAME_ATT_QBAR_REF_PA      25828.0f /* nominal burnout dynamic pressure, the gains' tuning point */
 #define AIRFRAME_GAIN_SCALE_MIN       0.5f     /* clamp of qbar_ref/qbar */

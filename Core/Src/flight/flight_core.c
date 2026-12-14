@@ -135,6 +135,7 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
         .rate_fresh = c->est.rate_fresh,
         .qbar_pa    = c->qbar_pa,
         .armed      = armed,
+        .roll_hold  = ctrl_arm_roll_hold(&c->arm),
         .burnout    = c->sm.state == FLIGHT_STATE_FREE_FLIGHT,
         .dir_w      = {c->dir_w[0], c->dir_w[1]},
     };

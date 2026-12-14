@@ -612,6 +612,47 @@ static void test_output_bounds(void)
     }
 }
 
+/* Before arming the roll loop alone drives the canards; its integrator carries into arming. */
+static void test_roll_hold_before_arming(void)
+{
+    setup();
+    att_ctrl_input_t in = nominal_input();
+    in.armed            = false;
+    in.roll_hold        = true;
+    in.rate_b[0]        = 0.3f;
+    in.rate_b[1]        = -0.2f;
+    in.rate_b[2]        = 0.5f;
+    run(&in, 50);
+    CHECK(c.phase == ATT_CTRL_IDLE);
+    CHECK(c.integ[0] == 0.0f && c.integ[1] == 0.0f);
+    CHECK(c.integ[2] < 0.0f);
+    float want[CANARD_COUNT];
+    const float u[3] = {0.0f, 0.0f, cfg.kp_rate[2] * c.gain_scale * -in.rate_b[2] + c.integ[2]};
+    mixer_x(u, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
+    for (int i = 0; i < CANARD_COUNT; i++) {
+        CHECK_NEAR(fins[i], want[i], 1e-6f);
+        CHECK_NEAR(fins[i], fins[0], 1e-6f);
+    }
+
+    const float held = c.integ[2];
+    in.armed         = true;
+    in.rate_b[2]     = 0.0f;
+    step(&in);
+    CHECK(c.phase == ATT_CTRL_VERTICAL);
+    CHECK_NEAR(c.integ[2], held, 1e-6f);
+
+    setup();
+    in           = nominal_input();
+    in.armed     = false;
+    in.roll_hold = true;
+    in.rate_b[2] = 0.5f;
+    run(&in, 50);
+    in.roll_hold = false;
+    step(&in);
+    CHECK(c.integ[2] == 0.0f);
+    CHECK(max_abs_fin() == 0.0f);
+}
+
 int main(void)
 {
     test_phase_names();
@@ -632,5 +673,6 @@ int main(void)
     test_no_rate_abort();
     test_bad_dir_w_stays_vertical();
     test_output_bounds();
+    test_roll_hold_before_arming();
     return test_report("test_att_ctrl");
 }

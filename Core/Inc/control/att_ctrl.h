@@ -64,8 +64,11 @@ typedef struct
     bool rate_fresh; /* rate_b measured this tick; false holds the canards */
     /* Dynamic pressure, Pa. <= 0 or non-finite means none: scale 1, no floor. */
     float qbar_pa;
-    /* From the arming gate. false clears all state; one-way per flight, unenforced here. */
+    /* From the arming gate. false clears all state unless roll_hold; one-way per flight, unenforced here. */
     bool armed;
+    /* Not armed yet, lock cleared in flight: the roll loop holds rate zero, pitch and yaw neutral; its
+     * integrator carries into arming. */
+    bool roll_hold;
     bool burnout;
     /* Latched maneuver direction, world horizontal; normalised here. Non-finite or zero: tilt target vertical. */
     float dir_w[2];
