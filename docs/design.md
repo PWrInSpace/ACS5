@@ -219,7 +219,7 @@ It does not model jet damping, the moment from the changing inertia (dI/dt·ω),
 
 Sensors (`test/host/sim/sensors.c`), white Gaussian noise from xorshift32 and Box–Muller, deterministic for a given `--seed`:
 
-- IMU, every tick: the plant's specific force and body rate, accel noise 0.02 m/s², gyro noise 0.06 °/s RMS per axis, plus a constant gyro bias; read a whole number of 0.5 ms plant steps late (`imu_delay_ms`).
+- IMU, every tick: the plant's specific force and body rate, accel noise 0.008 m/s² and gyro noise 0.06 °/s RMS per axis (the board at rest on a bench, ODR/8 filter), plus a constant gyro bias; read a whole number of 0.5 ms plant steps late (`imu_delay_ms`).
 - Magnetometer, on the flight task's 100 Hz poll: a constant world field of {0, 20, −45} µT rotated into the body, noise 0.04 µT.
 - Barometer: the MS5611 driver polled every 10 ms. A poll reads the pressure conversion started on the previous poll and publishes it; after every 16th pressure conversion a temperature conversion takes one poll, so that sample publishes one poll late and the next interval is 20 ms. Publish interval and sample age are those the driver reports. Pressure is ISA at the plant altitude with 1.2 Pa RMS noise; temperature is the ISA air temperature at the temperature conversion. A pressure sample is the plant state at the poll that reads it, not the 9 ms conversion that produced it. From `baro_fail_t_s` the barometer publishes nothing more.
 

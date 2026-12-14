@@ -15,7 +15,7 @@ sensors_config_t sensors_config_default(void)
 {
     return (sensors_config_t){
         .gyro_noise_rads  = 0.06 * SIM_DEG2RAD,
-        .accel_noise_mps2 = 0.02,
+        .accel_noise_mps2 = 0.008,
         .baro_noise_pa    = 1.2,
         .mag_noise_ut     = 0.04,
         .mag_field_w_ut   = {0.0, 20.0, -45.0},

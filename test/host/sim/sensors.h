@@ -51,7 +51,7 @@ typedef struct
     unsigned imu_head, imu_count;
 } sensors_t;
 
-/* Gyro 0.06 deg/s RMS, accel 0.02 m/s^2, baro 1.2 Pa, mag 0.04 uT, field {0, 20, -45} uT, no bias, no
+/* Gyro 0.06 deg/s RMS, accel 0.008 m/s^2, baro 1.2 Pa, mag 0.04 uT, field {0, 20, -45} uT, no bias, no
    IMU delay, no baro failure, seed 1. */
 sensors_config_t sensors_config_default(void);
 
