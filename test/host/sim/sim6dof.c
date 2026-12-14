@@ -1,9 +1,9 @@
 // 6DOF flight simulator on the .aero plant.
 //   Open loop, canards held at zero from ignition to apogee:
-//     sim6dof --aero <file> --open-loop [--rail-tilt-deg X] [--headwind-mps W] [--csv <file>]
+//     sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]
 //   Closed loop, flight_tick on the sensor and servo models from a pad phase through ignition to apogee:
-//     sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | --check-nominal] [--rail-tilt-deg X]
-//             [--headwind-mps W] [--csv <file>]
+//     sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | --check-nominal] [--dispersion <file>]
+//             [--csv <file>]
 #include <errno.h>
 #include <math.h>
 #include <stdbool.h>
@@ -15,6 +15,7 @@
 #include "aero_file.h"
 #include "config/airframe.h"
 #include "criteria.h"
+#include "dispersion.h"
 #include "flight/flight_core.h"
 #include "metrics.h"
 #include "plant.h"
@@ -30,7 +31,7 @@
 #define SERVO_TAU_S             0.03
 #define SMOKE_MAX_ROLL_RATE_DPS 90.0
 
-/* Exit codes; EXIT_INPUT: usage, .aero load or CSV file error. */
+/* Exit codes; EXIT_INPUT: usage, .aero or dispersion load, or CSV file error. */
 enum
 {
     EXIT_INPUT = 1,
@@ -53,7 +54,7 @@ typedef struct
     sim_mode_t mode;
     bool check_smoke, check_nominal, seed_given, help;
     uint32_t seed;
-    double rail_tilt_deg, headwind_mps;
+    const char *dispersion_path;
 } options_t;
 
 typedef struct
@@ -70,18 +71,17 @@ typedef struct
 static aero_model_t model;
 
 static const char USAGE[] =
-    "usage: sim6dof --aero <file> --open-loop [--rail-tilt-deg X] [--headwind-mps W] [--csv <file>]\n"
+    "usage: sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]\n"
     "       sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | --check-nominal] "
-    "[--rail-tilt-deg X]\n"
-    "               [--headwind-mps W] [--csv <file>]\n";
+    "[--dispersion <file>]\n"
+    "               [--csv <file>]\n";
 
 static const char HELP[] =
     "\n"
     "  --aero <file>        .aero model written by acs5-aero build\n"
     "  --open-loop          canards held at zero from ignition to apogee\n"
     "  --closed-loop        flight_tick on the sensor and servo models, 30 s pad phase first\n"
-    "  --rail-tilt-deg X    rail tilt from vertical toward world +x, [0, 90), default 0\n"
-    "  --headwind-mps W     wind blowing from world +x, m/s, default 0\n"
+    "  --dispersion <file>  departures from the nominal run (docs/dispersion_format.md), default none\n"
     "  --seed N             closed loop: sensor noise seed, default 1\n"
     "  --check-smoke        closed loop: exit 3 unless the smoke conditions hold (docs/design.md)\n"
     "  --check-nominal      closed loop: exit 3 unless the nominal acceptance criteria hold "
@@ -99,14 +99,6 @@ static int usage_error(const char *fmt, const char *arg)
     fputc('\n', stderr);
     fputs(USAGE, stderr);
     return EXIT_INPUT;
-}
-
-/* True when text is a whole finite decimal number, stored in *out. */
-static bool parse_real(const char *text, double *out)
-{
-    char *end;
-    *out = strtod(text, &end);
-    return end != text && *end == '\0' && isfinite(*out);
 }
 
 /* True when text is a whole unsigned decimal that fits in 32 bits, stored in *out. */
@@ -154,12 +146,8 @@ static int parse_options(int argc, char **argv, options_t *o)
             if (!parse_u32(value, &o->seed))
                 return usage_error("--seed: %s is not an unsigned 32-bit integer", value);
             o->seed_given = true;
-        } else if (strcmp(key, "--rail-tilt-deg") == 0) {
-            if (!parse_real(value, &o->rail_tilt_deg) || o->rail_tilt_deg < 0.0 || o->rail_tilt_deg >= 90.0)
-                return usage_error("--rail-tilt-deg: %s not in [0, 90)", value);
-        } else if (strcmp(key, "--headwind-mps") == 0) {
-            if (!parse_real(value, &o->headwind_mps))
-                return usage_error("--headwind-mps: %s is not a finite number", value);
+        } else if (strcmp(key, "--dispersion") == 0) {
+            o->dispersion_path = value;
         } else
             return usage_error("%s: unknown option", key);
     }
@@ -412,14 +400,14 @@ int main(int argc, char **argv)
                 o.aero_path, model.canard_max_deflection_deg, (double)AIRFRAME_MAX_DEFLECTION_DEG);
         return EXIT_INPUT;
     }
-    plant_config_t cfg = {
-        .aero             = &model,
-        .rail_tilt_deg    = o.rail_tilt_deg,
-        .rail_azimuth_deg = 0.0,
-        /* The rail leans toward world +x; the headwind blows from there back over the pad. */
-        .wind_w              = {-o.headwind_mps, 0.0, 0.0},
-        .canard_roll_pos_deg = AIRFRAME_CANARD_ROLL_POS_DEG,
-    };
+    dispersion_t disp = dispersion_nominal();
+    if (o.dispersion_path && !dispersion_load(o.dispersion_path, &disp, err, sizeof err)) {
+        fprintf(stderr, "sim6dof: %s: %s\n", o.dispersion_path, err);
+        return EXIT_INPUT;
+    }
+    dispersion_apply_model(&disp, &model);
+    plant_config_t cfg = {.aero = &model, .canard_roll_pos_deg = AIRFRAME_CANARD_ROLL_POS_DEG};
+    dispersion_apply_plant(&disp, &cfg);
 
     FILE *csv = NULL;
     if (o.csv_path && !(csv = fopen(o.csv_path, "w"))) {

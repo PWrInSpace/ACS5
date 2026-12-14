@@ -64,7 +64,7 @@ acs5_host_test(test_timestamp_math)
 acs5_host_test(test_trapezoid       control/trapezoid.c)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
-add_library(sim_lib STATIC sim/kv_text.c sim/aero_file.c sim/atmos.c sim/plant.c sim/sensors.c sim/servo_model.c
+add_library(sim_lib STATIC sim/kv_text.c sim/aero_file.c sim/dispersion.c sim/atmos.c sim/plant.c sim/sensors.c sim/servo_model.c
             ${SRC}/sensor_drivers/servos/servo_t75_math.c)
 target_include_directories(sim_lib PUBLIC sim)
 target_link_libraries(sim_lib PUBLIC host_test_flags)
@@ -72,6 +72,7 @@ target_link_libraries(sim_lib PUBLIC host_test_flags)
 acs5_host_test(sim/test_aero_file   LIBS sim_lib)
 acs5_host_test(sim/test_plant       LIBS sim_lib)
 acs5_host_test(sim/test_mixer_plant control/mixer_x.c LIBS sim_lib)
+acs5_host_test(sim/test_dispersion  LIBS sim_lib)
 
 # Closed-loop run metrics and acceptance criteria, on the plant and the flight core.
 add_library(sim_run STATIC sim/metrics.c sim/criteria.c)
@@ -120,5 +121,5 @@ add_test(NAME sim_closed_loop_nominal
 set_tests_properties(sim_closed_loop_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
 add_test(NAME sim_closed_loop_tilted_wind
          COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 2 --check-smoke
-                 --rail-tilt-deg 10 --headwind-mps 10)
+                 --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/tilted_wind.disp)
 set_tests_properties(sim_closed_loop_tilted_wind PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)

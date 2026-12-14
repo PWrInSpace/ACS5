@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -31,8 +32,13 @@ TILTED_TOLERANCES = TOLERANCES | {ANGLE: (2.0, False)}
 
 def run_6dof(sim: str, aero: str, tilt_deg: float, headwind_mps: float) -> dict[str, float]:
     """Open-loop sim6dof result lines as key -> value; exits on a sim6dof failure."""
-    cmd = [sim, "--aero", aero, "--open-loop", "--rail-tilt-deg", repr(tilt_deg), "--headwind-mps", repr(headwind_mps)]
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    # The rail leans toward world +x and the headwind blows from there, as in fly().
+    disp = f"acs5_dispersion 1\nrail_tilt_deg {tilt_deg!r}\nwind_mps {headwind_mps!r}\nwind_from_deg 0\n"
+    with tempfile.NamedTemporaryFile("w", suffix=".disp") as f:
+        f.write(disp)
+        f.flush()
+        cmd = [sim, "--aero", aero, "--open-loop", "--dispersion", f.name]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         sys.exit(f"{' '.join(cmd)}: exit {proc.returncode}\n{proc.stderr}")
     return {key: float(value) for key, value in (line.split() for line in proc.stdout.splitlines())}
