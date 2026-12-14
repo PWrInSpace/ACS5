@@ -64,10 +64,23 @@ Host unit tests for the platform-independent code (estimator, flight state
 machine, arming, attitude controller, the flight tick, parsers, log format, sensor
 math) plus the host simulator's plant tests, its open-loop cross-check against
 `tools/aero`, closed-loop acceptance flights of `flight_tick` and the 500-run
-Monte Carlo gate, built with ASan and UBSan. The Monte Carlo is labelled `slow`;
-`-LE slow` skips it. CI (`.github/workflows/ci.yml`) runs
-them all, builds Debug, Release and Bench, and checks project C with
-clang-format (`.clang-format`) and cppcheck on every push.
+Monte Carlo gate, built with ASan and UBSan except the Monte Carlo's own unsanitized
+`sim6dof_fast`. The Monte Carlo is labelled `slow`; `-LE slow` (or `ctest --preset host-fast`)
+skips it.
+
+```bash
+cmake --preset host-coverage && cmake --build --preset host-coverage
+ctest --preset host-coverage            # then: gcovr -r . --filter Core/Src/ build/host-coverage
+cmake --preset fuzz && cmake --build --preset fuzz     # clang; libFuzzer target for the UBX parser
+python3 test/host/fuzz/make_corpus.py build/fuzz/corpus
+build/fuzz/test/host/fuzz_ubx_parse -max_total_time=60 build/fuzz/corpus
+```
+
+CI (`.github/workflows/ci.yml`) builds Debug, Release and Bench, checks project C with
+clang-format (`.clang-format`) and cppcheck, lints the Python, runs the tests without the
+Monte Carlo on every push and with it on pull requests and nightly, publishes the gcov
+coverage report of `Core/Src` and fuzzes the UBX parser for 60 s. `uvx pre-commit install`
+runs the same format and lint checks before each commit (`.pre-commit-config.yaml`).
 
 ## Architecture
 

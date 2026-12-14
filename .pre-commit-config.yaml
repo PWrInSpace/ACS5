@@ -1,0 +1,27 @@
+# Same checks as CI, with the locally installed clang-format and the uv-locked ruff and mypy.
+repos:
+  - repo: local
+    hooks:
+      - id: clang-format
+        name: clang-format
+        entry: clang-format --dry-run --Werror
+        language: system
+        files: ^(Core/(Src|Inc)/((filter|flight|control|log|utils|config|tasks|buzzer)/|sensor_drivers/[^/]+/|usb_print\.)|test/host/).*\.[ch]$
+      - id: ruff
+        name: ruff
+        entry: uv run --directory tools/aero ruff check . ../decode_log.py ../../test/host
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --directory tools/aero ruff format --check . ../decode_log.py ../../test/host
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: mypy
+        name: mypy
+        entry: uv run --directory tools/aero mypy src tests ../decode_log.py ../../test/host
+        language: system
+        types: [python]
+        pass_filenames: false

@@ -3,6 +3,9 @@ name: CI
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
 
 jobs:
   host-tests:
@@ -16,8 +19,47 @@ jobs:
         run: cmake --preset host
       - name: Build
         run: cmake --build --preset host
+      # The 500-run Monte Carlo (label slow) runs on pull requests, nightly and on demand.
       - name: Test (ASan + UBSan)
-        run: ctest --preset host -j"$(nproc)"
+        run: ctest --preset ${{ github.event_name == 'push' && 'host-fast' || 'host' }} -j"$(nproc)"
+
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build gcc gcovr
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Configure
+        run: cmake --preset host-coverage
+      - name: Build
+        run: cmake --build --preset host-coverage
+      - name: Test
+        run: ctest --preset host-coverage -j"$(nproc)"
+      - name: Report
+        run: |
+          mkdir -p build/host-coverage/coverage
+          gcovr -r . --filter 'Core/Src/' --txt-summary \
+            --html-details build/host-coverage/coverage/index.html build/host-coverage
+      - uses: actions/upload-artifact@v5
+        with:
+          name: coverage
+          path: build/host-coverage/coverage
+
+  fuzz:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build clang
+      - name: Configure
+        run: cmake --preset fuzz
+      - name: Build
+        run: cmake --build --preset fuzz
+      - name: Fuzz ubx_parse (60 s)
+        run: |
+          python3 test/host/fuzz/make_corpus.py build/fuzz/corpus
+          build/fuzz/test/host/fuzz_ubx_parse -max_total_time=60 build/fuzz/corpus
 
   python-lint:
     runs-on: ubuntu-24.04
@@ -40,6 +82,7 @@ jobs:
         Core/Inc/filter/*.h Core/Inc/flight/*.h Core/Inc/control/*.h Core/Inc/log/*.h
         Core/Inc/utils/*.h Core/Inc/config/*.h Core/Inc/sensor_drivers/**/*.h Core/Inc/tasks/*.h
         Core/Inc/buzzer/*.h Core/Src/usb_print.c Core/Inc/usb_print.h test/host/*.c test/host/*.h test/host/sim/*.c test/host/sim/*.h
+        test/host/fuzz/*.c
     steps:
       - uses: actions/checkout@v5
       - name: Install tools

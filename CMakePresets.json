@@ -7,8 +7,7 @@
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/${presetName}",
             "toolchainFile": "${sourceDir}/cmake/gcc-arm-none-eabi.cmake",
-            "cacheVariables": {
-            }
+            "cacheVariables": {}
         },
         {
             "name": "Debug",
@@ -40,6 +39,27 @@
             "cacheVariables": {
                 "ACS5_HOST_TESTS": "ON"
             }
+        },
+        {
+            "name": "host-coverage",
+            "displayName": "Host unit tests with gcov coverage (no sanitizers)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/host-coverage",
+            "cacheVariables": {
+                "ACS5_HOST_TESTS": "ON",
+                "ACS5_SANITIZE": "OFF",
+                "ACS5_COVERAGE": "ON"
+            }
+        },
+        {
+            "name": "fuzz",
+            "displayName": "libFuzzer targets (clang)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/fuzz",
+            "cacheVariables": {
+                "ACS5_HOST_TESTS": "ON",
+                "CMAKE_C_COMPILER": "clang"
+            }
         }
     ],
     "buildPresets": [
@@ -58,6 +78,17 @@
         {
             "name": "host",
             "configurePreset": "host"
+        },
+        {
+            "name": "host-coverage",
+            "configurePreset": "host-coverage"
+        },
+        {
+            "name": "fuzz",
+            "configurePreset": "fuzz",
+            "targets": [
+                "fuzz_ubx_parse"
+            ]
         }
     ],
     "testPresets": [
@@ -69,6 +100,30 @@
             },
             "execution": {
                 "noTestsAction": "error"
+            }
+        },
+        {
+            "name": "host-fast",
+            "inherits": "host",
+            "filter": {
+                "exclude": {
+                    "label": "slow"
+                }
+            }
+        },
+        {
+            "name": "host-coverage",
+            "configurePreset": "host-coverage",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            },
+            "filter": {
+                "exclude": {
+                    "label": "slow"
+                }
             }
         }
     ]

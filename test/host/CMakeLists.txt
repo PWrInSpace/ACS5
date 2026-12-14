@@ -2,15 +2,24 @@
 set(CMAKE_C_EXTENSIONS OFF)
 
 option(ACS5_SANITIZE "Build host tests with ASan + UBSan" ON)
+option(ACS5_COVERAGE "Build host tests with gcov instrumentation" OFF)
 
 set(SRC ${PROJECT_SOURCE_DIR}/Core/Src)
 
-add_library(host_test_flags INTERFACE)
-target_include_directories(host_test_flags INTERFACE
+# host_build_flags: warnings and includes; host_test_flags adds the sanitizers (ACS5_SANITIZE).
+add_library(host_build_flags INTERFACE)
+target_include_directories(host_build_flags INTERFACE
     ${PROJECT_SOURCE_DIR}/Core/Inc
 )
-target_compile_options(host_test_flags INTERFACE -O2 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wformat=2 -Wvla -Werror -UNDEBUG)
-target_link_libraries(host_test_flags INTERFACE m)
+target_compile_options(host_build_flags INTERFACE -O2 -Wall -Wextra -Wshadow -Wstrict-prototypes -Wformat=2 -Wvla -Werror -UNDEBUG)
+target_link_libraries(host_build_flags INTERFACE m)
+if(ACS5_COVERAGE)
+    target_compile_options(host_build_flags INTERFACE --coverage -O0)
+    target_link_options(host_build_flags INTERFACE --coverage)
+endif()
+
+add_library(host_test_flags INTERFACE)
+target_link_libraries(host_test_flags INTERFACE host_build_flags)
 if(ACS5_SANITIZE)
     target_compile_options(host_test_flags INTERFACE
         -fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow
@@ -36,8 +45,23 @@ set(FLIGHT_CORE_SRC
     filter/attitude.c utils/quat.c sensor_drivers/baro/ms5611_math.c sensor_drivers/mag/mmc5983ma_math.c
     control/qbar.c control/att_ctrl.c control/mixer_x.c control/tilt_setpoint.c control/trapezoid.c)
 list(TRANSFORM FLIGHT_CORE_SRC PREPEND ${SRC}/)
-add_library(flight_core_lib STATIC ${FLIGHT_CORE_SRC})
-target_link_libraries(flight_core_lib PUBLIC host_test_flags)
+set(SIM_SRC sim/kv_text.c sim/aero_file.c sim/dispersion.c sim/atmos.c sim/gust.c sim/plant.c sim/sensors.c
+    sim/servo_model.c ${SRC}/sensor_drivers/servos/servo_t75_math.c)
+
+# acs5_sim_libs(<suffix> <flags>): flight_core_lib, sim_lib and sim_run<suffix> built with <flags>.
+function(acs5_sim_libs suffix flags)
+    add_library(flight_core_lib${suffix} STATIC ${FLIGHT_CORE_SRC})
+    target_link_libraries(flight_core_lib${suffix} PUBLIC ${flags})
+    add_library(sim_lib${suffix} STATIC ${SIM_SRC})
+    target_include_directories(sim_lib${suffix} PUBLIC sim)
+    target_link_libraries(sim_lib${suffix} PUBLIC ${flags})
+    add_library(sim_run${suffix} STATIC sim/metrics.c sim/criteria.c)
+    target_link_libraries(sim_run${suffix} PUBLIC sim_lib${suffix} flight_core_lib${suffix})
+endfunction()
+
+acs5_sim_libs("" host_test_flags)
+# The Monte Carlo flies 500 runs; unsanitized it takes a third of the time, the single runs keep the sanitizers.
+acs5_sim_libs(_fast host_build_flags)
 
 acs5_host_test(test_arming          flight/arming.c flight/flight_sm.c)
 acs5_host_test(test_att_ctrl        control/att_ctrl.c control/mixer_x.c control/tilt_setpoint.c
@@ -64,25 +88,26 @@ acs5_host_test(test_timestamp_math)
 acs5_host_test(test_trapezoid       control/trapezoid.c)
 acs5_host_test(test_ubx_parse       sensor_drivers/gnss/ubx_parse.c)
 
-add_library(sim_lib STATIC sim/kv_text.c sim/aero_file.c sim/dispersion.c sim/atmos.c sim/gust.c sim/plant.c sim/sensors.c sim/servo_model.c
-            ${SRC}/sensor_drivers/servos/servo_t75_math.c)
-target_include_directories(sim_lib PUBLIC sim)
-target_link_libraries(sim_lib PUBLIC host_test_flags)
-
 acs5_host_test(sim/test_aero_file   LIBS sim_lib)
 acs5_host_test(sim/test_plant       LIBS sim_lib)
 acs5_host_test(sim/test_mixer_plant control/mixer_x.c LIBS sim_lib)
 acs5_host_test(sim/test_dispersion  LIBS sim_lib)
 acs5_host_test(sim/test_sensors     LIBS sim_lib)
 
-# Closed-loop run metrics and acceptance criteria, on the plant and the flight core.
-add_library(sim_run STATIC sim/metrics.c sim/criteria.c)
-target_link_libraries(sim_run PUBLIC sim_lib flight_core_lib)
-
 acs5_host_test(sim/test_metrics     LIBS sim_run)
 
 add_executable(sim6dof sim/sim6dof.c)
 target_link_libraries(sim6dof PRIVATE sim_run)
+add_executable(sim6dof_fast sim/sim6dof.c)
+target_link_libraries(sim6dof_fast PRIVATE sim_run_fast)
+
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    add_executable(fuzz_ubx_parse fuzz/fuzz_ubx_parse.c ${SRC}/sensor_drivers/gnss/ubx_parse.c)
+    target_include_directories(fuzz_ubx_parse PRIVATE ${PROJECT_SOURCE_DIR}/Core/Inc)
+    target_compile_options(fuzz_ubx_parse PRIVATE -g -O1 -fsanitize=fuzzer,address,undefined
+                           -fno-sanitize-recover=all)
+    target_link_options(fuzz_ubx_parse PRIVATE -fsanitize=fuzzer,address,undefined)
+endif()
 
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 add_test(NAME log_sample_write
@@ -126,6 +151,6 @@ foreach(scenario slow fast windy baro_fail_tilt)
         --check-dispersed --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/${scenario}.disp)
 endforeach()
 acs5_aero_test(sim_monte_carlo
-    ${AERO_RUN} acs5-aero mc --sim $<TARGET_FILE:sim6dof> --aero ${NOMINAL_AERO}
+    ${AERO_RUN} acs5-aero mc --sim $<TARGET_FILE:sim6dof_fast> --aero ${NOMINAL_AERO}
     --runs 500 --seed 1 -o ${CMAKE_CURRENT_BINARY_DIR}/monte_carlo)
 set_tests_properties(sim_monte_carlo PROPERTIES TIMEOUT 900 LABELS slow)
