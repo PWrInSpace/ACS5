@@ -20,6 +20,8 @@ VERTICAL = Case(0.0, 0.0)
 TILTED = Case(10.0, 0.0)
 TILTED_WIND = Case(10.0, 10.0)
 ANGLE = "burnout_air_angle_deg"
+AZIMUTH = "burnout_air_azimuth_deg"
+AZIMUTH_TOL_DEG = 5.0
 # key -> (tolerance, relative)
 TOLERANCES: dict[str, tuple[float, bool]] = {
     "rail_exit_t_s": (0.01, False),
@@ -85,6 +87,16 @@ def main() -> int:
         f"tilt {TILTED_WIND.tilt_deg:g} deg, headwind {TILTED_WIND.headwind_mps:g} m/s: {ANGLE} 6dof {windy:.4f} "
         f"in (6dof calm {calm:.4f}, 3dof {bound:.4f}] {'ok' if ok else 'MISMATCH'}"
     )
+
+    # Rail and headwind both lie along world +x, so the flight path must stay in the x-z plane.
+    for case in (TILTED, TILTED_WIND):
+        az = six[case][AZIMUTH]
+        ok = abs(az) <= AZIMUTH_TOL_DEG
+        failed |= not ok
+        print(
+            f"tilt {case.tilt_deg:g} deg, headwind {case.headwind_mps:g} m/s: {AZIMUTH} 6dof {az:.4f} "
+            f"(limit {AZIMUTH_TOL_DEG:g}) {'ok' if ok else 'MISMATCH'}"
+        )
     return 1 if failed else 0
 
 

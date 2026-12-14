@@ -216,6 +216,51 @@ static void test_rail_exit(void)
     CHECK(p.pos_w[2] >= model.rail_length_m);
 }
 
+static void test_rail_exit_tilted(void)
+{
+    double e[3];
+    setup();
+    cfg.rail_tilt_deg    = 10.0;
+    cfg.rail_azimuth_deg = 30.0;
+    plant_init(&p, &cfg);
+    rail_axis(10.0, 30.0, e);
+    double before = 0.0;
+    for (int n = 0; p.on_rail && n < 10000; n++) {
+        before = dvec3_dot(p.pos_w, e);
+        if (!step(ZERO_DELTA, 1)) break;
+    }
+    CHECK(!p.on_rail);
+    CHECK_LT(before, model.rail_length_m);
+    CHECK(dvec3_dot(p.pos_w, e) >= model.rail_length_m);
+    CHECK_NEAR(atan2(p.pos_w[1], p.pos_w[0]), deg(30.0), 1e-9);
+}
+
+/* After burnout the axial drag uses cd_off. */
+static void test_drag_after_burnout(void)
+{
+    setup();
+    const double vel_w[3] = {0.0, 0.0, 100.0};
+    in_flight(vel_w, Q_IDENTITY);
+    CHECK(p.t_s > model.mass[model.n_mass - 1].t_s);
+    CHECK(step(ZERO_DELTA, 1));
+    const double qbar = 0.5 * air_at(model.site_altitude_m + FLIGHT_HEIGHT_M).rho_kgm3 * 100.0 * 100.0;
+    const double drag = qbar * model.ref_area_m2 * model.aero[0].cd_off;
+    CHECK_NEAR(p.diag.specific_force_b[2], -drag / model.mass[model.n_mass - 1].mass_kg, 1e-9);
+}
+
+/* Wind blowing toward world +x: the airframe is pushed downwind and its nose turns into the wind. */
+static void test_wind_direction(void)
+{
+    setup();
+    const double vel_w[3] = {0.0, 0.0, 100.0};
+    cfg.wind_w[0]         = 10.0;
+    in_flight(vel_w, Q_IDENTITY);
+    CHECK(step(ZERO_DELTA, 1));
+    CHECK(p.diag.specific_force_b[0] > 0.0);
+    CHECK(p.diag.moment_b[1] < 0.0); /* rotation about -y tilts body +Z toward -x */
+    CHECK_NEAR(p.diag.alpha_rad, atan2(10.0, 100.0), 1e-12);
+}
+
 /* Body axis 5 deg from the velocity in the world y-z plane: projection of moment_b on the unit
    axis that turns the body axis toward the velocity. */
 static double restoring_moment(double *alpha_rad)
@@ -420,6 +465,9 @@ int main(void)
     test_rail_motion();
     test_rail_holds_without_thrust();
     test_rail_exit();
+    test_rail_exit_tilted();
+    test_drag_after_burnout();
+    test_wind_direction();
     test_weathercock();
     test_canard_crossflow();
     test_pitch_damping();

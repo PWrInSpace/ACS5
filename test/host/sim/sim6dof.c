@@ -61,7 +61,8 @@ typedef struct
 
 typedef struct
 {
-    double rail_exit_t_s, burnout_speed_mps, burnout_air_angle_deg, apogee_m, apogee_t_s;
+    double rail_exit_t_s, burnout_speed_mps, burnout_air_angle_deg, burnout_air_azimuth_deg, apogee_m,
+        apogee_t_s;
 } result_t;
 
 typedef struct
@@ -239,14 +240,15 @@ static bool fly_open_loop(const plant_config_t *cfg, FILE *csv, result_t *r, cha
     plant_t p;
     plant_init(&p, cfg);
     events_t ev = {NAN, NAN, NAN};
-    *r          = (result_t){.burnout_speed_mps = NAN, .burnout_air_angle_deg = NAN};
+    *r = (result_t){.burnout_speed_mps = NAN, .burnout_air_angle_deg = NAN, .burnout_air_azimuth_deg = NAN};
     if (csv) csv_header(csv, false);
     while (!track_events(&ev, &p)) {
         if (p.t_s >= burnout_t_s && isnan(r->burnout_speed_mps)) {
             double v_air[3];
             for (int i = 0; i < 3; i++) v_air[i] = p.vel_w[i] - cfg->wind_w[i];
-            r->burnout_speed_mps     = dvec3_norm(v_air);
-            r->burnout_air_angle_deg = atan2(hypot(v_air[0], v_air[1]), v_air[2]) / SIM_DEG2RAD;
+            r->burnout_speed_mps       = dvec3_norm(v_air);
+            r->burnout_air_angle_deg   = atan2(hypot(v_air[0], v_air[1]), v_air[2]) / SIM_DEG2RAD;
+            r->burnout_air_azimuth_deg = atan2(v_air[1], v_air[0]) / SIM_DEG2RAD;
         }
         if (!plant_tick(&p, cfg, NULL, NULL, csv, err, err_len)) return false;
         if (csv) fputc('\n', csv);
@@ -451,6 +453,7 @@ int main(int argc, char **argv)
         printf("rail_exit_t_s %.6f\n", r.rail_exit_t_s);
         printf("burnout_speed_mps %.6f\n", r.burnout_speed_mps);
         printf("burnout_air_angle_deg %.6f\n", r.burnout_air_angle_deg);
+        printf("burnout_air_azimuth_deg %.6f\n", r.burnout_air_azimuth_deg);
         printf("apogee_m %.6f\n", r.apogee_m);
         printf("apogee_t_s %.6f\n", r.apogee_t_s);
         return 0;
