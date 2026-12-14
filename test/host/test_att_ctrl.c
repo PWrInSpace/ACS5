@@ -101,7 +101,7 @@ static void test_disarm_zeroes_and_rearm_reseeds(void)
     for (int k = 0; k < CANARD_COUNT; k++) CHECK(fins[k] == 0.0f);
     CHECK(c.phase == ATT_CTRL_IDLE);
     CHECK(c.armed_ticks == 0);
-    for (int a = 0; a < 3; a++) CHECK(c.integ[a] == 0.0f && c.filt[a] == 0.0f);
+    for (int a = 0; a < 3; a++) CHECK(c.integ[a] == 0.0f);
     CHECK(c.cfg.kp_att == cfg.kp_att && c.cfg.dt_s == cfg.dt_s);
 
     /* re-armed tilted 5 deg toward world +y: a fresh setpoint from the measured axis */
@@ -246,12 +246,13 @@ static void test_rate_damping_every_axis(void)
         run(&in, 20);
         float u[3], want[CANARD_COUNT];
         for (int a = 0; a < 3; a++) {
+            const float p = cfg.kp_rate[a] * c.gain_scale * -in.rate_b[a];
             if (a == axis) {
-                CHECK(c.filt[a] < 0.0f && c.integ[a] < 0.0f);
+                CHECK(p < 0.0f && c.integ[a] < 0.0f);
             } else {
-                CHECK(c.filt[a] == 0.0f && c.integ[a] == 0.0f);
+                CHECK(p == 0.0f && c.integ[a] == 0.0f);
             }
-            u[a] = c.filt[a] + c.integ[a];
+            u[a] = p + c.integ[a];
         }
         mixer_x(u, cfg.canard_roll_pos_rad, cfg.max_deflection_rad, want);
         for (int i = 0; i < CANARD_COUNT; i++) CHECK_NEAR(fins[i], want[i], 1e-6f);
@@ -263,7 +264,7 @@ static void test_integrator_freezes_on_saturation(void)
     setup();
     att_ctrl_input_t in = nominal_input();
     /* roll error whose first-tick P path alone is twice the canard limit */
-    const float err = 2.0f * cfg.max_deflection_rad / (cfg.p_lpf_alpha * cfg.kp_rate[2]);
+    const float err = 2.0f * cfg.max_deflection_rad / cfg.kp_rate[2];
     in.rate_b[2]    = -err;
     step(&in);
     CHECK(c.mix_scale < 1.0f);
@@ -274,10 +275,10 @@ static void test_integrator_freezes_on_saturation(void)
         CHECK(c.integ[2] == frozen);
     }
 
-    /* an error that unwinds the command still integrates while saturated */
-    in.rate_b[2] = err;
-    step(&in);
+    /* an error that unwinds the command, without reversing it, still integrates while saturated */
     CHECK(c.mix_scale < 1.0f);
+    in.rate_b[2] = 0.5f * frozen / cfg.kp_rate[2];
+    step(&in);
     CHECK(c.integ[2] < frozen);
 }
 
@@ -303,7 +304,7 @@ static float first_step(float qbar_pa, float out[CANARD_COUNT])
     in.rate_b[0]        = 0.1f;
     step(&in);
     memcpy(out, fins, sizeof fins);
-    return c.filt[0];
+    return cfg.kp_rate[0] * c.gain_scale * -in.rate_b[0];
 }
 
 static void test_gain_schedule(void)
@@ -485,7 +486,7 @@ static void test_gyro_and_quaternion_faults(void)
 static void check_state_finite(void)
 {
     CHECK(all_finite(fins, 4));
-    CHECK(all_finite(c.rate_sp, 3) && all_finite(c.filt, 3) && all_finite(c.integ, 3));
+    CHECK(all_finite(c.rate_sp, 3) && all_finite(c.integ, 3));
     CHECK(all_finite(c.sp.s, 2) && all_finite(c.sp.from, 2) && all_finite(c.tilt_meas, 2));
     CHECK(isfinite(c.gain_scale) && isfinite(c.mix_scale));
 }

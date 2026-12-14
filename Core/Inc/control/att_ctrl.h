@@ -44,7 +44,6 @@ typedef struct
     float gain_scale_min, gain_scale_max;
     float
         qbar_floor_pa; /* below: P paths dropped, integrators held (docs/design.md#low-dynamic-pressure-hold) */
-    float p_lpf_alpha;          /* low-pass on the P path */
     float max_deflection_rad;   /* canard hard limit, enforced by the mixer */
     float deflection_slew_rads; /* per-canard slew limit */
 
@@ -82,7 +81,6 @@ typedef struct
     float tilt_meas[2]; /* measured tilt vector, last good quaternion */
     float rate_sp[3];   /* outer-loop output, post-clamp, rad/s */
 
-    float filt[3];               /* low-passed P path */
     float integ[3];              /* rate integrators, deflection units */
     float fin_cmd[CANARD_COUNT]; /* slew-limited canard deflections, rad */
     float mix_scale;             /* mixer scale of the last mixed tick (1 = unsaturated) */

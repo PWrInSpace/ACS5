@@ -1,0 +1,5 @@
+acs5_dispersion 1
+inertia_scale 0.5
+canard_eff_scale 2
+imu_delay_ms 4
+roll_interaction 1

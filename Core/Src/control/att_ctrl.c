@@ -37,7 +37,6 @@ att_ctrl_config_t att_ctrl_config_default(void)
                              .gain_scale_min         = AIRFRAME_GAIN_SCALE_MIN,
                              .gain_scale_max         = AIRFRAME_GAIN_SCALE_MAX,
                              .qbar_floor_pa          = AIRFRAME_QBAR_FLOOR_PA,
-                             .p_lpf_alpha            = AIRFRAME_RATE_P_LPF_ALPHA,
                              .max_deflection_rad     = AIRFRAME_MAX_DEFLECTION_DEG * DEG2RAD,
                              .deflection_slew_rads   = AIRFRAME_CANARD_SLEW_DEGS * DEG2RAD,
                              .abort_debounce_ticks   = (uint16_t)SEC_TO_TICKS(0.016f),
@@ -155,13 +154,12 @@ static void rate_loops(att_ctrl_t *c, const float rate_b[3], float u[3])
     const att_ctrl_config_t *k = &c->cfg;
     for (int a = 0; a < 3; a++) {
         const float err   = c->rate_sp[a] - rate_b[a];
-        const float raw   = k->kp_rate[a] * c->gain_scale * err;
-        c->filt[a]        = k->p_lpf_alpha * raw + (1.0f - k->p_lpf_alpha) * c->filt[a];
-        const bool deeper = c->mix_scale < 1.0f && err * (c->filt[a] + c->integ[a]) > 0.0f;
+        const float p     = k->kp_rate[a] * c->gain_scale * err;
+        const bool deeper = c->mix_scale < 1.0f && err * (p + c->integ[a]) > 0.0f;
         if (!deeper)
             c->integ[a] = clampf(c->integ[a] + k->ki_rate[a] * c->gain_scale * err * k->dt_s,
                                  -k->rate_int_limit_rad, k->rate_int_limit_rad);
-        u[a] = c->filt[a] + c->integ[a];
+        u[a] = p + c->integ[a];
     }
 }
 

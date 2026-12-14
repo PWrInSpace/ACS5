@@ -22,9 +22,8 @@ All airframe-dependent defaults live in `Core/Inc/config/airframe.h`. The curren
 - `AIRFRAME_LAUNCH_CONFIRM_*`: after this long in ACCELERATION, a launch is undone if the barometer climbed less than the baro threshold and the IMU-integrated climb is below the IMU threshold. A launch that stands at that tick is confirmed, which [arming](#arming-trigger) waits for. Burnout is not counted before this point, so every motor flown must burn longer than `AIRFRAME_LAUNCH_CONFIRM_S`.
 - `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG`: direction of the pitch-over as a body azimuth, degrees from +X_b toward +Y_b; `maneuver_dir_w` (`control/tilt_setpoint.c`) maps it to the world-horizontal direction the attitude controller tilts toward.
 - `AIRFRAME_TILT_ANGLE_DEG`, `AIRFRAME_VERTICAL_TIME_S`, `AIRFRAME_TILT_MAX_RATE_DEGS`, `AIRFRAME_TILT_MAX_ACCEL_DEGS2`: the pitch-over profile, see [Maneuver sequence](#maneuver-sequence).
-- `AIRFRAME_ATT_KP`, `AIRFRAME_RATE_KP_PY`, `AIRFRAME_RATE_KI_PY`, `AIRFRAME_RATE_KP_ROLL`, `AIRFRAME_RATE_KI_ROLL`: outer-loop and rate-loop gains of the attitude controller, see [Tilt outer loop](#tilt-outer-loop) and [Rate loops and integrator](#rate-loops-and-integrator). The integral time `kp / ki` is 1 s on every axis; retuning a `KP` must carry its `KI` with it. The roll gains are a fifth of the pitch and yaw gains because the roll inertia is about 1/100 of the transverse inertia.
+- `AIRFRAME_ATT_KP`, `AIRFRAME_RATE_KP_PY`, `AIRFRAME_RATE_KI_PY`, `AIRFRAME_RATE_KP_ROLL`, `AIRFRAME_RATE_KI_ROLL`: outer-loop and rate-loop gains of the attitude controller, see [Tilt outer loop](#tilt-outer-loop), [Rate loops and integrator](#rate-loops-and-integrator) and [Gain tuning](#gain-tuning).
 - `AIRFRAME_ATT_RATE_LIMIT_DEGS`: norm clamp of the outer loop's pitch/yaw rate setpoint, see [Tilt outer loop](#tilt-outer-loop).
-- `AIRFRAME_RATE_P_LPF_ALPHA`: first-order low-pass on each rate loop's proportional path, a per-tick coefficient; 0.30 is a 28 Hz corner at the 500 Hz loop and must be recomputed if the loop rate changes.
 - `AIRFRAME_RATE_INT_LIMIT_DEG`: per-axis integrator clamp of the attitude controller, a deflection; must exceed the deflection that cancels the worst credible trim on that axis.
 - `AIRFRAME_ATT_QBAR_REF_PA`: nominal burnout dynamic pressure, where the attitude gains apply unscaled, see [Scheduling on dynamic pressure](#scheduling-on-dynamic-pressure).
 - `AIRFRAME_GAIN_SCALE_MIN`, `AIRFRAME_GAIN_SCALE_MAX`: clamp of the gain scale `qbar_ref/qbar`.
@@ -103,11 +102,15 @@ The tilt error is the rotation that turns the body axis z_w = q·(0, 0, 1) onto 
 
 ### Rate loops and integrator
 
-Each body axis, X (pitch), Y (yaw) and Z (roll), runs a PI loop on its rate. The proportional term passes a first-order low-pass (`p_lpf_alpha`); the integrator is added after it. The three commands go to the mixer, which scales all four canards by one factor when one would exceed `max_deflection_rad`, keeping the direction of the commanded moment. Each canard is then slew-limited.
+Each body axis, X (pitch), Y (yaw) and Z (roll), runs a PI loop on its rate. The proportional term is not filtered: a low-pass there adds phase lag at the short-period frequency of a light, effective airframe (7 to 9 Hz near burnout), where the servo lag already takes most of the margin. The three commands go to the mixer, which scales all four canards by one factor when one would exceed `max_deflection_rad`, keeping the direction of the commanded moment. Each canard is then slew-limited.
 
 There is no derivative term: differentiating the raw gyro at the loop rate multiplies sensor noise by 1/dt, and the airframe supplies its own rate damping.
 
-The integrator cancels standing trim moments: fin misalignment in roll, thrust misalignment and asymmetric drag in pitch and yaw. It sits outside the low-pass, which would only add lag to the slow path. Its clamp `rate_int_limit_rad` is a deflection, per axis. Integration on an axis stops while the mixer scaled the previous tick's output down and that axis's error has the sign of its command: the canards are at the limit, and accumulating further would only have to unwind later. An error that unwinds the command still integrates.
+The integrator cancels standing trim moments: fin misalignment in roll, thrust misalignment and asymmetric drag in pitch and yaw. Its clamp `rate_int_limit_rad` is a deflection, per axis. Integration on an axis stops while the mixer scaled the previous tick's output down and that axis's error has the sign of its command: the canards are at the limit, and accumulating further would only have to unwind later. An error that unwinds the command still integrates.
+
+### Gain tuning
+
+The airframe is statically stable, so a canard deflection sets an angle of attack (about δ/3.4 at burnout) rather than an angular acceleration, and the attitude turns only as fast as that angle of attack turns the flight path. Below the short-period frequency (about 31 rad/s at burnout on the nominal rocket) the canard-to-rate gain is small, so the rate loops need strong integral action: an integral time `kp / ki` of about 0.05 s in pitch and yaw and 0.025 s in roll. The proportional gain is held down by the light, effective corner of the Monte Carlo (inertia ×0.5, effectiveness ×2), whose short period at 7 to 9 Hz goes unstable with more phase-lagged rate feedback. The gains were chosen by sweeping them on the nominal flight and the corners of [Monte Carlo](#monte-carlo) in `sim6dof`, then on the full Monte Carlo.
 
 ### Scheduling on dynamic pressure
 
@@ -275,7 +278,7 @@ Every run must have the calibration and baro datum before ignition, arm, enter V
 |---|---|
 | inertia | ×0.5 to ×2, log-uniform |
 | static margin | nominal ±1 calibre (CG shift) |
-| canard effectiveness | ×0.5 to ×2, log-uniform |
+| canard effectiveness | ×0.7 to ×2, log-uniform |
 | canard–tail roll interaction k_int | −0.5 to +1 |
 | canard stall angle | 10° to 20° |
 | drag coefficient | ×0.85 to ×1.15 |
@@ -283,7 +286,7 @@ Every run must have the calibration and baro datum before ignition, arm, enter V
 | thrust misalignment | 0 to 0.25°, any azimuth |
 | tail fin cant | ±0.25° |
 | rail tilt | 0 to 10°, any azimuth; any pad roll |
-| steady wind | 0 to 10 m/s from any azimuth; gust RMS 0 to 0.2 of the wind |
+| steady wind | 0 to 7 m/s from any azimuth, the launch wind limit; gust RMS 0 to 0.2 of the wind |
 | raw gyro bias, per axis | ±0.15 °/s, learned on the pad by the estimator |
 | accel noise | ×1 to ×3 the bench value |
 | IMU delay | 0 to 4 ms |

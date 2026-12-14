@@ -50,10 +50,10 @@ def test_sample_is_reproducible_and_in_range() -> None:
     draws = [mc.sample(rng) for _ in range(2000)]
     for key, lo, hi in (
         ("inertia_scale", 0.5, 2.0),
-        ("canard_eff_scale", 0.5, 2.0),
+        ("canard_eff_scale", 0.7, 2.0),
         ("stability_shift_cal", -1.0, 1.0),
         ("roll_interaction", -0.5, 1.0),
-        ("wind_mps", 0.0, 10.0),
+        ("wind_mps", 0.0, 7.0),
         ("rail_tilt_deg", 0.0, 10.0),
         ("imu_delay_ms", 0.0, 4.0),
         ("canard_stall_deg", 10.0, 20.0),

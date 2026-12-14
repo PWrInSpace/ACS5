@@ -26,12 +26,11 @@
 #define AIRFRAME_TILT_MAX_ACCEL_DEGS2 160.0f
 #define AIRFRAME_ATT_KP               4.0f   /* 1/s */
 #define AIRFRAME_ATT_RATE_LIMIT_DEGS  120.0f /* pitch/yaw rate setpoint norm clamp */
-#define AIRFRAME_RATE_KP_PY           0.05f  /* pitch and yaw (body X, Y) */
-#define AIRFRAME_RATE_KI_PY           0.05f  /* integral time KP/KI = 1 s; retune together */
-#define AIRFRAME_RATE_KP_ROLL         0.01f
-#define AIRFRAME_RATE_KI_ROLL         0.01f /* integral time KP/KI = 1 s; retune together */
+#define AIRFRAME_RATE_KP_PY           0.07f  /* pitch and yaw (body X, Y) */
+#define AIRFRAME_RATE_KI_PY           1.5f
+#define AIRFRAME_RATE_KP_ROLL         0.005f
+#define AIRFRAME_RATE_KI_ROLL         0.2f
 #define AIRFRAME_RATE_INT_LIMIT_DEG   10.0f
-#define AIRFRAME_RATE_P_LPF_ALPHA     0.30f /* P-path low-pass, ~28 Hz at the 500 Hz loop; retune with the rate */
 #define AIRFRAME_ATT_QBAR_REF_PA      25828.0f /* nominal burnout dynamic pressure, the gains' tuning point */
 #define AIRFRAME_GAIN_SCALE_MIN       0.5f     /* clamp of qbar_ref/qbar */
 #define AIRFRAME_GAIN_SCALE_MAX       50.0f
