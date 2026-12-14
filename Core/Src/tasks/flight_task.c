@@ -24,8 +24,6 @@
 #include "utils/watchdog.h"
 #include "spi.h"
 #include "main.h"
-#include "FreeRTOS.h"
-#include "task.h"
 #include "cmsis_os2.h"
 #include "tim.h"
 #include "usb_device.h"
@@ -80,7 +78,7 @@ static void halt_forever(const char *msg)
 {
     for (;;) {
         USB_PRINTF("[FATAL] %s\r\n", msg);
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        osDelay(1000);
     }
 }
 
@@ -108,6 +106,8 @@ _Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == 
 /* Baro and mag report FAIL until their first sample; codes wait that long out. */
 #define PAD_CODE_GRACE       SEC_TO_TICKS(1.0f)
 #define SENSOR_INIT_ATTEMPTS 3
+/* Lets a terminal attach to the USB CDC port before the boot report. */
+#define BOOT_CONSOLE_WAIT_MS 8000u
 
 /* Rising C-major arpeggio, ~0.7 s. */
 static const BuzzerNote_t STARTUP_CHIME[] = {
@@ -173,7 +173,7 @@ static bool imu_configure(void)
 static bool imu_bring_up(void)
 {
     if (!iim42653_init(&g_imu, &hspi2, IMU_CS_GPIO_Port, IMU_CS_Pin) || !imu_configure()) return false;
-    vTaskDelay(pdMS_TO_TICKS(IIM42653_STARTUP_MS));
+    osDelay(IIM42653_STARTUP_MS);
     return true;
 }
 
@@ -246,7 +246,7 @@ static void sensors_init(void)
         imu_up = imu_bring_up();
         if (!imu_up) {
             USB_PRINTF("[ERROR] IMU bring-up FAILED (attempt %d/%d)\r\n", attempt, SENSOR_INIT_ATTEMPTS);
-            vTaskDelay(pdMS_TO_TICKS(100));
+            osDelay(100);
         }
     }
     if (!imu_up) halt_forever("IMU dead - control loop not started");
@@ -293,7 +293,7 @@ static void actuators_init(void)
     canard_lock_set_us(CANARD_LOCK_US_UNLOCKED);
     osDelay(3000);
     canard_lock_set_us(CANARD_LOCK_US_LOCKED);
-    vTaskDelay(pdMS_TO_TICKS(50));
+    osDelay(50);
 
     servo_bank_t75_arm(&g_servos);
     USB_PRINTF("[OK] Servos armed (neutral), canards locked\r\n");
@@ -644,14 +644,11 @@ void StartFlightTask(void *argument)
 
     g_have_prev_fault = fault_record_take(&g_prev_fault);
     g_safe_mode       = g_have_prev_fault;
-    if (g_safe_mode) {
-        timestamp_init();
+    timestamp_init();
+    if (g_safe_mode)
         actuators_init();
-    } else {
-        vTaskDelay(pdMS_TO_TICKS(5000));
-        timestamp_init();
-        vTaskDelay(pdMS_TO_TICKS(3000));
-    }
+    else
+        osDelay(BOOT_CONSOLE_WAIT_MS);
 
     USB_PRINTF("[BOOT] ACS5 flight task starting\r\n");
     report_previous_fault();
