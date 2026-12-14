@@ -33,7 +33,7 @@ endfunction()
 # The HAL-free firmware modules behind flight_tick, shared by the pipeline test and the simulator.
 set(FLIGHT_CORE_SRC
     flight/flight_core.c flight/flight_sm.c flight/estimator_policy.c flight/arming.c flight/baro_datum.c
-    filter/attitude.c utils/quat.c sensor_drivers/baro/ms5611_math.c
+    filter/attitude.c utils/quat.c sensor_drivers/baro/ms5611_math.c sensor_drivers/mag/mmc5983ma_math.c
     control/qbar.c control/att_ctrl.c control/mixer_x.c control/tilt_setpoint.c control/trapezoid.c)
 list(TRANSFORM FLIGHT_CORE_SRC PREPEND ${SRC}/)
 add_library(flight_core_lib STATIC ${FLIGHT_CORE_SRC})

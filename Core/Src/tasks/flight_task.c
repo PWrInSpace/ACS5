@@ -10,7 +10,6 @@
 #include "flight/flight_core.h"
 #include "flight/flight_sm.h"
 #include "flight/arming.h"
-#include "sensor_drivers/mag/mmc5983ma_math.h"
 #include "sensor_drivers/servos/servo_t75.h"
 #include "sensor_drivers/servos/canard_lock.h"
 #ifdef ACS5_SERVO_BENCH
@@ -57,12 +56,7 @@ static flight_core_t g_core;
 static gnss_fix_t g_gnss;
 static uint32_t g_loop_counter;
 static uint32_t g_imu_fail_streak;
-static float g_mag_ref_ut;
-static uint32_t g_mag_ref_n;
-static uint32_t g_mag_last_ok_ms;
-static bool g_mag_seen;
 static bool g_baro_up;
-static bool g_mag_up;
 static bool g_calib_reported;
 static fault_record_t g_prev_fault;
 static bool g_have_prev_fault;
@@ -100,15 +94,10 @@ _Static_assert(sizeof(((log_record_t *)0)->ctrl_fin_cmd_rad) / sizeof(float) == 
 #define LOG_INTERVAL_STANDBY   SEC_TO_TICKS(0.24f) /* bench-testing rate */
 #define STANDBY_RESET_INTERVAL SEC_TO_TICKS(24.0f)
 #define TELEMETRY_INTERVAL     HZ_TO_TICKS(12.5f)
-/* |B| reference: mean of the first pad samples; later samples must stay within MAG_REF_TOL. */
-#define MAG_REF_SAMPLES 100u
-#define MAG_REF_TOL     0.3f
 /* A brown-out of the IMU alone powers its sensors off; reads then fail forever. */
 #define IMU_REINIT_AFTER SEC_TO_TICKS(0.1f)
 #define IMU_REINIT_EVERY SEC_TO_TICKS(1.0f)
 
-/* A mag that has not produced a plausible sample for this long reports FAIL. */
-#define MAG_HEALTH_MAX_AGE_MS 1000u
 /* Upper bound on waiting for the SD mount before the startup chime decision. */
 #define SD_MOUNT_WAIT_MS 5000u
 /* Kicked once per 2 ms tick; long enough for the slowest pad tick (console bursts). */
@@ -275,10 +264,8 @@ static void sensors_init(void)
                    (unsigned)MMC5983MA_PRODUCT_ID);
     else if (!mmc5983ma_configure(&g_mag, &mag_cfg))
         USB_PRINTF("[ERROR] Mag configure FAILED\r\n");
-    else {
-        g_mag_up = true;
+    else
         USB_PRINTF("[OK] Mag Initialized\r\n");
-    }
 }
 
 /* Servos to neutral and canards locked; halts if PWM cannot start. */
@@ -344,11 +331,10 @@ typedef struct
 
 static pad_health_t pad_health(bool baro_valid)
 {
-    const uint32_t now_ms = osKernelGetTickCount();
     return (pad_health_t){
         .imu  = g_imu_fail_streak == 0u,
         .baro = g_baro_up && baro_valid,
-        .mag  = g_mag_up && g_mag_seen && now_ms - g_mag_last_ok_ms < MAG_HEALTH_MAX_AGE_MS,
+        .mag  = flight_core_health(&g_core).mag,
         .sd   = sd_log_state() == SD_LOG_RUNNING,
     };
 }
@@ -447,26 +433,10 @@ static bool read_imu(void)
     return false;
 }
 
-/* Best-effort: a failed or implausible read leaves the previous sample in place and
- * only drops mag_valid for this tick, which Mahony treats as gyro-only. */
+/* A failed read leaves the previous sample in place; flight_core judges a new one. */
 static bool read_mag(void)
 {
-    if (g_loop_counter % FLIGHT_CORE_MAG_POLL_TICKS != 0 || !mmc5983ma_read(&g_mag, &g_fd.mag_sample))
-        return false;
-
-    /* A nearby magnet or current loop shifts |B| before it saturates. */
-    bool ok         = true;
-    const float mag = vec3_norm(g_fd.mag_sample.field_ut);
-    if (g_mag_ref_n < MAG_REF_SAMPLES && g_core.sm.state == FLIGHT_STATE_STANDBY)
-        g_mag_ref_ut += (mag - g_mag_ref_ut) / (float)(++g_mag_ref_n);
-    else
-        ok = g_mag_ref_n == MAG_REF_SAMPLES && mmc5983ma_magnitude_plausible(mag, g_mag_ref_ut, MAG_REF_TOL);
-
-    if (ok) {
-        g_mag_last_ok_ms = osKernelGetTickCount();
-        g_mag_seen       = true;
-    }
-    return ok;
+    return g_loop_counter % FLIGHT_CORE_MAG_POLL_TICKS == 0 && mmc5983ma_read(&g_mag, &g_fd.mag_sample);
 }
 
 /* One ms5611_update state per call; true when a sample was published into g_fd this tick. */
@@ -477,9 +447,9 @@ static bool poll_baro(void)
     return ms5611_take(&g_baro, &g_fd.baro_sample);
 }
 
-static flight_core_input_t build_core_input(bool imu_ok, bool mag_ok, bool baro_new)
+static flight_core_input_t build_core_input(bool imu_ok, bool mag_new, bool baro_new)
 {
-    flight_core_input_t in = {.imu_ok = imu_ok, .mag_ok = mag_ok, .baro_new = baro_new};
+    flight_core_input_t in = {.imu_ok = imu_ok, .mag_new = mag_new, .baro_new = baro_new};
     for (int i = 0; i < 3; i++) {
         in.accel_mps2[i] = g_fd.imu_sample.accel_mps2[i];
         in.gyro_rads[i]  = g_fd.imu_sample.gyro_rads[i];
@@ -675,9 +645,9 @@ void StartFlightTask(void *argument)
         const uint32_t body_start = timestamp_cycles();
 
         const bool imu_ok            = read_imu();
-        const bool mag_ok            = read_mag();
+        const bool mag_new           = read_mag();
         const bool baro_new          = poll_baro();
-        const flight_core_input_t in = build_core_input(imu_ok, mag_ok, baro_new);
+        const flight_core_input_t in = build_core_input(imu_ok, mag_new, baro_new);
 
         const flight_state_t prev_state = g_core.sm.state;
         flight_core_output_t out;

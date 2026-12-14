@@ -4,6 +4,7 @@
 #include "control/qbar.h"
 #include "control/tilt_setpoint.h"
 #include "flight/estimator_policy.h"
+#include "sensor_drivers/mag/mmc5983ma_math.h"
 #include "utils/mathx.h"
 
 #include <math.h>
@@ -11,6 +12,11 @@
 /* 5x the worst publish gap (two polls on a temperature cycle); well inside the estimator's baro blends,
  * so a dead part can drag neither pos Z nor, through its frozen velocity, vel Z. */
 #define BARO_MAX_AGE_US 100000u
+/* |B| reference: mean of the first pad samples; later samples must stay within MAG_REF_TOL. */
+#define MAG_REF_SAMPLES 100u
+#define MAG_REF_TOL     0.3f
+/* A mag that has not produced a plausible sample for this long reports FAIL. */
+#define MAG_HEALTH_MAX_AGE_TICKS SEC_TO_TICKS(1.0f)
 
 void flight_core_init(flight_core_t *c)
 {
@@ -24,8 +30,9 @@ void flight_core_init(flight_core_t *c)
     ctrl_arm_init(&c->arm, &arm_cfg);
     const att_ctrl_config_t ctrl_cfg = att_ctrl_config_default();
     att_ctrl_init(&c->ctrl, &ctrl_cfg);
-    c->datum = baro_datum_init();
-    c->pad_q = c->est.q;
+    c->datum              = baro_datum_init();
+    c->pad_q              = c->est.q;
+    c->mag.ticks_since_ok = UINT32_MAX;
 }
 
 void flight_core_inhibit_control(flight_core_t *c) { ctrl_arm_inhibit(&c->arm); }
@@ -55,6 +62,31 @@ static baro_tick_t update_baro(flight_core_t *c, const flight_core_input_t *in)
     return b;
 }
 
+/* A nearby magnet or current loop shifts |B| before it saturates; a rejected sample only drops
+ * mag valid for this tick, which Mahony treats as gyro-only. */
+static void update_mag(flight_core_t *c, const flight_core_input_t *in)
+{
+    flight_core_mag_t *m = &c->mag;
+    m->valid             = false;
+    if (in->mag_new) {
+        const float b = vec3_norm(in->mag_ut);
+        if (m->ref_n < MAG_REF_SAMPLES && c->sm.state == FLIGHT_STATE_STANDBY)
+            m->ref_ut += (b - m->ref_ut) / (float)(++m->ref_n);
+        else
+            m->valid =
+                m->ref_n == MAG_REF_SAMPLES && mmc5983ma_magnitude_plausible(b, m->ref_ut, MAG_REF_TOL);
+    }
+    if (m->valid)
+        m->ticks_since_ok = 0;
+    else if (m->ticks_since_ok < UINT32_MAX)
+        m->ticks_since_ok++;
+}
+
+flight_core_health_t flight_core_health(const flight_core_t *c)
+{
+    return (flight_core_health_t){.mag = c->mag.ticks_since_ok < MAG_HEALTH_MAX_AGE_TICKS};
+}
+
 static attitude_input_t build_est_input(const flight_core_t *c, const flight_core_input_t *in)
 {
     attitude_input_t e = {0};
@@ -64,7 +96,7 @@ static attitude_input_t build_est_input(const flight_core_t *c, const flight_cor
         e.mag_ut[i]     = in->mag_ut[i];
     }
     e.imu_valid                   = in->imu_ok;
-    e.mag_valid                   = in->mag_ok;
+    e.mag_valid                   = c->mag.valid;
     const estimator_gates_t gates = estimator_gates(c->sm.state, c->est.calib.done);
     e.corrections_inhibited       = gates.corrections_inhibited;
     e.collecting_calib            = gates.collecting_calib;
@@ -106,6 +138,7 @@ static void update_maneuver_dir(flight_core_t *c, flight_state_t prev_state)
 void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_output_t *out)
 {
     const baro_tick_t baro = update_baro(c, in);
+    update_mag(c, in);
 
     const attitude_input_t est_in = build_est_input(c, in);
     attitude_update(&c->est, &est_in);

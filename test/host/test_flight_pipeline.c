@@ -44,6 +44,8 @@ typedef struct
     bool fins_moved;              /* a nonzero canard command on some tick */
     bool imu_dead;                /* feed imu_ok = false */
     bool baro_dead;               /* publish no more baro samples */
+    bool mag_on;                  /* feed mag_ut on every magnetometer poll */
+    float mag_ut[3];              /* body-frame field fed while mag_on */
 } sim_t;
 
 static void sim_init(sim_t *s)
@@ -72,6 +74,10 @@ static void tick(sim_t *s, float sf_z, float rate_z)
     flight_core_input_t in = {.imu_ok = !s->imu_dead};
     in.accel_mps2[2]       = sf_z;
     in.gyro_rads[2]        = rate_z;
+    if (s->mag_on && s->k % (int)FLIGHT_CORE_MAG_POLL_TICKS == 0) {
+        in.mag_new = true;
+        for (int i = 0; i < 3; i++) in.mag_ut[i] = s->mag_ut[i];
+    }
     if (s->k % BARO_EVERY == 0 && !s->baro_dead) {
         in.baro_new         = true;
         in.baro_pressure_pa = isa_pressure(s->h);
@@ -275,6 +281,34 @@ static void test_inhibited_core_keeps_canards_neutral_and_locked(void)
     CHECK(s->c.ctrl.phase == ATT_CTRL_IDLE);
 }
 
+/* The pad |B| becomes the reference; a field far off it is withheld from the estimator and reported FAIL. */
+static void test_mag_gate_learns_the_pad_field_and_rejects_a_shifted_one(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    s->mag_on    = true;
+    s->mag_ut[0] = 20.0f;
+    s->mag_ut[2] = -40.0f;
+    CHECK(!flight_core_health(&s->c).mag);
+
+    pad(s, PAD_S, 0.0f);
+    CHECK_NEAR(s->c.mag.ref_ut, hypotf(20.0f, 40.0f), 1e-3f);
+    CHECK(s->c.mag.ticks_since_ok < FLIGHT_CORE_MAG_POLL_TICKS);
+    CHECK(flight_core_health(&s->c).mag);
+
+    for (int i = 0; i < 3; i++) s->mag_ut[i] *= 1.5f;
+    pad(s, 0.5f, 0.0f);
+    CHECK(s->c.mag.ticks_since_ok >= SEC_TO_TICKS(0.5f) - FLIGHT_CORE_MAG_POLL_TICKS);
+    CHECK(flight_core_health(&s->c).mag);
+    pad(s, 0.6f, 0.0f);
+    CHECK(!flight_core_health(&s->c).mag);
+
+    for (int i = 0; i < 3; i++) s->mag_ut[i] /= 1.5f;
+    pad(s, 0.1f, 0.0f);
+    CHECK(s->c.mag.ticks_since_ok < FLIGHT_CORE_MAG_POLL_TICKS);
+    CHECK(flight_core_health(&s->c).mag);
+}
+
 static float azimuth_deg(const float d[2]) { return atan2f(d[1], d[0]) * RAD2DEG; }
 
 static void test_direction_latched_from_pad(void)
@@ -321,5 +355,6 @@ int main(void)
     test_imu_loss_in_boost_reaches_falling_on_baro();
     test_direction_latched_from_pad();
     test_inhibited_core_keeps_canards_neutral_and_locked();
+    test_mag_gate_learns_the_pad_field_and_rejects_a_shifted_one();
     return test_report("flight_pipeline");
 }

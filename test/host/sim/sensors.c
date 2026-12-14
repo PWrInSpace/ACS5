@@ -113,7 +113,7 @@ void sensors_sample(sensors_t *s, const plant_t *p, double site_altitude_m, uint
 
     const bool mag_poll = tick % FLIGHT_CORE_MAG_POLL_TICKS == 0u;
     if (mag_poll) sample_mag(s, p);
-    out->mag_ok = mag_poll;
+    out->mag_new = mag_poll;
     memcpy(out->mag_ut, s->mag_ut, sizeof out->mag_ut);
 
     out->baro_new = tick % FLIGHT_CORE_BARO_POLL_TICKS == 0u && tick < s->cfg.baro_fail_tick &&
