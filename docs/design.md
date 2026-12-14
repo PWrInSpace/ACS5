@@ -251,7 +251,9 @@ The closed loop does not model the IMU filter bandwidth and aliasing, sensor sca
 
 The metrics (`test/host/sim/metrics.c`) are measured on the plant's attitude, so estimator error counts against the controller. The commanded direction is computed from the plant, not taken from `dir_w`: `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG` made world-horizontal at the plant attitude on the rail at ignition; a wrong mapping in `maneuver_dir_w` shows up as a direction error. Definitions and thresholds are in [Acceptance](#acceptance).
 
-`--check-nominal` exits 3 unless the [nominal criteria](#acceptance) hold, `--check-dispersed` unless the per-run criteria of the [Monte Carlo](#monte-carlo) hold. `ctest` runs the nominal flight on one seed, the dispersion files of `test/host/sim/scenarios/` (the slow, fast and windy corners and a barometer lost in TILT) with `--check-dispersed`, and the 500-run Monte Carlo gate. Other exit codes: 1 for a usage, `.aero`, dispersion or CSV file error, 2 for a plant error.
+`--check-nominal` exits 1 unless the [nominal criteria](#acceptance) hold, `--check-dispersed` unless the per-run criteria of the [Monte Carlo](#monte-carlo) hold. `ctest` runs the nominal flight on one seed, the dispersion files of `test/host/sim/scenarios/` (the slow, fast and windy corners and a barometer lost in TILT) with `--check-dispersed`, and the 500-run Monte Carlo gate. Other exit codes: 2 for a usage, `.aero`, dispersion or CSV file error, 3 for a plant error.
+
+`--csv` writes one row per control tick (open loop: per tick from ignition). Plant truth: `t_s`, `pos_{x,y,z}_m` (world, pad origin, up), `vel_{x,y,z}_mps`, `q_w` … `q_z` (body → world), `ang_vel_{x,y,z}_dps` (body), `mach`, `qbar_pa`, `alpha_deg` (total angle of attack), `canard_{0..3}_deg` (horn deflection). Closed loop adds the flight software's `fin_cmd_{0..3}_deg`, `state`, `ctrl_arm`, `ctrl_phase` (names as in the [flight log CSV](log_format.md#csv-columns)) and the estimator's `est_q_w` … `est_q_z`.
 
 ### Acceptance
 

@@ -62,6 +62,10 @@ REQUIRED: Final[Mapping[str, float]] = {
     "gyro_bias": 1.0,
 }
 MIN_RUNS: Final = 500
+SHOWN_FAILED_RUNS: Final = 10
+SIM_CHECK_FAILED: Final = 1
+SIM_INPUT_ERROR: Final = 2
+SIM_PLANT_ERROR: Final = 3
 GUST_FRACTION = _uniform(0.0, 0.2)
 ROLL_REPORT_DPS = 30.0  # reported, not gated: the Monte Carlo table has no roll criterion
 
@@ -138,23 +142,23 @@ class Report:
     roll_above_share: float
 
     @property
-    def enough_runs(self) -> bool:
+    def gated(self) -> bool:
         return len(self.runs) >= MIN_RUNS
 
     @property
     def ok(self) -> bool:
-        return not self.failed and self.enough_runs
+        return not self.failed
 
 
 def evaluate(runs: Sequence[Run]) -> Report:
-    """Shares of runs passing each criterion against REQUIRED; a run stopped by a plant error (exit 2)
-    fails them all, any other exit but 0 and 3 is an error."""
+    """Shares of runs passing each criterion against REQUIRED; a run stopped by a plant error fails them
+    all, an input error or an unknown exit status is an error."""
     if not runs:
         raise AeroError("no runs")
     for run in runs:
-        if run.returncode not in (0, 2, 3):
+        if run.returncode not in (0, SIM_CHECK_FAILED, SIM_PLANT_ERROR):
             raise AeroError(f"run {run.index}: sim6dof exit {run.returncode}: {run.stderr.strip()}")
-        if run.returncode in (0, 3):
+        if run.returncode != SIM_PLANT_ERROR:
             missing = [c for c in REQUIRED if f"pass_{c}" not in run.values]
             if missing:
                 raise AeroError(f"run {run.index}: sim6dof reported no pass_ line for {', '.join(missing)}")
@@ -197,13 +201,16 @@ def format_report(report: Report) -> str:
     bad = [r for r in report.runs if r.returncode != 0]
     if bad:
         lines.append(f"{len(bad)} runs did not pass every criterion:")
-        for r in bad:
+        for r in bad[:SHOWN_FAILED_RUNS]:
             lines.append(f"  run {r.index} (exit {r.returncode}): {' '.join(r.command)}")
             lines.extend(f"    {reason}" for reason in r.stderr.splitlines())
+        if len(bad) > SHOWN_FAILED_RUNS:
+            lines.append(f"  ... {len(bad) - SHOWN_FAILED_RUNS} more in results.csv")
     lines.extend(f"FAILED: {reason}" for reason in report.failed)
-    if not report.enough_runs:
-        lines.append(f"FAILED: {len(report.runs)} runs, at least {MIN_RUNS} required")
-    if report.ok:
+    if not report.gated:
+        verdict = "shares within the table" if report.ok else "shares below the table"
+        lines.append(f"exploratory: {len(report.runs)} runs, not gated (the gate needs {MIN_RUNS}); {verdict}")
+    elif report.ok:
         lines.append("Monte Carlo passed")
     return "\n".join(lines)
 
@@ -213,6 +220,10 @@ def run_monte_carlo(sim: Path, aero: Path, *, runs: int, seed: int, out: Path, j
     the dispersion files of failed runs there."""
     if runs < 1:
         raise AeroError(f"runs {runs}: at least 1")
+    if not (sim.is_file() and os.access(sim, os.X_OK)):
+        raise AeroError(f"{sim}: not an executable sim6dof (build it with the host preset)")
+    if not aero.is_file():
+        raise AeroError(f"{aero}: no such .aero model (write it with acs5-aero build)")
     out.mkdir(parents=True, exist_ok=True)
     for stale in out.glob("run_*.disp"):
         stale.unlink()

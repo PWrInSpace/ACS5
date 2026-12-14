@@ -17,6 +17,7 @@
 #include "config/airframe.h"
 #include "criteria.h"
 #include "dispersion.h"
+#include "flight/arming.h"
 #include "flight/flight_core.h"
 #include "gust.h"
 #include "metrics.h"
@@ -36,9 +37,9 @@
 /* Exit codes; EXIT_INPUT: usage, .aero or dispersion load, or CSV file error. */
 enum
 {
-    EXIT_INPUT = 1,
-    EXIT_PLANT = 2,
-    EXIT_CHECK = 3
+    EXIT_CHECK = 1,
+    EXIT_INPUT = 2,
+    EXIT_PLANT = 3
 };
 
 static const double ZERO_DELTA[4] = {0.0};
@@ -108,14 +109,14 @@ static const char HELP[] =
     "  --closed-loop        flight_tick on the sensor and servo models, 30 s pad phase first\n"
     "  --dispersion <file>  departures from the nominal run (docs/dispersion_format.md), default none\n"
     "  --seed N             closed loop: sensor noise seed, default 1\n"
-    "  --check-nominal      closed loop: exit 3 unless the nominal acceptance criteria hold "
+    "  --check-nominal      closed loop: exit 1 unless the nominal acceptance criteria hold "
     "(docs/design.md)\n"
     "  --check-dispersed    closed loop: print pass_<criterion> 0|1 for the per-run Monte Carlo criteria, "
-    "exit 3 unless all hold\n"
-    "  --csv <file>         per-tick trace\n"
+    "exit 1 unless all hold\n"
+    "  --csv <file>         per-tick trace (columns: docs/design.md#host-tests-and-simulator)\n"
     "\n"
-    "Prints one \"key value\" result per line. Exit codes: 0 ok, 1 input error, 2 plant error, 3 check "
-    "failed.\n";
+    "Prints one \"key value\" result per line. Exit codes: 0 ok, 1 check failed, 2 usage or input error, "
+    "3 plant error.\n";
 
 /* Reports an option error with the usage on stderr; returns EXIT_INPUT. */
 __attribute__((format(printf, 1, 2))) static int usage_error(const char *fmt, ...)
@@ -191,11 +192,11 @@ static int parse_options(int argc, char **argv, options_t *o)
 static void csv_header(FILE *f, bool closed_loop)
 {
     fputs("t_s,pos_x_m,pos_y_m,pos_z_m,vel_x_mps,vel_y_mps,vel_z_mps,q_w,q_x,q_y,q_z,"
-          "w_x_rads,w_y_rads,w_z_rads,mach,qbar_pa,alpha_rad,"
-          "delta_0_rad,delta_1_rad,delta_2_rad,delta_3_rad",
+          "ang_vel_x_dps,ang_vel_y_dps,ang_vel_z_dps,mach,qbar_pa,alpha_deg,"
+          "canard_0_deg,canard_1_deg,canard_2_deg,canard_3_deg",
           f);
     if (closed_loop)
-        fputs(",cmd_0_rad,cmd_1_rad,cmd_2_rad,cmd_3_rad,flight_state,ctrl_arm,ctrl_phase,"
+        fputs(",fin_cmd_0_deg,fin_cmd_1_deg,fin_cmd_2_deg,fin_cmd_3_deg,state,ctrl_arm,ctrl_phase,"
               "est_q_w,est_q_x,est_q_y,est_q_z",
               f);
     fputc('\n', f);
@@ -209,16 +210,19 @@ static void csv_row(FILE *f, double t, const plant_t *s, const plant_diag_t *d, 
             "%.3f,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,"
             "%.9g,%.9g,%.9g,%.9g",
             t, s->pos_w[0], s->pos_w[1], s->pos_w[2], s->vel_w[0], s->vel_w[1], s->vel_w[2], s->q.w, s->q.x,
-            s->q.y, s->q.z, s->w_b[0], s->w_b[1], s->w_b[2], d->mach, d->qbar_pa, d->alpha_rad, delta[0],
-            delta[1], delta[2], delta[3]);
+            s->q.y, s->q.z, s->w_b[0] / SIM_DEG2RAD, s->w_b[1] / SIM_DEG2RAD, s->w_b[2] / SIM_DEG2RAD,
+            d->mach, d->qbar_pa, d->alpha_rad / SIM_DEG2RAD, delta[0] / SIM_DEG2RAD, delta[1] / SIM_DEG2RAD,
+            delta[2] / SIM_DEG2RAD, delta[3] / SIM_DEG2RAD);
 }
 
 /* The closed-loop columns of one row and its line end. */
 static void csv_closed_loop_cols(FILE *f, const flight_core_t *c, const flight_core_output_t *out)
 {
-    fprintf(f, ",%.9g,%.9g,%.9g,%.9g,%d,%d,%d,%.9g,%.9g,%.9g,%.9g\n", out->fin_cmd_rad[0],
-            out->fin_cmd_rad[1], out->fin_cmd_rad[2], out->fin_cmd_rad[3], (int)c->sm.state,
-            (int)c->arm.state, (int)c->ctrl.phase, c->est.q.w, c->est.q.x, c->est.q.y, c->est.q.z);
+    fprintf(f, ",%.9g,%.9g,%.9g,%.9g,%s,%s,%s,%.9g,%.9g,%.9g,%.9g\n", out->fin_cmd_rad[0] / SIM_DEG2RAD,
+            out->fin_cmd_rad[1] / SIM_DEG2RAD, out->fin_cmd_rad[2] / SIM_DEG2RAD,
+            out->fin_cmd_rad[3] / SIM_DEG2RAD, flight_state_name(c->sm.state),
+            ctrl_arm_state_name(c->arm.state), att_ctrl_phase_name(c->ctrl.phase), c->est.q.w, c->est.q.x,
+            c->est.q.y, c->est.q.z);
 }
 
 /* Records the events reached by the state p at its time; true once past apogee. */
@@ -391,6 +395,9 @@ int main(int argc, char **argv)
     char err[256];
     if (!aero_load(o.aero_path, &model, err, sizeof err)) {
         fprintf(stderr, "sim6dof: %s: %s\n", o.aero_path, err);
+        if (strstr(err, "unsupported format version"))
+            fprintf(stderr, "sim6dof: regenerate it with: acs5-aero build <rocket.toml> -o %s\n",
+                    o.aero_path);
         return EXIT_INPUT;
     }
     if (o.mode == MODE_CLOSED_LOOP &&

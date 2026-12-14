@@ -280,7 +280,7 @@ Without the jar these tests are skipped.
 
 ```bash
 build/host-tests/test/host/sim6dof --aero build/aero/nominal.aero --closed-loop --check-nominal
-build/host-tests/test/host/sim6dof --help      # options and exit codes
+build/host-tests/test/host/sim6dof --help      # options and exit codes (0 ok, 1 check failed, 2 input error, 3 plant error)
 ```
 
 `--closed-loop` runs `flight_tick` on modelled sensors and servos; `--open-loop`
@@ -288,12 +288,12 @@ holds the canards at zero. Model, outputs and acceptance criteria:
 [docs/design.md](docs/design.md#host-tests-and-simulator). The Monte Carlo:
 
 ```bash
-uv run --project tools/aero acs5-aero mc --sim build/host-tests/test/host/sim6dof \
-    --aero build/aero/nominal.aero --out build/mc
+uv run --project tools/aero acs5-aero mc --aero build/aero/nominal.aero
 ```
 
-It exits 1 when a share falls below the acceptance table or fewer than 500 runs
-were flown. `build/mc/results.csv` holds every run's outputs and its drawn
+`--sim` defaults to `build/host-tests/test/host/sim6dof` and `-o` to `build/mc`. It exits 1
+when a share falls below the acceptance table; with fewer than 500 runs (`--runs`) the
+result is exploratory and not gated. `build/mc/results.csv` holds every run's outputs and its drawn
 dispersion (`disp_*` columns); the `.disp` files of failed runs stay next to it.
 
 ## Changing the CubeMX configuration

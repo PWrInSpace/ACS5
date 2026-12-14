@@ -84,8 +84,33 @@ version 5 only and names the version it found in a file of older records.
 | 246 | u32 | `gnss_errors` | GNSS bring-up failures, silence re-inits and UART receive errors so far |
 | 250 | u32 | `crc32` | CRC-32 (zlib) over bytes 0–249 |
 
-The CSV from the decoder names `state`, `ctrl_phase` and `ctrl_arm`, and converts angles
-and rates to degrees (`tilt_sp_*_deg`, `tilt_meas_*_deg`, `rate_sp_*_dps`, `fin_cmd_*_deg`,
-`ang_vel_*_dps`, `gyro_raw_*_dps`). After `q_w` … `q_z` it adds the ZYX Euler angles
-`eul_x_deg`, `eul_y_deg`, `eul_z_deg` (`eul_z` about body Z, the airframe roll axis) and
-`roll_twist_deg`, the twist of the attitude about body Z. Other columns keep the units above.
+## CSV columns
+
+`tools/decode_log.py` writes one row per record. Column names end in their unit.
+
+| Columns | Record field | Unit / meaning |
+|---|---|---|
+| `seq`, `boot_id`, `tick_ms` | same | as above |
+| `t_s` | `tick_ms` | s |
+| `state` | `flight_state` | `STANDBY`, `ACCEL`, `FREE_FLT`, `FALLING`, `RECOVERY` |
+| `ctrl_phase`, `ctrl_arm` | same | phase and arm-state names as above |
+| `gnss_fix`, `accel_clipped`, `gyro_clipped_x/y/z`, `rate_fresh`, `lock_open`, `launch_confirmed` | `flags` bits 0–7 | 0 / 1 |
+| `pos_{x,y,z}_m`, `vel_{x,y,z}_mps`, `acc_{x,y,z}_mps2` | `pos_m`, `vel_mps`, `acc_mps2` | m, m/s, m/s² |
+| `q_w`, `q_x`, `q_y`, `q_z` | `q` | |
+| `eul_{x,y,z}_deg` | from `q` | ZYX Euler angles, deg; `eul_z` about body Z, the airframe roll axis |
+| `roll_twist_deg` | from `q` | twist of the attitude about body Z, deg |
+| `ang_vel_{x,y,z}_dps` | `ang_vel_rads` | deg/s |
+| `accel_raw_{x,y,z}_mps2`, `gyro_raw_{x,y,z}_dps`, `mag_raw_{x,y,z}_ut` | `*_raw_*` | m/s², deg/s, µT |
+| `baro_alt_m`, `baro_press_pa`, `baro_temp_c` | same | m, Pa, °C |
+| `tilt_sp_{x,y}_deg`, `tilt_meas_{x,y}_deg` | `ctrl_tilt_sp_rad`, `ctrl_tilt_meas_rad` | deg |
+| `rate_sp_{x,y,z}_dps` | `ctrl_rate_sp_rads` | deg/s |
+| `fin_cmd_{0..3}_deg` | `ctrl_fin_cmd_rad` | deg |
+| `fin_us_{0..3}` | `ctrl_fin_us` | µs |
+| `qbar_pa` | same | Pa |
+| `gnss_sv`, `false_launches` | `gnss_num_sv`, `false_launch_count` | count |
+| `gnss_{n,e,d}_m`, `gnss_{vn,ve,vd}_mps` | `gnss_ned_m`, `gnss_vel_ned_mps` | m, m/s |
+| `gnss_lat_1e7`, `gnss_lon_1e7`, `gnss_h_msl_mm` | same | deg × 1e7, mm |
+| `gyro_bias_n`, `log_dropped`, `log_errors`, `spi_errors`, `gnss_errors` | same | count |
+
+The simulator's `--csv` trace (`sim6dof`) uses the same names and units for the quantities both
+files carry; its truth columns are listed in `docs/design.md#host-tests-and-simulator`.

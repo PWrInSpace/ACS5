@@ -14,6 +14,9 @@ from acs5_aero.mc import MIN_RUNS, format_report, run_monte_carlo
 from acs5_aero.motor import Motor, load_rasp
 from acs5_aero.rocket import Rocket, load_rocket
 
+DEFAULT_SIM = Path("build/host-tests/test/host/sim6dof")
+DEFAULT_MC_OUTPUT = Path("build/mc")
+
 
 def _value(value: float, spec: str, unit: str = "") -> str:
     return "n/a" if math.isnan(value) else f"{value:{spec}}{unit}"
@@ -103,22 +106,26 @@ def _report(args: argparse.Namespace) -> int:
     return 1 if report.failures else 0
 
 
-def _count(text: str) -> int:
-    value = int(text)
-    if value < 1:
-        raise argparse.ArgumentTypeError(f"{value}: must be at least 1")
+def _integer(text: str, minimum: int) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not an integer") from None
+    if value < minimum:
+        raise argparse.ArgumentTypeError(f"{value}: must be at least {minimum}")
     return value
+
+
+def _count(text: str) -> int:
+    return _integer(text, 1)
 
 
 def _seed(text: str) -> int:
-    value = int(text)
-    if value < 0:
-        raise argparse.ArgumentTypeError(f"{value}: must not be negative")
-    return value
+    return _integer(text, 0)
 
 
 def _mc(args: argparse.Namespace) -> int:
-    report = run_monte_carlo(args.sim, args.aero, runs=args.runs, seed=args.seed, out=args.out, jobs=args.jobs)
+    report = run_monte_carlo(args.sim, args.aero, runs=args.runs, seed=args.seed, out=args.output, jobs=args.jobs)
     print(format_report(report))
     return 0 if report.ok else 1
 
@@ -154,14 +161,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         "mc",
         help="run the closed-loop Monte Carlo and check the acceptance table",
         description="Fly sim6dof over random dispersions and check the Monte Carlo acceptance table; "
-        "exit 1 when it fails.",
+        f"exit 1 when a share falls below it. Fewer than {MIN_RUNS} runs are exploratory: reported, not gated.",
     )
-    mc.add_argument("--sim", type=Path, required=True, help="sim6dof executable")
+    mc.add_argument("--sim", type=Path, default=DEFAULT_SIM, help=f"sim6dof executable (default {DEFAULT_SIM})")
     mc.add_argument("--aero", type=Path, required=True, help="nominal .aero model")
-    mc.add_argument("--runs", type=_count, default=MIN_RUNS, help=f"number of runs (default {MIN_RUNS})")
-    mc.add_argument("--seed", type=_seed, default=1, help="Monte Carlo seed (default 1)")
-    mc.add_argument("--out", type=Path, required=True, help="directory for results.csv and failed runs")
-    mc.add_argument("--jobs", type=_count, help="parallel runs (default: CPU count)")
+    mc.add_argument("--runs", type=_count, default=MIN_RUNS, metavar="N", help=f"number of runs (default {MIN_RUNS})")
+    mc.add_argument("--seed", type=_seed, default=1, metavar="N", help="Monte Carlo seed (default 1)")
+    mc.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=DEFAULT_MC_OUTPUT,
+        help=f"directory for results.csv and failed runs (default {DEFAULT_MC_OUTPUT})",
+    )
+    mc.add_argument("--jobs", type=_count, metavar="N", help="parallel runs (default: CPU count)")
     mc.set_defaults(run=_mc)
     args = parser.parse_args(argv)
     run: Callable[[argparse.Namespace], int] = args.run

@@ -34,7 +34,7 @@ _ = list(decode_log.decode(buf, full_stats))
 assert full_stats.foreign_records == 2, full_stats
 assert all(r["boot_id"] == 0xB0070001 for r in rows)
 assert [r["seq"] for r in rows] == [0, 1, 3]
-assert [r["pos_z"] for r in rows] == [100.0, 101.0, 102.0]
+assert [r["pos_z_m"] for r in rows] == [100.0, 101.0, 102.0]
 assert all(r["state"] == "FREE_FLT" and r["gnss_fix"] == 1 and r["rate_fresh"] == 1 for r in rows)
 assert all(
     abs(r["eul_z_deg"] - math.degrees(0.5)) < 1e-4
@@ -56,7 +56,7 @@ for axis, column in ((1, "eul_x_deg"), (2, "eul_y_deg")):
     )
     assert abs(cells[column] - math.degrees(0.25)) < 1e-9 and abs(cells["roll_twist_deg"]) < 1e-9, cells
 assert rows[0]["gnss_lat_1e7"] == 521234567 and rows[0]["gyro_bias_n"] == 12345
-assert rows[2]["log_dropped"] == 1 and rows[2]["tick_ms"] == 1016
+assert rows[2]["log_dropped"] == 1 and rows[2]["tick_ms"] == 1016 and rows[2]["t_s"] == 1.016
 assert [r["spi_errors"] for r in rows] == [3, 4, 5] and rows[0]["gnss_errors"] == 70000
 assert all(r["ctrl_phase"] == "HOLD" and r["lock_open"] == 1 for r in rows)
 assert [r["launch_confirmed"] for r in rows] == [0, 1, 1]
@@ -76,18 +76,18 @@ for col, rad in (
     assert all(abs(r[col] - math.degrees(rad)) < 1e-4 for r in rows), col
 assert [r["fin_us_0"] for r in rows] == [1500, 1501, 1502]
 assert (rows[0]["fin_us_1"], rows[0]["fin_us_2"], rows[0]["fin_us_3"]) == (1400, 1600, 1550)
-assert all(r["qbar"] == 12345.5 for r in rows)
+assert all(r["qbar_pa"] == 12345.5 for r in rows)
 assert all(r["ctrl_arm"] == "SPENT" and r["gnss_sv"] == 9 and r["false_launches"] == 1 for r in rows)
-assert all((r["pos_x"], r["pos_y"]) == (-1.5, 2.5) for r in rows)
+assert all((r["pos_x_m"], r["pos_y_m"]) == (-1.5, 2.5) for r in rows)
 assert all(r["gnss_lon_1e7"] == 170000001 and r["gnss_h_msl_mm"] == 123456 and r["log_errors"] == 4 for r in rows)
 for cols, base in (
-    (("vel_x", "vel_y", "vel_z"), 10.5),
-    (("acc_x", "acc_y", "acc_z"), 20.5),
-    (("accel_raw_x", "accel_raw_y", "accel_raw_z"), 40.5),
-    (("mag_raw_x", "mag_raw_y", "mag_raw_z"), 60.5),
-    (("baro_alt", "baro_press", "baro_temp"), 70.5),
+    (("vel_x_mps", "vel_y_mps", "vel_z_mps"), 10.5),
+    (("acc_x_mps2", "acc_y_mps2", "acc_z_mps2"), 20.5),
+    (("accel_raw_x_mps2", "accel_raw_y_mps2", "accel_raw_z_mps2"), 40.5),
+    (("mag_raw_x_ut", "mag_raw_y_ut", "mag_raw_z_ut"), 60.5),
+    (("baro_alt_m", "baro_press_pa", "baro_temp_c"), 70.5),
     (("gnss_n_m", "gnss_e_m", "gnss_d_m"), 80.5),
-    (("gnss_vn", "gnss_ve", "gnss_vd"), 90.5),
+    (("gnss_vn_mps", "gnss_ve_mps", "gnss_vd_mps"), 90.5),
 ):
     assert all([r[c] for c in cols] == [base, base + 1, base + 2] for r in rows), cols
 for cols, base in (

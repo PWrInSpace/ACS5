@@ -127,5 +127,5 @@ foreach(scenario slow fast windy baro_fail_tilt)
 endforeach()
 acs5_aero_test(sim_monte_carlo
     ${AERO_RUN} acs5-aero mc --sim $<TARGET_FILE:sim6dof> --aero ${NOMINAL_AERO}
-    --runs 500 --seed 1 --out ${CMAKE_CURRENT_BINARY_DIR}/monte_carlo)
+    --runs 500 --seed 1 -o ${CMAKE_CURRENT_BINARY_DIR}/monte_carlo)
 set_tests_properties(sim_monte_carlo PROPERTIES TIMEOUT 900 LABELS slow)
