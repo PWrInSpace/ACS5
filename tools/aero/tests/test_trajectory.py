@@ -43,7 +43,7 @@ def test_vacuum_constant_thrust_matches_closed_form(simple_rocket: Rocket, monke
     tr = fly(simple_rocket, motor)
 
     site = simple_rocket.launch.site_altitude_m
-    assert tr.speed_ms[tr.burnout_index] == pytest.approx(v_bo, rel=1e-3)
+    assert tr.speed_mps[tr.burnout_index] == pytest.approx(v_bo, rel=1e-3)
     assert tr.altitude_m[tr.apogee_index] - site == pytest.approx(apogee, rel=1e-3)
 
 
@@ -51,7 +51,7 @@ def test_k360_burnout_and_apogee(k360_flight: tuple[Rocket, Motor, Trajectory]) 
     _, motor, tr = k360_flight
     dt = trajectory.DT_S
     assert tr.t_s[tr.burnout_index] == pytest.approx(motor.burn_time_s, abs=dt * 1.001)
-    assert tr.t_s[int(np.argmax(tr.speed_ms))] == pytest.approx(motor.burn_time_s, abs=0.2)
+    assert tr.t_s[int(np.argmax(tr.speed_mps))] == pytest.approx(motor.burn_time_s, abs=0.2)
     assert tr.altitude_m[tr.apogee_index] > tr.altitude_m[tr.burnout_index]
     assert tr.apogee_index == len(tr.t_s) - 1
     assert np.max(tr.mach) <= 0.8
@@ -63,14 +63,14 @@ def test_vertical_no_wind_air_angle_is_zero(k360_flight: tuple[Rocket, Motor, Tr
 
 
 def test_tilt_and_headwind_air_angle_at_burnout_exceeds_tilt(simple_rocket: Rocket, k360: Motor) -> None:
-    tr = fly(simple_rocket, k360, launch_tilt_deg=10.0, wind_ms=10.0)
+    tr = fly(simple_rocket, k360, launch_tilt_deg=10.0, wind_mps=10.0)
     assert tr.air_angle_from_vertical_deg[tr.burnout_index] > 10.0
 
 
 def test_arrays_are_read_only(k360_flight: tuple[Rocket, Motor, Trajectory]) -> None:
     _, _, tr = k360_flight
     angle = tr.air_angle_from_vertical_deg
-    for a in (tr.t_s, tr.altitude_m, tr.speed_ms, tr.mach, tr.qbar_pa, angle):
+    for a in (tr.t_s, tr.altitude_m, tr.speed_mps, tr.mach, tr.qbar_pa, angle):
         assert len(a) == len(tr.t_s)
         with pytest.raises(ValueError):
             a[0] = 1.0
@@ -81,7 +81,7 @@ def test_qbar_consistent_with_mach(k360_flight: tuple[Rocket, Motor, Trajectory]
     i = tr.burnout_index
     assert tr.qbar_pa[0] == 0.0
     assert tr.qbar_pa[i] > 0.0
-    assert tr.speed_ms[i] == pytest.approx(tr.mach[i] * isa(tr.altitude_m[i]).speed_of_sound_ms, rel=1e-12)
+    assert tr.speed_mps[i] == pytest.approx(tr.mach[i] * isa(tr.altitude_m[i]).speed_of_sound_mps, rel=1e-12)
 
 
 def test_excessive_thrust_stops_at_mach_limit(simple_rocket: Rocket) -> None:
@@ -118,4 +118,4 @@ def test_mass_matches_mass_props(simple_rocket: Rocket, k360: Motor) -> None:
 
 def test_negative_wind_is_rejected(simple_rocket: Rocket, k360: Motor) -> None:
     with pytest.raises(AeroError, match="wind"):
-        fly(simple_rocket, k360, wind_ms=-1.0)
+        fly(simple_rocket, k360, wind_mps=-1.0)

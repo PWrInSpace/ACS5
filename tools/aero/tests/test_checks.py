@@ -112,7 +112,7 @@ def test_turn_from_vertical_takes_no_time(base_rocket: Rocket, k360: Motor) -> N
 
 
 def test_turn_within_trim_takes_no_time(base_rocket: Rocket, k360: Motor) -> None:
-    state = BurnoutState(200.0, 0.5 * _trim_deg(base_rocket, k360, 200.0 / isa(500.0).speed_of_sound_ms), 500.0)
+    state = BurnoutState(200.0, 0.5 * _trim_deg(base_rocket, k360, 200.0 / isa(500.0).speed_of_sound_mps), 500.0)
     assert turn_to_vertical(base_rocket, k360, state).time_to_vertical_s == 0.0
 
 

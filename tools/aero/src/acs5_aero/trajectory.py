@@ -48,7 +48,7 @@ class Trajectory:
 
     t_s: Vector
     altitude_m: Vector
-    speed_ms: Vector  # air-relative
+    speed_mps: Vector  # air-relative
     mach: Vector
     qbar_pa: Vector
     air_angle_from_vertical_deg: Vector
@@ -63,7 +63,7 @@ class _Air(NamedTuple):
 
     wx: float
     wz: float
-    speed_ms: float
+    speed_mps: float
     mach: float
     qbar_pa: float
 
@@ -73,7 +73,7 @@ def _over_mach(t: float) -> str:
 
 
 class _Flight:
-    def __init__(self, rocket: Rocket, motor: Motor, tilt_deg: float, wind_ms: float) -> None:
+    def __init__(self, rocket: Rocket, motor: Motor, tilt_deg: float, wind_mps: float) -> None:
         self.rocket = rocket
         self.motor = motor
         # mass_props = fixed parts + propellant_mass(t); its CG and inertia per RK stage would dominate runtime.
@@ -81,7 +81,7 @@ class _Flight:
         tilt = math.radians(tilt_deg)
         self.rail = (math.sin(tilt), math.cos(tilt))
         # Wind blows from the tilt direction back toward the launcher: a headwind for the ascent.
-        self.wind_x = -wind_ms
+        self.wind_x = -wind_mps
 
     def mass_kg(self, t: float) -> float:
         """Rocket mass [kg] at time t [s]."""
@@ -123,22 +123,22 @@ def fly(
     rocket: Rocket,
     motor: Motor,
     launch_tilt_deg: float = 0.0,
-    wind_ms: float = 0.0,
+    wind_mps: float = 0.0,
 ) -> Trajectory:
     """Integrate the flight with fixed-step RK4 until apogee or a design failure; raises AeroError."""
     if not 0.0 <= launch_tilt_deg < 90.0:
         raise AeroError(f"launch tilt {launch_tilt_deg!r} deg outside [0, 90)")
-    if not (math.isfinite(wind_ms) and wind_ms >= 0.0):
-        raise AeroError(f"wind {wind_ms!r} m/s must be a finite non-negative speed")
+    if not (math.isfinite(wind_mps) and wind_mps >= 0.0):
+        raise AeroError(f"wind {wind_mps!r} m/s must be a finite non-negative speed")
 
-    flight = _Flight(rocket, motor, launch_tilt_deg, wind_ms)
+    flight = _Flight(rocket, motor, launch_tilt_deg, wind_mps)
     ex, ez = flight.rail
     rail_length = rocket.launch.rail_length_m
     burn = motor.burn_time_s
     state = np.zeros(4)
     t_s: list[float] = []
     alt: list[float] = []
-    speed_ms: list[float] = []
+    speed_mps: list[float] = []
     mach_s: list[float] = []
     qbar_s: list[float] = []
     angle: list[float] = []
@@ -156,7 +156,7 @@ def fly(
             break
         t_s.append(t)
         alt.append(altitude)
-        speed_ms.append(speed)
+        speed_mps.append(speed)
         mach_s.append(mach)
         qbar_s.append(qbar)
         # Body axis taken as a line: the tail-first velocity at apogee must not read as 180 deg.
@@ -185,7 +185,7 @@ def fly(
     return Trajectory(
         t_s=_frozen(t_s),
         altitude_m=_frozen(alt),
-        speed_ms=_frozen(speed_ms),
+        speed_mps=_frozen(speed_mps),
         mach=_frozen(mach_s),
         qbar_pa=_frozen(qbar_s),
         air_angle_from_vertical_deg=_frozen(angle),

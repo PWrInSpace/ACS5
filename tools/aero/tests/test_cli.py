@@ -100,7 +100,7 @@ def _canned_report(failures: tuple[str, ...]) -> CheckReport:
         min_margin_cal=2.0,
         burnout_margin_cal=2.1,
         max_mach=0.6,
-        burnout_speed_ms=190.0,
+        burnout_speed_mps=190.0,
         apogee_m=1500.0,
         coast_above_floor_s=12.0,
         burnout_air_angle_deg=50.0,

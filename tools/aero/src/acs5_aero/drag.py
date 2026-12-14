@@ -89,7 +89,7 @@ def drag(rocket: Rocket, motor: Motor, mach: float, altitude_m: float, motor_on:
     d = rocket.ref_diameter_m
     length = rocket.length_m
     # Below Mach 0.05 Re would fall into the laminar branch, whose Cf is several times the real value.
-    reynolds = max(mach, _MIN_REYNOLDS_MACH) * air.speed_of_sound_ms * length / air.kinematic_viscosity_m2s
+    reynolds = max(mach, _MIN_REYNOLDS_MACH) * air.speed_of_sound_mps * length / air.kinematic_viscosity_m2s
     cf = friction_coefficient(reynolds, mach, rocket.body.roughness_m, length)
 
     body_wetted = nose_wetted_area_m2(rocket) + math.pi * d * rocket.body.length_m

@@ -18,7 +18,7 @@ from acs5_aero.trajectory import MAX_FLIGHT_TIME_S, Trajectory, Vector, fly, rk4
 MIN_MARGIN_CAL = 1.5
 MIN_COAST_S = 5.0
 WORST_TILT_DEG = 10.0
-WORST_WIND_MS = 10.0
+WORST_WIND_MPS = 10.0
 
 # Every fifth 2 ms sample: the margin drifts over tens of ms.
 _MARGIN_STRIDE = 5
@@ -32,7 +32,7 @@ class CheckReport:
     min_margin_cal: float
     burnout_margin_cal: float
     max_mach: float
-    burnout_speed_ms: float
+    burnout_speed_mps: float
     apogee_m: float
     coast_above_floor_s: float
     burnout_air_angle_deg: float
@@ -46,7 +46,7 @@ class CheckReport:
 class BurnoutState:
     """Air-relative speed, path angle from vertical and altitude above sea level at burnout."""
 
-    speed_ms: float
+    speed_mps: float
     path_angle_deg: float
     altitude_m: float
 
@@ -64,7 +64,7 @@ def burnout_state(trajectory: Trajectory) -> BurnoutState:
     """State of the trajectory at its burnout sample."""
     i = trajectory.burnout_index
     return BurnoutState(
-        speed_ms=float(trajectory.speed_ms[i]),
+        speed_mps=float(trajectory.speed_mps[i]),
         path_angle_deg=float(trajectory.air_angle_from_vertical_deg[i]),
         altitude_m=float(trajectory.altitude_m[i]),
     )
@@ -90,7 +90,7 @@ def turn_to_vertical(rocket: Rocket, motor: Motor, state: BurnoutState) -> TurnR
             ]
         )
 
-    s = np.array([state.speed_ms, math.radians(state.path_angle_deg), state.altitude_m])
+    s = np.array([state.speed_mps, math.radians(state.path_angle_deg), state.altitude_m])
     t_vertical = math.nan
     n = 0
     while True:
@@ -113,7 +113,7 @@ def run_checks(rocket: Rocket, motor: Motor) -> CheckReport:
     check_motor_fit(rocket, motor)
     failures: list[str] = []
     flight = fly(rocket, motor)
-    worst_flight = fly(rocket, motor, WORST_TILT_DEG, WORST_WIND_MS)
+    worst_flight = fly(rocket, motor, WORST_TILT_DEG, WORST_WIND_MPS)
     for name, f in (("nominal", flight), ("worst-case", worst_flight)):
         if f.failure is not None:
             failures.append(f"{name} flight: {f.failure}")
@@ -162,14 +162,14 @@ def run_checks(rocket: Rocket, motor: Motor) -> CheckReport:
                 failures.append(
                     f"body not vertical within the {turn.window_s:.2f} s window"
                     f" ({turn.body_angle_at_window_end_deg:.1f} deg off, needs 0;"
-                    f" {WORST_TILT_DEG} deg tilt, {WORST_WIND_MS} m/s wind)"
+                    f" {WORST_TILT_DEG} deg tilt, {WORST_WIND_MPS} m/s wind)"
                 )
 
     return CheckReport(
         min_margin_cal=min_margin,
         burnout_margin_cal=burnout_margin,
         max_mach=float(max(flight.mach.max(), worst_flight.mach.max())),
-        burnout_speed_ms=float(flight.speed_ms[bo]) if bo >= 0 else math.nan,
+        burnout_speed_mps=float(flight.speed_mps[bo]) if bo >= 0 else math.nan,
         apogee_m=float(flight.altitude_m[last]) - rocket.launch.site_altitude_m if flight.failure is None else math.nan,
         coast_above_floor_s=coast,
         burnout_air_angle_deg=worst.path_angle_deg if worst is not None else math.nan,

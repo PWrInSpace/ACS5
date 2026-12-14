@@ -103,7 +103,7 @@ def _ogive_lateral_area(radius: float, length: float) -> float:
 def test_friction_hand_assembled(simple_rocket: Rocket, k360: Motor) -> None:
     air = isa(0.0)
     length, d = 0.30 + 1.50, 0.098
-    re = 0.3 * air.speed_of_sound_ms * length / air.kinematic_viscosity_m2s
+    re = 0.3 * air.speed_of_sound_mps * length / air.kinematic_viscosity_m2s
     smooth = 1 / (1.50 * math.log(re) - 5.6) ** 2 * (1 - 0.1 * 0.3**2)
     rough = 0.032 * (2.0e-6 / length) ** 0.2 / (1 + 0.18 * 0.3**2)
     cf = max(smooth, rough)

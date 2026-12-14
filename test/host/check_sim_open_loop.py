@@ -56,7 +56,7 @@ def run_3dof(toml: str, tilt_deg: float, headwind_mps: float) -> dict[str, float
     b, a = tr.burnout_index, tr.apogee_index
     return {
         "rail_exit_t_s": float(tr.t_s[tr.rail_exit_index]),
-        "burnout_speed_mps": float(tr.speed_ms[b]),
+        "burnout_speed_mps": float(tr.speed_mps[b]),
         "burnout_air_angle_deg": float(tr.air_angle_from_vertical_deg[b]),
         "apogee_m": float(tr.altitude_m[a]) - rocket.launch.site_altitude_m,
         "apogee_t_s": float(tr.t_s[a]),

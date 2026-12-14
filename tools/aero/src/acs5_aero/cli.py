@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from acs5_aero.barrowman import MACH_MAX
-from acs5_aero.checks import MIN_COAST_S, MIN_MARGIN_CAL, WORST_TILT_DEG, WORST_WIND_MS, CheckReport, run_checks
+from acs5_aero.checks import MIN_COAST_S, MIN_MARGIN_CAL, WORST_TILT_DEG, WORST_WIND_MPS, CheckReport, run_checks
 from acs5_aero.errors import AeroError
 from acs5_aero.export import write_aero
 from acs5_aero.mc import MIN_RUNS, format_report, run_monte_carlo
@@ -36,13 +36,13 @@ def _print_report(rocket: Rocket, motor: Motor, report: CheckReport) -> None:
             (
                 ("min static margin", _value(report.min_margin_cal, ".2f", " cal"), f">= {MIN_MARGIN_CAL} cal"),
                 ("burnout static margin", _value(report.burnout_margin_cal, ".2f", " cal"), ""),
-                ("burnout speed", _value(report.burnout_speed_ms, ".1f", " m/s"), ""),
+                ("burnout speed", _value(report.burnout_speed_mps, ".1f", " m/s"), ""),
                 ("apogee above site", _value(report.apogee_m, ".0f", " m"), ""),
                 ("coast above qbar floor", _value(report.coast_above_floor_s, ".2f", " s"), f">= {MIN_COAST_S} s"),
             ),
         ),
         (
-            f"worst case: {WORST_TILT_DEG:g} deg rail tilt, {WORST_WIND_MS:g} m/s headwind",
+            f"worst case: {WORST_TILT_DEG:g} deg rail tilt, {WORST_WIND_MPS:g} m/s headwind",
             (
                 ("burnout air angle", _value(report.burnout_air_angle_deg, ".1f", " deg"), "from vertical"),
                 ("canard trim alpha", _value(report.canard_trim_deg, ".2f", " deg"), "at nominal burnout"),

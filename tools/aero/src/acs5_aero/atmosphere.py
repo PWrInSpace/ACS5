@@ -24,7 +24,7 @@ class AtmosphereState:
     temperature_k: float
     pressure_pa: float
     density_kgm3: float
-    speed_of_sound_ms: float
+    speed_of_sound_mps: float
     kinematic_viscosity_m2s: float
 
 
@@ -40,12 +40,12 @@ def isa(altitude_m: float) -> AtmosphereState:
         temperature_k=t,
         pressure_pa=p,
         density_kgm3=rho,
-        speed_of_sound_ms=math.sqrt(_GAMMA_AIR * _R_AIR_JKGK * t),
+        speed_of_sound_mps=math.sqrt(_GAMMA_AIR * _R_AIR_JKGK * t),
         kinematic_viscosity_m2s=mu / rho,
     )
 
 
-def mach_qbar(speed_ms: float, altitude_m: float) -> tuple[float, float]:
+def mach_qbar(speed_mps: float, altitude_m: float) -> tuple[float, float]:
     """Mach number and dynamic pressure [Pa] of an air-relative speed at an ISA altitude."""
     state = isa(altitude_m)
-    return speed_ms / state.speed_of_sound_ms, 0.5 * state.density_kgm3 * speed_ms**2
+    return speed_mps / state.speed_of_sound_mps, 0.5 * state.density_kgm3 * speed_mps**2

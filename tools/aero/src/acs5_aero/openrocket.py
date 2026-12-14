@@ -24,7 +24,7 @@ class OrResult:
     cd_by_mach: dict[float, float]
     mass_kg: float
     x_cg_m: float
-    burnout_speed_ms: float
+    burnout_speed_mps: float
     apogee_m: float
 
 
@@ -93,7 +93,7 @@ def run_openrocket(ork_path: Path, jar_path: Path, motor_file: Path) -> OrResult
             cd_by_mach={m: float(forces(m).getCD()) for m in (*CD_MACHS, burnout_mach)},
             mass_kg=float(launch.getMass()),
             x_cg_m=float(launch.getCM().x),
-            burnout_speed_ms=at_burnout(FlightDataType.TYPE_VELOCITY_TOTAL),
+            burnout_speed_mps=at_burnout(FlightDataType.TYPE_VELOCITY_TOTAL),
             apogee_m=float(np.nanmax(series[FlightDataType.TYPE_ALTITUDE])),
         )
 

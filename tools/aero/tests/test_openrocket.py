@@ -63,7 +63,7 @@ def test_drag_coefficient_at_low_mach_and_burnout_mach(
 
 
 def test_burnout_speed(ours: Trajectory, theirs: OrResult) -> None:
-    assert theirs.burnout_speed_ms == pytest.approx(ours.speed_ms[ours.burnout_index], rel=0.05)
+    assert theirs.burnout_speed_mps == pytest.approx(ours.speed_mps[ours.burnout_index], rel=0.05)
 
 
 def test_apogee(nominal_rocket: Rocket, ours: Trajectory, theirs: OrResult) -> None:

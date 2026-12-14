@@ -11,7 +11,7 @@ def test_sea_level() -> None:
     assert s.temperature_k == pytest.approx(288.15)
     assert s.pressure_pa == pytest.approx(101325.0)
     assert s.density_kgm3 == pytest.approx(1.225, abs=0.001)
-    assert s.speed_of_sound_ms == pytest.approx(340.29, abs=0.05)
+    assert s.speed_of_sound_mps == pytest.approx(340.29, abs=0.05)
     assert s.kinematic_viscosity_m2s == pytest.approx(1.46e-5, rel=0.02)
 
 
