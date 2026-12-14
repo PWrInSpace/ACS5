@@ -57,7 +57,7 @@ bash test/host/run_tests.sh     # = cmake --preset host && build && ctest --pres
 Host unit tests for the platform-independent code (estimator, flight state
 machine, arming, attitude controller, the flight tick, parsers, log format, sensor
 math) plus the host simulator's plant tests, its open-loop cross-check against
-`tools/aero` and a closed-loop smoke flight of `flight_tick`, built with ASan and
+`tools/aero`, closed-loop acceptance flights of `flight_tick` and the 500-run Monte Carlo gate, built with ASan and
 UBSan. CI
 (`.github/workflows/ci.yml`) runs them, builds Debug, Release and Bench, and
 checks project C with clang-format (`.clang-format`) and cppcheck on every push.
@@ -271,13 +271,18 @@ Without the jar these tests are skipped.
 `sim6dof` flies the exported model in 6DOF. It is built by the host preset (see Tests):
 
 ```bash
-build/host-tests/test/host/sim6dof --aero build/aero/nominal.aero --closed-loop --check-smoke
+build/host-tests/test/host/sim6dof --aero build/aero/nominal.aero --closed-loop --check-nominal
 build/host-tests/test/host/sim6dof --help      # options, output keys, exit codes
 ```
 
 `--closed-loop` runs `flight_tick` on modelled sensors and servos; `--open-loop`
-holds the canards at zero. Model, outputs and smoke conditions:
-[docs/design.md](docs/design.md#host-tests-and-simulator).
+holds the canards at zero. Model, outputs and acceptance criteria:
+[docs/design.md](docs/design.md#host-tests-and-simulator). The Monte Carlo:
+
+```bash
+uv run --project tools/aero acs5-aero mc --sim build/host-tests/test/host/sim6dof \
+    --aero build/aero/nominal.aero --out build/mc
+```
 
 ## Changing the CubeMX configuration
 

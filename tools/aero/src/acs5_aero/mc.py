@@ -62,6 +62,7 @@ REQUIRED: dict[str, float] = {
     "gyro_bias": 1.0,
 }
 MIN_RUNS = 500
+ROLL_REPORT_DPS = 30.0  # reported, not gated: the Monte Carlo table has no roll criterion
 
 
 def sample(rng: np.random.Generator) -> dict[str, float]:
@@ -126,6 +127,7 @@ class Report:
     shares: dict[str, float]
     failed: list[str]
     worst_saturation: float
+    roll_above_share: float
 
     @property
     def ok(self) -> bool:
@@ -150,7 +152,8 @@ def evaluate(runs: Sequence[Run]) -> Report:
         failed.append(f"{len(runs)} runs, at least {MIN_RUNS} required")
     saturation = [r.number("saturation_frac") for r in runs]
     worst = max((s for s in saturation if not math.isnan(s)), default=math.nan)
-    return Report(list(runs), shares, failed, worst)
+    roll_above = sum(r.number("max_roll_rate_dps") > ROLL_REPORT_DPS for r in runs) / len(runs)
+    return Report(list(runs), shares, failed, worst, roll_above)
 
 
 def _write_results(report: Report, path: Path) -> None:
@@ -169,6 +172,9 @@ def format_report(report: Report, sim: str, aero: str) -> str:
         verdict = "ok" if share >= need else "FAILED"
         lines.append(f"  {criterion:<26} {100 * share:6.1f} %  (>= {100 * need:g} %)  {verdict}")
     lines.append(f"  worst canard saturation    {report.worst_saturation:.3f} of the window")
+    lines.append(
+        f"  roll rate above {ROLL_REPORT_DPS:g} deg/s    {100 * report.roll_above_share:6.1f} %  of runs (reported, not gated)"
+    )
     bad = [r for r in report.runs if r.returncode != 0]
     if bad:
         lines.append(f"{len(bad)} runs failed a criterion or did not finish; reproduce with:")

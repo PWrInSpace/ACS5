@@ -35,9 +35,12 @@ def fake_sim(tmp_path: Path) -> str:
     return str(path)
 
 
-def _run(index: int, returncode: int, passes: dict[str, int], saturation: float = 0.1) -> mc.Run:
+def _run(index: int, returncode: int, passes: dict[str, int], saturation: float = 0.1, roll: float = 2.0) -> mc.Run:
     run = mc.Run(index, index + 1, Path(f"run_{index}.disp"), returncode)
-    run.values = {f"pass_{c}": str(v) for c, v in passes.items()} | {"saturation_frac": repr(saturation)}
+    run.values = {f"pass_{c}": str(v) for c, v in passes.items()} | {
+        "saturation_frac": repr(saturation),
+        "max_roll_rate_dps": repr(roll),
+    }
     return run
 
 
@@ -98,6 +101,14 @@ def test_evaluate_shares_and_thresholds() -> None:
     report = mc.evaluate(runs)
     assert report.failed == ["saturation"]
     assert report.worst_saturation == pytest.approx(0.3)
+
+
+def test_roll_rate_is_reported_not_gated() -> None:
+    runs = [_run(k, 0, ALL_PASS, roll=50.0 if k < 100 else 2.0) for k in range(mc.MIN_RUNS)]
+    report = mc.evaluate(runs)
+    assert report.ok
+    assert report.roll_above_share == pytest.approx(0.2)
+    assert "20.0 %  of runs (reported, not gated)" in mc.format_report(report, "s", "a")
 
 
 def test_plant_error_fails_every_criterion() -> None:

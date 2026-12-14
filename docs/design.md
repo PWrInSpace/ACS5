@@ -246,7 +246,7 @@ The closed loop does not model the IMU filter bandwidth and aliasing, sensor sca
 
 The metrics (`test/host/sim/metrics.c`) are measured on the plant's attitude, so estimator error counts against the controller. The commanded direction is computed from the plant, not taken from `dir_w`: `AIRFRAME_MANEUVER_BODY_AZIMUTH_DEG` made world-horizontal at the plant attitude on the rail at ignition; a wrong mapping in `maneuver_dir_w` shows up as a direction error. Definitions and thresholds are in [Acceptance](#acceptance).
 
-`--check-smoke` exits 3 unless the run completed its calibration and datum before ignition, armed 0.9 to 1.3 s after ignition, entered VERTICAL, TILT, HOLD and RETURN in that order with no other phase, tilted more than 3° at burnout within 45° of the commanded direction, ended the window below half the burnout tilt, kept the plant's roll rate below 90 °/s from 1 s after arming to the end of the window (`max_roll_rate_dps`), and produced no non-finite value. `--check-nominal` exits 3 unless the [nominal criteria](#acceptance) hold. Other exit codes: 1 for a usage, `.aero` or CSV file error, 2 for a plant error.
+`--check-nominal` exits 3 unless the [nominal criteria](#acceptance) hold, `--check-dispersed` unless the per-run criteria of the [Monte Carlo](#monte-carlo) hold. `ctest` runs the nominal flight on one seed, the dispersion files of `test/host/sim/scenarios/` (the slow, fast and windy corners and a barometer lost in TILT) with `--check-dispersed`, and the 500-run Monte Carlo gate. Other exit codes: 1 for a usage, `.aero` or CSV file error, 2 for a plant error.
 
 ### Acceptance
 
@@ -306,4 +306,4 @@ Per run, `--check-dispersed` reports:
 | `saturation` | `saturation_frac` ≤ 0.20 | 100 % |
 | `gyro_bias` | `gyro_bias_residual_dps` ≤ 0.05 °/s | 100 % |
 
-A run stopped by a plant error, such as Mach above the table, fails every criterion. The gate needs at least 500 runs.
+A run stopped by a plant error, such as Mach above the table, fails every criterion. The gate needs at least 500 runs. The report also gives the share of runs whose `max_roll_rate_dps` exceeds 30 °/s, without gating it. With the gains of [Gain tuning](#gain-tuning) about 9 % do, for a median 0.17 s and at most 1.5 s, while the roll integrator reaches its trim: the canard roll moment per degree varies about 46-fold across the ranges above (effectiveness, inertia and canard–tail interaction together), and roll gains that settle the weakest airframe faster set the strongest into a limit cycle.

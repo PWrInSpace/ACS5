@@ -2,7 +2,7 @@
 //   Open loop, canards held at zero from ignition to apogee:
 //     sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]
 //   Closed loop, flight_tick on the sensor and servo models from a pad phase through ignition to apogee:
-//     sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | --check-nominal | --check-dispersed]
+//     sim6dof --aero <file> --closed-loop [--seed N] [--check-nominal | --check-dispersed]
 //             [--dispersion <file>] [--csv <file>]
 #include <errno.h>
 #include <math.h>
@@ -25,13 +25,12 @@
 #include "sim_math.h"
 #include "utils/control_rate.h"
 
-#define SUBSTEPS                4 /* RK4 plant steps per control tick */
-#define MAX_FLIGHT_S            300.0
-#define PAD_S                   30.0 /* closed loop: still on the rail before ignition */
-#define APOGEE_TAIL_S           1.0  /* closed loop: flown past apogee unless FALLING comes first */
-#define SERVO_TAU_S             0.03
-#define GUST_SEED_SALT          0x6A09E667u /* gusts draw from their own stream, independent of sensor noise */
-#define SMOKE_MAX_ROLL_RATE_DPS 90.0
+#define SUBSTEPS       4 /* RK4 plant steps per control tick */
+#define MAX_FLIGHT_S   300.0
+#define PAD_S          30.0 /* closed loop: still on the rail before ignition */
+#define APOGEE_TAIL_S  1.0  /* closed loop: flown past apogee unless FALLING comes first */
+#define SERVO_TAU_S    0.03
+#define GUST_SEED_SALT 0x6A09E667u /* gusts draw from their own stream, independent of sensor noise */
 
 /* Exit codes; EXIT_INPUT: usage, .aero or dispersion load, or CSV file error. */
 enum
@@ -53,7 +52,6 @@ typedef enum
 typedef enum
 {
     CHECK_NONE,
-    CHECK_SMOKE,
     CHECK_NOMINAL,
     CHECK_DISPERSED
 } check_t;
@@ -61,10 +59,7 @@ typedef enum
 static const struct
 {
     const char *flag, *name;
-} CHECKS[] = {{NULL, NULL},
-              {"--check-smoke", "smoke"},
-              {"--check-nominal", "nominal"},
-              {"--check-dispersed", "dispersed"}};
+} CHECKS[] = {{NULL, NULL}, {"--check-nominal", "nominal"}, {"--check-dispersed", "dispersed"}};
 
 typedef struct
 {
@@ -90,11 +85,11 @@ typedef struct
 
 static aero_model_t model;
 
-static const char USAGE[] = "usage: sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]\n"
-                            "       sim6dof --aero <file> --closed-loop [--seed N] [--check-smoke | "
-                            "--check-nominal | --check-dispersed] "
-                            "[--dispersion <file>]\n"
-                            "               [--csv <file>]\n";
+static const char USAGE[] =
+    "usage: sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]\n"
+    "       sim6dof --aero <file> --closed-loop [--seed N] [--check-nominal | --check-dispersed] "
+    "[--dispersion <file>]\n"
+    "               [--csv <file>]\n";
 
 static const char HELP[] =
     "\n"
@@ -103,7 +98,6 @@ static const char HELP[] =
     "  --closed-loop        flight_tick on the sensor and servo models, 30 s pad phase first\n"
     "  --dispersion <file>  departures from the nominal run (docs/dispersion_format.md), default none\n"
     "  --seed N             closed loop: sensor noise seed, default 1\n"
-    "  --check-smoke        closed loop: exit 3 unless the smoke conditions hold (docs/design.md)\n"
     "  --check-nominal      closed loop: exit 3 unless the nominal acceptance criteria hold "
     "(docs/design.md)\n"
     "  --check-dispersed    closed loop: print pass_<criterion> 0|1 for the per-run Monte Carlo criteria, "
@@ -152,7 +146,7 @@ static int parse_options(int argc, char **argv, options_t *o)
             continue;
         }
         check_t check = CHECK_NONE;
-        for (check_t c = CHECK_SMOKE; c <= CHECK_DISPERSED; c++)
+        for (check_t c = CHECK_NOMINAL; c <= CHECK_DISPERSED; c++)
             if (strcmp(key, CHECKS[c].flag) == 0) check = c;
         if (check != CHECK_NONE) {
             if (o->check != CHECK_NONE) return usage_error("%s: give only one --check-* option", key);
@@ -368,52 +362,6 @@ static bool fly_closed_loop(const plant_config_t *nominal_cfg, const dispersion_
     }
 }
 
-/* Prints each failed smoke condition to stderr; true when all hold. */
-static bool check_smoke(const closed_result_t *r)
-{
-    const run_metrics_t *m = &r->metrics;
-    bool ok                = true;
-    if (!m->pad_ready) {
-        fputs("sim6dof: smoke: calibration or baro datum not complete at ignition\n", stderr);
-        ok = false;
-    }
-    if (!(m->arm_t_s >= 0.9 && m->arm_t_s <= 1.3)) {
-        fprintf(stderr, "sim6dof: smoke: arm_t_s %.3f outside [0.9, 1.3]\n", m->arm_t_s);
-        ok = false;
-    }
-    if (strcmp(m->phases, "VERTICAL,TILT,HOLD,RETURN") != 0) {
-        fprintf(stderr, "sim6dof: smoke: phases %s, expected VERTICAL,TILT,HOLD,RETURN\n", m->phases);
-        ok = false;
-    }
-    if (!(m->burnout_tilt_deg > 3.0)) {
-        fprintf(stderr, "sim6dof: smoke: burnout_tilt_deg %.3f not above 3\n", m->burnout_tilt_deg);
-        ok = false;
-    }
-    if (!(m->window_end_tilt_deg < 0.5 * m->burnout_tilt_deg)) {
-        fprintf(stderr, "sim6dof: smoke: window_end_tilt_deg %.3f not below half of burnout_tilt_deg\n",
-                m->window_end_tilt_deg);
-        ok = false;
-    }
-    if (!(fabs(m->burnout_dir_err_deg) < 45.0)) {
-        fprintf(stderr, "sim6dof: smoke: |burnout_dir_err_deg| %.3f not below 45\n", m->burnout_dir_err_deg);
-        ok = false;
-    }
-    if (!(m->max_roll_rate_dps < SMOKE_MAX_ROLL_RATE_DPS)) {
-        fprintf(stderr, "sim6dof: smoke: max_roll_rate_dps %.1f not below %.0f\n", m->max_roll_rate_dps,
-                SMOKE_MAX_ROLL_RATE_DPS);
-        ok = false;
-    }
-    if (m->nonfinite_ticks > 0) {
-        fprintf(stderr, "sim6dof: smoke: non-finite values (%lu ticks)\n", m->nonfinite_ticks);
-        ok = false;
-    }
-    if (isnan(m->window_end_tilt_deg) || isnan(r->apogee_m)) {
-        fputs("sim6dof: smoke: window end or apogee not reached\n", stderr);
-        ok = false;
-    }
-    return ok;
-}
-
 /* Closes csv, if open; false, reported on stderr, when a write failed. */
 static bool close_csv(FILE *csv, const char *path)
 {
@@ -495,7 +443,6 @@ int main(int argc, char **argv)
     bool ok = true;
     switch (o.check) {
         case CHECK_NONE:      break;
-        case CHECK_SMOKE:     ok = check_smoke(&r); break;
         case CHECK_NOMINAL:   ok = criteria_nominal(&r.metrics, stderr); break;
         case CHECK_DISPERSED: ok = criteria_dispersed(&r.metrics, stdout, stderr); break;
     }

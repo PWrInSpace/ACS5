@@ -118,13 +118,16 @@ add_test(NAME sim_open_loop_vs_3dof
                  ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero ${PROJECT_SOURCE_DIR}/tools/aero/rockets/nominal.toml)
 set_tests_properties(sim_open_loop_vs_3dof PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
 add_test(NAME sim_closed_loop_nominal
-         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 1 --check-smoke)
+         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 1 --check-nominal)
 set_tests_properties(sim_closed_loop_nominal PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
-add_test(NAME sim_closed_loop_tilted_wind
-         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 2 --check-smoke
-                 --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/tilted_wind.disp)
-set_tests_properties(sim_closed_loop_tilted_wind PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
-add_test(NAME sim_closed_loop_baro_fail_tilt
-         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 3 --check-smoke
-                 --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/baro_fail_tilt.disp)
-set_tests_properties(sim_closed_loop_baro_fail_tilt PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+foreach(scenario slow fast windy baro_fail_tilt)
+    add_test(NAME sim_closed_loop_${scenario}
+             COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 2
+                     --check-dispersed --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/${scenario}.disp)
+    set_tests_properties(sim_closed_loop_${scenario} PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+endforeach()
+add_test(NAME sim_monte_carlo
+         COMMAND ${UV} run --locked --project ${PROJECT_SOURCE_DIR}/tools/aero
+                 acs5-aero mc --sim $<TARGET_FILE:sim6dof> --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero
+                 --runs 500 --seed 1 --out ${CMAKE_CURRENT_BINARY_DIR}/monte_carlo)
+set_tests_properties(sim_monte_carlo PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 900)
