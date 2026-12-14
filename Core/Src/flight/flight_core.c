@@ -45,6 +45,7 @@ static baro_tick_t update_baro(flight_core_t *c, const flight_core_input_t *in)
     /* Tracking the pad pressure keeps the datum fresh through a long hold. */
     float alt_m;
     if (baro_datum_update(&c->datum, in->baro_pressure_pa, c->sm.state == FLIGHT_STATE_STANDBY, &alt_m)) {
+        c->baro_accepted    = true;
         c->baro_alt_m       = alt_m;
         c->baro_pressure_pa = in->baro_pressure_pa;
         c->baro_temp_c      = in->baro_temp_c;
@@ -69,8 +70,9 @@ static attitude_input_t build_est_input(const flight_core_t *c, const flight_cor
     e.collecting_calib            = gates.collecting_calib;
     e.zupt_active                 = gates.zupt_active;
     e.baro_alt_m                  = c->baro_alt_m;
-    /* A dead barometer keeps its last finite sample; only the age reveals it. */
-    e.baro_valid = in->baro_age_us < BARO_MAX_AGE_US;
+    /* A dead barometer keeps its last finite sample; only the age reveals it. Every sample after the
+       first is accepted, so the published age is the accepted sample's age once one was accepted. */
+    e.baro_valid = c->baro_accepted && in->baro_age_us < BARO_MAX_AGE_US;
     e.baro_vel_z = c->sm.baro_vel_z;
     e.baro_vel_valid =
         estimator_baro_vel_valid(c->sm.state, c->datum.set, in->baro_age_us < BARO_VEL_MAX_AGE_US);
@@ -122,8 +124,9 @@ void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_ou
     const bool armed = ctrl_arm_step(&c->arm, &arm_in);
 
     /* Estimator |v| suffices: vertical is baro-anchored and the vehicle is near
-     * vertical through the maneuver. */
-    c->qbar_pa = qbar_from_baro(est_in.baro_valid, c->baro_pressure_pa, c->baro_temp_c, c->est.vel);
+     * vertical through the maneuver. Without the baro, density follows the estimator altitude. */
+    c->qbar_pa = qbar_update(&c->qbar_anchor, est_in.baro_valid, c->baro_pressure_pa, c->baro_temp_c,
+                             c->est.pos[2], c->est.vel);
 
     const att_ctrl_input_t ctrl_in = {
         .q          = c->est.q,

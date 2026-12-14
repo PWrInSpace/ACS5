@@ -10,6 +10,7 @@
 #include "filter/attitude.h"
 #include "flight/arming.h"
 #include "flight/baro_datum.h"
+#include "control/qbar.h"
 #include "flight/flight_sm.h"
 #include "utils/control_rate.h"
 #include "utils/quat.h"
@@ -49,10 +50,12 @@ typedef struct
     ctrl_arm_t arm;
     att_ctrl_t ctrl;
     baro_datum_t datum;
-    float baro_alt_m; /* above the pad datum, last accepted sample */
+    bool baro_accepted; /* a sample above the pad datum has arrived */
+    float baro_alt_m;   /* above the pad datum, last accepted sample */
     float baro_pressure_pa;
     float baro_temp_c;
-    float qbar_pa;  /* 0 = unknown */
+    float qbar_pa; /* 0 = unknown */
+    qbar_anchor_t qbar_anchor;
     quat_t pad_q;   /* attitude on the last STANDBY tick */
     float dir_w[2]; /* maneuver direction latched at launch detection */
 } flight_core_t;

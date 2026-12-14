@@ -137,7 +137,8 @@ static void test_boost_velocity_and_qbar_track_truth(void)
 
     coast(s, 0.5f);
     const float v_true[3]   = {0.0f, 0.0f, s->v};
-    const float q_half_true = qbar_from_baro(true, isa_pressure(s->h), PAD_T_C, v_true);
+    qbar_anchor_t anchor    = {0};
+    const float q_half_true = qbar_update(&anchor, true, isa_pressure(s->h), PAD_T_C, s->h, v_true);
     const float q_half_est  = s->c.qbar_pa;
     coast(s, 0.5f);
     CHECK(s->c.sm.state == FLIGHT_STATE_FREE_FLIGHT);

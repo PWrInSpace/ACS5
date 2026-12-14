@@ -117,6 +117,8 @@ The upper clamp is required: the ratio diverges as qbar goes to zero, and an unb
 
 A non-positive or non-finite qbar is the absence of a measurement: scale 1, floor not applied, so a caller without airspeed gets the fixed-gain controller.
 
+`flight_tick` computes qbar from the estimator velocity and an air density. With a valid baro sample the density is p/(R·T) of that sample, which also becomes the anchor: its pressure, temperature and the estimator altitude. Without one, the density is the anchor carried to the current estimator altitude along the ISA troposphere (−6.5 K/km, hydrostatic), so a barometer lost in flight keeps the schedule and the floor: the estimator altitude then integrates the IMU alone, which over the 15 s window drifts by metres, and a real lapse rate within the troposphere changes the density at 1.5 km by a few percent, far inside the canard effectiveness spread the gains must tolerate. qbar is unknown only before the first valid sample.
+
 ### Low dynamic pressure hold
 
 Below `qbar_floor_pa` the proportional paths are dropped and the mixer receives the three integrators, held at their last values. A standing trim moment and the canard authority opposing it both scale with qbar, so the deflection that cancels the trim is the same at every airspeed; the proportional paths at the clamped gain would act on gyro noise with no authority behind them. The sequencer keeps running.

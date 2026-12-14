@@ -124,3 +124,7 @@ add_test(NAME sim_closed_loop_tilted_wind
          COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 2 --check-smoke
                  --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/tilted_wind.disp)
 set_tests_properties(sim_closed_loop_tilted_wind PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
+add_test(NAME sim_closed_loop_baro_fail_tilt
+         COMMAND sim6dof --aero ${CMAKE_CURRENT_BINARY_DIR}/nominal.aero --closed-loop --seed 3 --check-smoke
+                 --dispersion ${CMAKE_CURRENT_SOURCE_DIR}/sim/scenarios/baro_fail_tilt.disp)
+set_tests_properties(sim_closed_loop_baro_fail_tilt PROPERTIES FIXTURES_REQUIRED aero_nominal TIMEOUT 120)
