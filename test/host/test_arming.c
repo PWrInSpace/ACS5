@@ -253,6 +253,20 @@ static void test_no_roll_hold_while_falling(void)
     CHECK(run_mode(&a, falling, (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
 }
 
+/* Safe mode: through a whole flight the lock stays closed and the controller stays off. */
+static void test_inhibited_gate_never_opens_or_arms(void)
+{
+    ctrl_arm_t a = fresh_gate();
+    ctrl_arm_inhibit(&a);
+    static const flight_state_t flight[] = {FLIGHT_STATE_ACCELERATION, FLIGHT_STATE_FREE_FLIGHT,
+                                            FLIGHT_STATE_FALLING};
+    for (size_t i = 0; i < sizeof flight / sizeof flight[0]; i++) {
+        CHECK(run_mode(&a, ready_in(flight[i]), (int)a.cfg.lock_travel_ticks + 5) == ATT_CTRL_MODE_OFF);
+        CHECK(!ctrl_arm_lock_open(&a));
+    }
+    CHECK(a.state == CTRL_ARM_PREARM);
+}
+
 int main(void)
 {
     test_false_launch_opens_the_lock_without_arming();
@@ -273,5 +287,6 @@ int main(void)
     test_no_roll_hold_while_falling();
     test_never_arms_in_recovery();
     test_lock_count_saturates_open();
+    test_inhibited_gate_never_opens_or_arms();
     return test_report("arming");
 }

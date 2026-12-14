@@ -28,6 +28,8 @@ void flight_core_init(flight_core_t *c)
     c->pad_q = c->est.q;
 }
 
+void flight_core_inhibit_control(flight_core_t *c) { ctrl_arm_inhibit(&c->arm); }
+
 typedef struct
 {
     bool fresh; /* a sample above the pad datum arrived this tick */

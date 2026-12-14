@@ -514,9 +514,8 @@ static void report_state_change(void)
 }
 
 /* Canard commands to the servos (per-channel sign: AIRFRAME_CANARD_SERVO_SIGN) and the lock. */
-static void drive_actuators(flight_core_output_t *out)
+static void drive_actuators(const flight_core_output_t *out)
 {
-    if (g_safe_mode) *out = (flight_core_output_t){.lock_open = false, .baro_valid = out->baro_valid};
     for (uint8_t i = 0; i < SERVO_T75_FIN_COUNT; i++)
         servo_bank_t75_set_angle_deg(&g_servos, i, out->fin_cmd_rad[i] * RAD2DEG);
     servo_bank_t75_tick(&g_servos, CONTROL_TICK_MS);
@@ -661,6 +660,7 @@ void StartFlightTask(void *argument)
     report_sd_and_chime();
 
     flight_core_init(&g_core);
+    if (g_safe_mode) flight_core_inhibit_control(&g_core);
 
     USB_PRINTF("[BOOT] Gravity calibration starting (%d samples = %.0f s)\r\n", g_core.est.cfg.n_calib,
                (double)((float)g_core.est.cfg.n_calib / CONTROL_LOOP_HZ));

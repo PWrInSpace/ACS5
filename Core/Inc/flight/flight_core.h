@@ -63,5 +63,8 @@ typedef struct
 /* Default configs of every module. */
 void flight_core_init(flight_core_t *c);
 
+/* Safe mode after a fault reset, possibly in flight: canards neutral and locked, control off. */
+void flight_core_inhibit_control(flight_core_t *c);
+
 /* One control tick of CONTROL_DT_S. */
 void flight_tick(flight_core_t *c, const flight_core_input_t *in, flight_core_output_t *out);

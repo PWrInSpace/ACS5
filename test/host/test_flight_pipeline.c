@@ -258,6 +258,23 @@ static void test_imu_loss_in_boost_reaches_falling_on_baro(void)
     CHECK_LT((float)(s->k - k_apogee) * CONTROL_DT_S, 3.0f);
 }
 
+/* A core inhibited after a fault reset flies with the lock closed and the canards neutral. */
+static void test_inhibited_core_keeps_canards_neutral_and_locked(void)
+{
+    sim_t *s = &g_sim;
+    sim_init(s);
+    flight_core_inhibit_control(&s->c);
+    pad(s, PAD_S, 0.0f);
+    boost(s, 2.0f, 0.5f);
+    coast(s, 1.0f);
+    CHECK(s->c.sm.state == FLIGHT_STATE_FREE_FLIGHT);
+    CHECK(s->c.sm.launch_confirmed);
+    CHECK(!s->out.lock_open);
+    CHECK(!s->fins_moved);
+    CHECK(s->c.arm.state == CTRL_ARM_PREARM);
+    CHECK(s->c.ctrl.phase == ATT_CTRL_IDLE);
+}
+
 static float azimuth_deg(const float d[2]) { return atan2f(d[1], d[0]) * RAD2DEG; }
 
 static void test_direction_latched_from_pad(void)
@@ -303,5 +320,6 @@ int main(void)
     test_imu_loss_after_arming_aborts();
     test_imu_loss_in_boost_reaches_falling_on_baro();
     test_direction_latched_from_pad();
+    test_inhibited_core_keeps_canards_neutral_and_locked();
     return test_report("flight_pipeline");
 }

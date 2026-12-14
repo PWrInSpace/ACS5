@@ -40,9 +40,13 @@ typedef struct
     ctrl_arm_config_t cfg;
     ctrl_arm_state_t state;
     uint32_t lock_open_ticks; /* ticks the lock has been open, this one included; 0 in STANDBY */
+    bool inhibited;           /* safe mode: lock closed and controller off for good */
 } ctrl_arm_t;
 
 void ctrl_arm_init(ctrl_arm_t *a, const ctrl_arm_config_t *cfg);
+
+/* Keeps the lock closed and the controller off from now on. */
+void ctrl_arm_inhibit(ctrl_arm_t *a);
 
 /* One control tick; returns what the controller may drive: ARMED while ARMED, ROLL_HOLD while PREARM in
  * ACCELERATION or FREE_FLIGHT with the lock cleared and the ground interlocks passed, OFF otherwise. */
