@@ -1,5 +1,5 @@
-// Tilt setpoint generator for the pitch-over maneuver.
-// Anchor: 10 deg at 40 deg/s, 160 deg/s^2 is a triangle profile of 0.5 s (peak rate 40 deg/s at 0.25 s).
+/* Tilt setpoint generator for the pitch-over maneuver.
+ * Anchor: 10 deg at 40 deg/s, 160 deg/s^2 is a triangle profile of 0.5 s (peak rate 40 deg/s at 0.25 s). */
 #include "test_assert.h"
 #include <math.h>
 #include <stdio.h>

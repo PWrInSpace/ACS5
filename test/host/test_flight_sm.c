@@ -1,5 +1,5 @@
-// Drives the flight state machine through a synthetic flight profile and
-// checks every transition and the post-apogee logging cutoff.
+/* Drives the flight state machine through a synthetic flight profile and
+ * checks every transition and the post-apogee logging cutoff. */
 #include "test_assert.h"
 #include <math.h>
 #include <stdio.h>

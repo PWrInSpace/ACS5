@@ -1,9 +1,9 @@
-// 6DOF flight simulator on the .aero plant.
-//   Open loop, canards held at zero from ignition to apogee:
-//     sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]
-//   Closed loop, flight_tick on the sensor and servo models from a pad phase through ignition to apogee:
-//     sim6dof --aero <file> --closed-loop [--seed N] [--check-nominal | --check-dispersed]
-//             [--dispersion <file>] [--csv <file>]
+/* 6DOF flight simulator on the .aero plant.
+ * Open loop, canards held at zero from ignition to apogee:
+ * sim6dof --aero <file> --open-loop [--dispersion <file>] [--csv <file>]
+ * Closed loop, flight_tick on the sensor and servo models from a pad phase through ignition to apogee:
+ * sim6dof --aero <file> --closed-loop [--seed N] [--check-nominal | --check-dispersed]
+ * [--dispersion <file>] [--csv <file>] */
 #include <errno.h>
 #include <math.h>
 #include <stdarg.h>

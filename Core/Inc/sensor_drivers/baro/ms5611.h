@@ -8,12 +8,10 @@
 
 #include "sensor_drivers/spi_dev.h"
 #include "utils/attributes.h"
-#include "main.h" // STM32 HAL types: GPIO_TypeDef, SPI_HandleTypeDef
+#include "main.h" /* STM32 HAL types: GPIO_TypeDef, SPI_HandleTypeDef */
 #include "sensor_drivers/baro/ms5611_math.h"
 
-/* ========================================================
- * ms5611_sample_t - compensated barometer output
- * ======================================================== */
+/* -- ms5611_sample_t - compensated barometer output -- */
 typedef struct
 {
     float pressure_pa;     /* compensated pressure, Pa */
@@ -22,9 +20,7 @@ typedef struct
     float dt_s;            /* interval since previous published sample, s; 0 = unknown */
 } ms5611_sample_t;
 
-/* ==================
- * Configuration
- * =================== */
+/* -- Configuration -- */
 typedef enum
 {
     MS5611_OSR_256  = 0x00, /* 0.54 ms typ, 0.065 mbar RMS */
@@ -48,9 +44,7 @@ typedef enum
     MS5611_STATE_WAIT_D2,    /* wait for D2 -> read D2 + compute + send D1 */
 } ms5611_state_t;
 
-/* =====================
- * MS5611 Driver
- * ===================== */
+/* -- MS5611 Driver -- */
 typedef struct
 {
     /* Hardware */

@@ -1,5 +1,5 @@
-// Pad datum tracking: the first pad sample is withheld, later ones are measured
-// against the previous pad sample, flight freezes the datum.
+/* Pad datum tracking: the first pad sample is withheld, later ones are measured
+ * against the previous pad sample, flight freezes the datum. */
 #include "test_assert.h"
 
 #include "flight/baro_datum.h"

@@ -1,6 +1,6 @@
-// Attitude controller: sequencer, outer-loop signs, rate loops, gain scheduling, fault handling, output bounds.
-// Inputs are fed open loop; unless a test says otherwise: dir_w = {1, 0}, qbar = qbar_ref, healthy data.
-// Maneuver pinned in setup(): tilt after 0.25 s, 10 deg at 40 deg/s, 160 deg/s^2 is a 0.5 s triangle profile.
+/* Attitude controller: sequencer, outer-loop signs, rate loops, gain scheduling, fault handling, output bounds.
+ * Inputs are fed open loop; unless a test says otherwise: dir_w = {1, 0}, qbar = qbar_ref, healthy data.
+ * Maneuver pinned in setup(): tilt after 0.25 s, 10 deg at 40 deg/s, 160 deg/s^2 is a 0.5 s triangle profile. */
 #include "test_assert.h"
 #include <math.h>
 #include <stdint.h>

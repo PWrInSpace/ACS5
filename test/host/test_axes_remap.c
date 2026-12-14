@@ -1,4 +1,4 @@
-// Sensor-to-body axis remap: validation and application.
+/* Sensor-to-body axis remap: validation and application. */
 #include "test_assert.h"
 #include <stdio.h>
 

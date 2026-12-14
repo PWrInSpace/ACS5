@@ -1,4 +1,4 @@
-// mixer_x composed with the 6DOF plant: a command about each body axis gives a moment about that axis only.
+/* mixer_x composed with the 6DOF plant: a command about each body axis gives a moment about that axis only. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

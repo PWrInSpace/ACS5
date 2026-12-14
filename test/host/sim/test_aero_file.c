@@ -1,4 +1,4 @@
-// .aero parser and table interpolation; with "load <path>" parses that file instead.
+/* .aero parser and table interpolation; with "load <path>" parses that file instead. */
 #define _POSIX_C_SOURCE 200809L /* mkstemp, fdopen */
 #include <math.h>
 #include <stdio.h>

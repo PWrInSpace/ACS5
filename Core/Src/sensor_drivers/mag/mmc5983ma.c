@@ -4,9 +4,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-/* =========================
- * Registers
- * ========================= */
+/* -- Registers -- */
 enum
 {
     REG_XOUT0   = 0x00,

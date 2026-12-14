@@ -10,12 +10,10 @@
 #include "sensor_drivers/spi_dev.h"
 #include "utils/attributes.h"
 #include "utils/axes_remap.h"
-#include "main.h" // STM32 HAL types: GPIO_TypeDef, SPI_HandleTypeDef
-#include "spi.h"  // SPI_HandleTypeDef
+#include "main.h" /* STM32 HAL types: GPIO_TypeDef, SPI_HandleTypeDef */
+#include "spi.h"  /* SPI_HandleTypeDef */
 
-/* ====================================================
- * iim42653_sample_t - one converted sample
- * ==================================================== */
+/* -- iim42653_sample_t - one converted sample -- */
 
 typedef struct
 {
@@ -27,9 +25,7 @@ typedef struct
     bool gyro_clipped[3]; /* per raw (chip) gyro axis, before cfg.axes */
 } iim42653_sample_t;
 
-/* ============
- * Config enums
- * ============ */
+/* -- Config enums -- */
 
 /* Gyroscope full-scale range. Bits [7:5] of GYRO_CONFIG0. */
 typedef enum
@@ -129,9 +125,7 @@ typedef struct
     uint8_t bitshift;
 } iim42653_aaf_bw_t;
 
-/* ====================
- * Driver configuration
- * ==================== */
+/* -- Driver configuration -- */
 
 typedef struct
 {
@@ -153,9 +147,7 @@ typedef struct
  * 536 Hz AAF, factory notch, 40 Hz temperature filter; remap left unset. */
 iim42653_config_t iim42653_config_rocket_default(void);
 
-/* ==================
- * IIM-42653 Driver
- * ================== */
+/* -- IIM-42653 Driver -- */
 
 typedef struct
 {

@@ -7,7 +7,7 @@
 
 #include "utils/attributes.h"
 #include "sensor_drivers/servos/servo_t75_math.h"
-#include "stm32h7xx_hal.h" // TIM_HandleTypeDef
+#include "stm32h7xx_hal.h" /* TIM_HandleTypeDef */
 
 typedef struct
 {

@@ -1,4 +1,4 @@
-// Attitude estimator: gravity seeding, gyro integration, NaN hardening, pad gyro bias.
+/* Attitude estimator: gravity seeding, gyro integration, NaN hardening, pad gyro bias. */
 #include "test_assert.h"
 #include "test_quat_helpers.h"
 #include <math.h>
@@ -170,7 +170,7 @@ static void test_imu_stall_in_flight_recovers_validity(void)
     CHECK_NEAR(est.q.z, before.z, 0.01f);
 }
 
-/* ---- truth model: propagate an attitude and hand back the sensors it implies ---- */
+/* -- truth model: propagate an attitude and hand back the sensors it implies -- */
 
 static quat_t truth_step(quat_t q, const float w_body[3], float dt)
 {

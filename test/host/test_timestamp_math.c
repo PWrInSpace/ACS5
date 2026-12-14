@@ -1,4 +1,4 @@
-// Wrap behavior of the 32->64-bit DWT counter extension.
+/* Wrap behavior of the 32->64-bit DWT counter extension. */
 #include "test_assert.h"
 #include <stdio.h>
 

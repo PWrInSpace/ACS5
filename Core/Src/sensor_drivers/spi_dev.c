@@ -4,14 +4,22 @@
 
 /* A hang guard, not a transfer budget: no transaction here exceeds 9 us of SCK (IMU:
  * 18 bytes at 18.75 MHz, 7.7 us; mag: 10 bytes at 9.375 MHz, 8.5 us). */
-enum { SPI_DEV_TIMEOUT_MS = 10U };
-enum { SPI_DEV_READ_FLAG  = 0x80U };
+enum
+{
+    SPI_DEV_TIMEOUT_MS = 10U
+};
+enum
+{
+    SPI_DEV_READ_FLAG = 0x80U
+};
 
 static uint32_t kernel_clock_hz(const SPI_HandleTypeDef *spi)
 {
     uint64_t sel = RCC_PERIPHCLK_SPI123;
-    if (spi->Instance == SPI4 || spi->Instance == SPI5) sel = RCC_PERIPHCLK_SPI45;
-    else if (spi->Instance == SPI6)                     sel = RCC_PERIPHCLK_SPI6;
+    if (spi->Instance == SPI4 || spi->Instance == SPI5)
+        sel = RCC_PERIPHCLK_SPI45;
+    else if (spi->Instance == SPI6)
+        sel = RCC_PERIPHCLK_SPI6;
 
     return HAL_RCCEx_GetPeriphCLKFreq(sel);
 }
@@ -20,12 +28,9 @@ static uint32_t kernel_clock_hz(const SPI_HandleTypeDef *spi)
  * the slowest when the kernel clock cannot be read, never an overclock. */
 static uint32_t baud_for(uint32_t kernel_hz, uint32_t max_sck_hz)
 {
-    if (kernel_hz != 0U)
-    {
-        for (uint32_t n = 0U; n < 7U; n++)
-        {
-            if ((kernel_hz >> (n + 1U)) <= max_sck_hz)
-            {
+    if (kernel_hz != 0U) {
+        for (uint32_t n = 0U; n < 7U; n++) {
+            if ((kernel_hz >> (n + 1U)) <= max_sck_hz) {
                 return n << SPI_CFG1_MBR_Pos;
             }
         }
@@ -42,20 +47,16 @@ static void bus_claim(spi_dev_t *dev)
     HAL_GPIO_WritePin(dev->cs_port, dev->cs_pin, GPIO_PIN_RESET);
 }
 
-static void bus_release(spi_dev_t *dev)
-{
-    HAL_GPIO_WritePin(dev->cs_port, dev->cs_pin, GPIO_PIN_SET);
-}
+static void bus_release(spi_dev_t *dev) { HAL_GPIO_WritePin(dev->cs_port, dev->cs_pin, GPIO_PIN_SET); }
 
 static bool count(spi_dev_t *dev, HAL_StatusTypeDef st)
 {
-    if (st != HAL_OK)
-        dev->errors++;
+    if (st != HAL_OK) dev->errors++;
     return st == HAL_OK;
 }
 
-void spi_dev_init(spi_dev_t *dev, SPI_HandleTypeDef *spi,
-                  GPIO_TypeDef *cs_port, uint16_t cs_pin, uint32_t max_sck_hz)
+void spi_dev_init(spi_dev_t *dev, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, uint16_t cs_pin,
+                  uint32_t max_sck_hz)
 {
     dev->spi     = spi;
     dev->cs_port = cs_port;
@@ -81,12 +82,10 @@ bool spi_dev_read_reg(spi_dev_t *dev, uint8_t reg, uint8_t *val)
     uint8_t rx[2] = {0x00U, 0x00U};
 
     bus_claim(dev);
-    const HAL_StatusTypeDef st =
-        HAL_SPI_TransmitReceive(dev->spi, tx, rx, 2U, SPI_DEV_TIMEOUT_MS);
+    const HAL_StatusTypeDef st = HAL_SPI_TransmitReceive(dev->spi, tx, rx, 2U, SPI_DEV_TIMEOUT_MS);
     bus_release(dev);
 
-    if (!count(dev, st))
-    {
+    if (!count(dev, st)) {
         return false;
     }
 
@@ -96,8 +95,7 @@ bool spi_dev_read_reg(spi_dev_t *dev, uint8_t reg, uint8_t *val)
 
 bool spi_dev_read_regs(spi_dev_t *dev, uint8_t reg, uint8_t *buf, size_t len)
 {
-    if (len == 0U || len > SPI_DEV_MAX_BURST)
-    {
+    if (len == 0U || len > SPI_DEV_MAX_BURST) {
         return false;
     }
 
@@ -113,8 +111,7 @@ bool spi_dev_read_regs(spi_dev_t *dev, uint8_t reg, uint8_t *buf, size_t len)
         HAL_SPI_TransmitReceive(dev->spi, tx, rx, (uint16_t)total, SPI_DEV_TIMEOUT_MS);
     bus_release(dev);
 
-    if (!count(dev, st))
-    {
+    if (!count(dev, st)) {
         return false;
     }
 
@@ -126,8 +123,7 @@ bool spi_dev_cmd_read(spi_dev_t *dev, uint8_t cmd, uint8_t *rx, size_t len)
 {
     bus_claim(dev);
     HAL_StatusTypeDef st = HAL_SPI_Transmit(dev->spi, &cmd, 1U, SPI_DEV_TIMEOUT_MS);
-    if (st == HAL_OK && len > 0U)
-    {
+    if (st == HAL_OK && len > 0U) {
         st = HAL_SPI_Receive(dev->spi, rx, (uint16_t)len, SPI_DEV_TIMEOUT_MS);
     }
     bus_release(dev);

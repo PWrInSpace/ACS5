@@ -1,4 +1,4 @@
-// Dynamic pressure from barometric density, and from the ISA carried from the last baro sample.
+/* Dynamic pressure from barometric density, and from the ISA carried from the last baro sample. */
 #include <math.h>
 
 #include "test_assert.h"

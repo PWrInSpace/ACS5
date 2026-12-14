@@ -1,4 +1,4 @@
-// ISA atmosphere and the 6DOF plant against closed-form cases on a synthetic aero model.
+/* ISA atmosphere and the 6DOF plant against closed-form cases on a synthetic aero model. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

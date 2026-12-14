@@ -7,7 +7,7 @@
 #include "sensor_drivers/gnss/max_m10s.h"
 #include "sensor_drivers/gnss/ubx_parse.h"
 
-/* ------------------------------------------------------------------ GNSS */
+/* -- GNSS -- */
 
 /* Link to the GNSS module, distinct from whether it has a fix. */
 typedef enum
@@ -21,24 +21,24 @@ typedef enum
  * NED Down is POSITIVE DOWNWARD (a climbing rocket has negative vel/pos Down). */
 typedef struct
 {
-    /* ------------------------------------------------------ module link */
+    /* -- module link -- */
 
     gnss_link_t link;
 
     /* Failed bring-up attempts, silence re-inits and UART receive errors so far. */
     uint32_t errors;
 
-    /* ------------------------------------------------- fix validity gate */
+    /* -- fix validity gate -- */
 
     /* pvt.fix_ok and a 3D or GNSS + dead-reckoning fix; time-only is not valid. */
     bool fix_valid;
 
-    /* ------------------------------------------------- receiver solution */
+    /* -- receiver solution -- */
 
     /* Last decoded UBX-NAV-PVT, unmodified; all zeros until the first arrives. */
     ubx_nav_pvt_t pvt;
 
-    /* ------------------------------------------ local NED from pad datum */
+    /* -- local NED from pad datum -- */
 
     /* Position relative to the pad datum, latched from the first fix_valid fix; meaningful
      * only when fix_valid. */

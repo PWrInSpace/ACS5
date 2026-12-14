@@ -10,17 +10,17 @@
 #include "sensor_drivers/gnss/max_m10s.h"
 #include "utils/geo_ned.h"
 
-/*------------------------------------------------------------------- globals */
+/* -- globals -- */
 
-static gnss_fix_t s_fix;                // zero-initialised at startup
-static osMutexId_t s_fix_mutex;         // guards s_fix; NULL until gnss_init() has run
-static osSemaphoreId_t s_gnss_idle_sem; // binary semaphore, given from UART idle ISR
+static gnss_fix_t s_fix;                /* zero-initialised at startup */
+static osMutexId_t s_fix_mutex;         /* guards s_fix; NULL until gnss_init() has run */
+static osSemaphoreId_t s_gnss_idle_sem; /* binary semaphore, given from UART idle ISR */
 
 static max_m10s_driver_t s_drv;
 
 /* Split by writer so neither increment races the other. */
-static volatile uint32_t s_uart_errors; // UART error ISR
-static uint32_t s_link_errors;          // this task: failed bring-ups, silence re-inits
+static volatile uint32_t s_uart_errors; /* UART error ISR */
+static uint32_t s_link_errors;          /* this task: failed bring-ups, silence re-inits */
 
 /* The UART the module is on, given to gnss_init(). Written once, after the
  * semaphore exists, and then only compared by the callbacks below. */
@@ -34,16 +34,16 @@ static UART_HandleTypeDef *volatile s_huart;
 /* NED datum, latched from the first fix with a position; owned by this task. */
 static geo_ned_datum_t s_datum;
 
-/*-------------------------------------------------------------- UART events */
+/* -- UART events -- */
 
-// A receive-to-idle event: new bytes are waiting in the DMA buffer.
+/* A receive-to-idle event: new bytes are waiting in the DMA buffer. */
 void gnss_task_on_uart_rx_event(const UART_HandleTypeDef *huart)
 {
     if (huart == s_huart) osSemaphoreRelease(s_gnss_idle_sem);
 }
 
-// The HAL has already aborted the DMA, so no idle event comes until the driver
-// restarts reception: flag it and wake the task.
+/* The HAL has already aborted the DMA, so no idle event comes until the driver
+ * restarts reception: flag it and wake the task. */
 void gnss_task_on_uart_error(const UART_HandleTypeDef *huart)
 {
     if (huart == s_huart) {
@@ -68,7 +68,7 @@ bool gnss_init(UART_HandleTypeDef *huart)
 
     s_fix_mutex     = mutex;
     s_gnss_idle_sem = sem;
-    s_huart         = huart; // last: the callbacks use the semaphore once this is set
+    s_huart         = huart; /* last: the callbacks use the semaphore once this is set */
     return true;
 }
 
@@ -81,11 +81,11 @@ bool gnss_get_fix(gnss_fix_t *out)
     return true;
 }
 
-/*-------------------------------------------------------------------- task */
+/* -- task -- */
 
 static uint32_t error_count(void) { return s_link_errors + s_uart_errors; }
 
-// Publishes the link state without touching the rest of the snapshot.
+/* Publishes the link state without touching the rest of the snapshot. */
 static void publish_link(gnss_link_t link)
 {
     osMutexAcquire(s_fix_mutex, osWaitForever);
@@ -94,7 +94,7 @@ static void publish_link(gnss_link_t link)
     osMutexRelease(s_fix_mutex);
 }
 
-// Brings the module up, retrying forever and publishing each failure.
+/* Brings the module up, retrying forever and publishing each failure. */
 static void bring_up_module(void)
 {
     bool driver_ready = false;
@@ -121,14 +121,14 @@ static bool is_nav_pvt(const max_m10s_frame_t *frame)
     return frame->msg_class == UBX_CLASS_NAV && frame->msg_id == UBX_ID_NAV_PVT;
 }
 
-// Latches the NED datum from the first fix with a position.
+/* Latches the NED datum from the first fix with a position. */
 static void latch_datum(const ubx_nav_pvt_t *pvt)
 {
     if (!s_datum.valid && ubx_nav_pvt_has_position(pvt))
         geo_ned_datum_set(&s_datum, pvt->lat_1e7, pvt->lon_1e7, pvt->height_mm);
 }
 
-// Fills *snap from a decoded NAV-PVT, the NED datum and the error count.
+/* Fills *snap from a decoded NAV-PVT, the NED datum and the error count. */
 static void build_snapshot(const ubx_nav_pvt_t *pvt, gnss_fix_t *snap)
 {
     *snap = (gnss_fix_t){0};
@@ -144,7 +144,7 @@ static void build_snapshot(const ubx_nav_pvt_t *pvt, gnss_fix_t *snap)
         geo_ned_from_geodetic(&s_datum, pvt->lat_1e7, pvt->lon_1e7, pvt->height_mm, snap->ned_m);
 }
 
-// Makes the snapshot the one gnss_get_fix() returns.
+/* Makes the snapshot the one gnss_get_fix() returns. */
 static void publish(const gnss_fix_t *snap)
 {
     osMutexAcquire(s_fix_mutex, osWaitForever);
@@ -161,8 +161,8 @@ void gnss_task(void *arg)
     uint32_t last_frame = HAL_GetTick();
 
     for (;;) {
-        // Timeout so that a failed receive restart is retried even though no
-        // event arrives while the DMA is stopped.
+        /* Timeout so that a failed receive restart is retried even though no
+         * event arrives while the DMA is stopped. */
         (void)osSemaphoreAcquire(s_gnss_idle_sem, GNSS_TASK_WAKE_TIMEOUT_MS);
 
         if ((uint32_t)(HAL_GetTick() - last_frame) > GNSS_SILENCE_REINIT_MS) {

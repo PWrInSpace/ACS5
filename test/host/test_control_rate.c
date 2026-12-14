@@ -1,4 +1,4 @@
-// SEC_TO_TICKS / HZ_TO_TICKS land within one loop period of the requested wall time.
+/* SEC_TO_TICKS / HZ_TO_TICKS land within one loop period of the requested wall time. */
 #include "test_assert.h"
 #include <math.h>
 #include <stdint.h>

@@ -8,9 +8,9 @@
 servo_t75_config_t servo_t75_config_rocket_default(void)
 {
     servo_t75_config_t cfg = {
-        .neutral_us     = {1500, 1500, 1500, 1500}, // per-servo neutral
-        .min_us         = {1300, 1300, 1300, 1300}, // neutral - 200
-        .max_us         = {1700, 1700, 1720, 1720}, // neutral + 200 (+220 on fins 2-3)
+        .neutral_us     = {1500, 1500, 1500, 1500}, /* per-servo neutral */
+        .min_us         = {1300, 1300, 1300, 1300}, /* neutral - 200 */
+        .max_us         = {1700, 1700, 1720, 1720}, /* neutral + 200 (+220 on fins 2-3) */
         .direction_sign = AIRFRAME_CANARD_SERVO_SIGN,
         .us_per_deg     = SERVO_T75_US_PER_DEG,
         .max_angle_deg  = AIRFRAME_MAX_DEFLECTION_DEG,

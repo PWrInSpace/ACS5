@@ -1,4 +1,4 @@
-// Canard lock command and arming gate: when the controller may drive the canards (one-way per flight).
+/* Canard lock command and arming gate: when the controller may drive the canards (one-way per flight). */
 #include <math.h>
 #include <string.h>
 

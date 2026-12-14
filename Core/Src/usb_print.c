@@ -25,11 +25,11 @@ void usb_print_init(void)
 #define USB_TX_RING_SIZE  2048u
 #define USB_TX_CHUNK_SIZE 256u
 
-static uint8_t ring[USB_TX_RING_SIZE];
-static volatile uint16_t ring_head;
-static volatile uint16_t ring_tail;
-static volatile bool tx_active;
-static uint8_t chunk[USB_TX_CHUNK_SIZE];
+static uint8_t s_ring[USB_TX_RING_SIZE];
+static volatile uint16_t s_ring_head;
+static volatile uint16_t s_ring_tail;
+static volatile bool s_tx_active;
+static uint8_t s_chunk[USB_TX_CHUNK_SIZE];
 
 static bool usb_ready(void)
 {
@@ -39,18 +39,18 @@ static bool usb_ready(void)
 /* Caller must have interrupts disabled. */
 static void kick_locked(void)
 {
-    if (tx_active || ring_head == ring_tail || !usb_ready()) return;
+    if (s_tx_active || s_ring_head == s_ring_tail || !usb_ready()) return;
 
     uint16_t n = 0;
-    uint16_t t = ring_tail;
-    while (t != ring_head && n < USB_TX_CHUNK_SIZE) {
-        chunk[n++] = ring[t];
-        t          = (uint16_t)((t + 1u) % USB_TX_RING_SIZE);
+    uint16_t t = s_ring_tail;
+    while (t != s_ring_head && n < USB_TX_CHUNK_SIZE) {
+        s_chunk[n++] = s_ring[t];
+        t            = (uint16_t)((t + 1u) % USB_TX_RING_SIZE);
     }
 
-    if (CDC_Transmit_HS(chunk, n) == USBD_OK) {
-        ring_tail = t;
-        tx_active = true;
+    if (CDC_Transmit_HS(s_chunk, n) == USBD_OK) {
+        s_ring_tail = t;
+        s_tx_active = true;
     }
     /* BUSY or FAIL: the bytes stay queued for the next write or completion. */
 }
@@ -63,13 +63,13 @@ void usb_print_write(const uint8_t *data, uint16_t len)
     __disable_irq();
 
     /* A transfer in flight when the host disappears never completes. */
-    if (tx_active && !usb_ready()) tx_active = false;
+    if (s_tx_active && !usb_ready()) s_tx_active = false;
 
     for (uint16_t i = 0; i < len; ++i) {
-        uint16_t next = (uint16_t)((ring_head + 1u) % USB_TX_RING_SIZE);
-        if (next == ring_tail) break;
-        ring[ring_head] = data[i];
-        ring_head       = next;
+        uint16_t next = (uint16_t)((s_ring_head + 1u) % USB_TX_RING_SIZE);
+        if (next == s_ring_tail) break;
+        s_ring[s_ring_head] = data[i];
+        s_ring_head         = next;
     }
     kick_locked();
 
@@ -80,7 +80,7 @@ void usb_print_tx_complete(void)
 {
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
-    tx_active = false;
+    s_tx_active = false;
     kick_locked();
     __set_PRIMASK(primask);
 }

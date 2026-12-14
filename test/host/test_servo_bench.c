@@ -1,5 +1,5 @@
-// Golden tests for the servo bench sequence: segment boundaries, one fin at a
-// time, lock timing, wrap-around and the J4 socket names.
+/* Golden tests for the servo bench sequence: segment boundaries, one fin at a
+ * time, lock timing, wrap-around and the J4 socket names. */
 #include "test_assert.h"
 #include <stdint.h>
 #include <stdio.h>

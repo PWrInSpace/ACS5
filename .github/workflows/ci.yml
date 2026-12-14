@@ -78,9 +78,9 @@ jobs:
     env:
       SOURCES: >-
         Core/Src/filter/*.c Core/Src/flight/*.c Core/Src/control/*.c Core/Src/log/*.c
-        Core/Src/utils/*.c Core/Src/sensor_drivers/**/*.c Core/Src/tasks/*.c Core/Src/buzzer/*.c
+        Core/Src/utils/*.c Core/Src/sensor_drivers/*.c Core/Src/sensor_drivers/**/*.c Core/Src/tasks/*.c Core/Src/buzzer/*.c
         Core/Inc/filter/*.h Core/Inc/flight/*.h Core/Inc/control/*.h Core/Inc/log/*.h
-        Core/Inc/utils/*.h Core/Inc/config/*.h Core/Inc/sensor_drivers/**/*.h Core/Inc/tasks/*.h
+        Core/Inc/utils/*.h Core/Inc/config/*.h Core/Inc/sensor_drivers/*.h Core/Inc/sensor_drivers/**/*.h Core/Inc/tasks/*.h
         Core/Inc/buzzer/*.h Core/Src/usb_print.c Core/Inc/usb_print.h test/host/*.c test/host/*.h test/host/sim/*.c test/host/sim/*.h
         test/host/fuzz/*.c
     steps:

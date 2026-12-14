@@ -1,4 +1,4 @@
-// Phase-dependent estimator gates and barometer freshness.
+/* Phase-dependent estimator gates and barometer freshness. */
 #include "test_assert.h"
 
 #include "flight/estimator_policy.h"

@@ -8,7 +8,7 @@
 #include "sensor_drivers/spi_dev.h"
 #include "utils/attributes.h"
 #include "utils/axes_remap.h"
-#include "main.h" // STM32 HAL types: GPIO_TypeDef, SPI_HandleTypeDef
+#include "main.h" /* STM32 HAL types: GPIO_TypeDef, SPI_HandleTypeDef */
 
 #define MMC5983MA_PRODUCT_ID 0x30 /* Product ID register value */
 
@@ -18,9 +18,7 @@ typedef struct
     float field_raw_ut[3]; /* as the chip reported it, before cfg.axes */
 } mmc5983ma_sample_t;
 
-/* =========================
- * Configuration
- * ========================= */
+/* -- Configuration -- */
 
 typedef enum
 {
@@ -52,9 +50,7 @@ typedef struct
 
 mmc5983ma_config_t mmc5983ma_config_rocket_default(void);
 
-/* =========================
- * Driver
- * ========================= */
+/* -- Driver -- */
 
 typedef struct
 {

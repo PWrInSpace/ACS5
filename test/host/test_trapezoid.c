@@ -1,5 +1,5 @@
-// Trapezoidal setpoint profile. Analytic duration for 90 deg at 105 deg/s,
-// 210 deg/s^2: 2*0.5 + (1.571 - 2*0.458)/1.833 = 1.357 s.
+/* Trapezoidal setpoint profile. Analytic duration for 90 deg at 105 deg/s,
+ * 210 deg/s^2: 2*0.5 + (1.571 - 2*0.458)/1.833 = 1.357 s. */
 #include "test_assert.h"
 #include <math.h>
 #include <stdio.h>

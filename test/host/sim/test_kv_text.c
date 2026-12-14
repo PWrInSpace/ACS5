@@ -1,4 +1,4 @@
-// The line reader shared by the .aero and dispersion parsers: text rules, header, fields, numbers, files.
+/* The line reader shared by the .aero and dispersion parsers: text rules, header, fields, numbers, files. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

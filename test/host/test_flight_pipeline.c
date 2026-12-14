@@ -1,5 +1,5 @@
-// flight_tick on a synthetic vertical flight: estimator, flight state machine, maneuver direction,
-// arming, dynamic pressure and the attitude controller, as the flight task runs them.
+/* flight_tick on a synthetic vertical flight: estimator, flight state machine, maneuver direction,
+ * arming, dynamic pressure and the attitude controller, as the flight task runs them. */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

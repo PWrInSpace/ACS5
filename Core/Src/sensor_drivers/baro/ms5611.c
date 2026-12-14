@@ -1,5 +1,5 @@
 #include "sensor_drivers/baro/ms5611.h"
-#include "utils/timestamp.h" // timestamp_us()
+#include "utils/timestamp.h" /* timestamp_us() */
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -66,18 +66,18 @@ bool ms5611_init(ms5611_t *self, SPI_HandleTypeDef *spi, GPIO_TypeDef *cs_port, 
 
     if (!send_command(self, CMD_RESET)) return false;
 
-    // Reset takes ~3 ms.
+    /* Reset takes ~3 ms. */
     vTaskDelay(pdMS_TO_TICKS(5));
 
     uint16_t prom[8] = {0};
     if (!read_prom(self, prom)) return false;
 
-    // Reject a CRC failure and the all-0/all-1 PROM a dead bus returns.
+    /* Reject a CRC failure and the all-0/all-1 PROM a dead bus returns. */
     if (!ms5611_verify_crc4(prom) || !ms5611_prom_plausible(prom)) {
         return false;
     }
 
-    // Save C1-C6 (Addresses 1-6)
+    /* Save C1-C6 (Addresses 1-6) */
     for (int i = 0; i < 6; i++) {
         self->cal[i] = prom[i + 1];
     }
@@ -135,7 +135,7 @@ void ms5611_update(ms5611_t *self)
         case MS5611_STATE_WAIT_D1:
             if ((timestamp_us() - self->conv_start_us) >= self->conv_time_us) {
                 if (!read_adc(self, &self->raw_d1)) {
-                    self->state = MS5611_STATE_CONVERT_D1; // Retry on fail
+                    self->state = MS5611_STATE_CONVERT_D1; /* Retry on fail */
                     break;
                 }
                 self->d1_read_us = timestamp_us();

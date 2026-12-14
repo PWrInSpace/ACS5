@@ -1,4 +1,4 @@
-// X-layout canard mixer: per-axis patterns and uniform saturation scaling.
+/* X-layout canard mixer: per-axis patterns and uniform saturation scaling. */
 #include <math.h>
 
 #include "test_assert.h"

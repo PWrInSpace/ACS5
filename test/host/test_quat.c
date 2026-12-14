@@ -1,5 +1,5 @@
-// Quaternion math used by the attitude estimator and attitude controller.
-// Anchors: axis-angle constructions with known results.
+/* Quaternion math used by the attitude estimator and attitude controller.
+ * Anchors: axis-angle constructions with known results. */
 #include "test_assert.h"
 #include <math.h>
 #include <stdio.h>

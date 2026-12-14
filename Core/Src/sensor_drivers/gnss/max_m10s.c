@@ -9,7 +9,7 @@
 
 #include "utils/attributes.h"
 
-/* ------------------------------------------------------------------- CFG-VALSET */
+/* -- CFG-VALSET -- */
 
 /* payload = version(1) layers(1) reserved(2), then key(4) + value(1|2|4) pairs. */
 #define MAX_M10S_CFG_HDR_LEN      4u
@@ -50,7 +50,7 @@ typedef struct
 #define MAX_M10S_MEAS_PERIOD_MS  100u
 #define MAX_M10S_NAV_RATE_CYCLES 1u /* one solution per measurement */
 
-/* ------------------------------------------------------------ tuning constants */
+/* -- tuning constants -- */
 
 /* DMA RX ring size. */
 #define MAX_M10S_DMA_BUF_LEN 512u
@@ -78,7 +78,7 @@ static const uint32_t s_boot_bauds[] = {9600u, 38400u};
 /* Retry budget per key before failing configure(). */
 #define MAX_M10S_CFG_RETRIES 3u
 
-/* ------------------------------------------------------------------ DMA buffer */
+/* -- DMA buffer -- */
 
 /* Read by the CPU with no cache maintenance: the D-cache is off, and enabling it
  * needs a non-cacheable MPU region over .dma_buf. */
@@ -128,7 +128,7 @@ static void put_le(uint8_t *dst, uint32_t value, uint8_t size)
     for (uint8_t i = 0; i < size; i++) dst[i] = (uint8_t)((value >> (8u * i)) & 0xFFu);
 }
 
-/* -------------------------------------------------------------- CFG-VALSET ACK */
+/* -- CFG-VALSET ACK -- */
 
 /* Send one CFG-VALSET with `count` (1..MAX_M10S_CFG_MAX_ITEMS) pairs and wait for its single ACK/NAK,
  * transmitting up to `attempts` times. */
@@ -186,7 +186,7 @@ static max_m10s_status_t send_cfg_valset(const max_m10s_driver_t *drv, const cfg
     return MAX_M10S_ERR_TIMEOUT;
 }
 
-/* ------------------------------------------------------------------------- init */
+/* -- init -- */
 
 /* The zeroing below also puts the parser in its initial state. */
 _Static_assert(UBX_ST_SYNC1 == 0, "memset() must leave the parser in UBX_ST_SYNC1");
@@ -201,7 +201,7 @@ max_m10s_status_t max_m10s_init(max_m10s_driver_t *drv, UART_HandleTypeDef *huar
     return start_rx_dma(drv) ? MAX_M10S_OK : MAX_M10S_ERR_HAL;
 }
 
-/* -------------------------------------------------------------------- configure */
+/* -- configure -- */
 
 /* The baud-rate setting. Sent on its own, before anything else. */
 static const cfg_item_t s_baud_item = {MAX_M10S_KEY_UART1_BAUDRATE, MAX_M10S_BAUD_FLIGHT, 4u};
@@ -283,7 +283,7 @@ max_m10s_status_t max_m10s_configure(max_m10s_driver_t *drv)
     return MAX_M10S_OK;
 }
 
-/* ----------------------------------------------------------------------- drain */
+/* -- drain -- */
 
 bool max_m10s_drain(max_m10s_driver_t *drv, max_m10s_frame_t *frame)
 {
@@ -309,6 +309,6 @@ bool max_m10s_drain(max_m10s_driver_t *drv, max_m10s_frame_t *frame)
     return true;
 }
 
-/* ------------------------------------------------------------- UART errors */
+/* -- UART errors -- */
 
 void max_m10s_on_uart_error(max_m10s_driver_t *drv) { drv->rx_restart_pending = true; }

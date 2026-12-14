@@ -4,9 +4,9 @@
 #include <assert.h>
 #include <string.h>
 
-/* ------------------------------------------------------------ little endian */
+/* -- little endian -- */
 
-//Read byte-by-byte
+/* Read byte-by-byte */
 static uint16_t rd_u16(const uint8_t *p) { return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8)); }
 
 static uint32_t rd_u32(const uint8_t *p)
@@ -20,7 +20,7 @@ static int32_t rd_i32(const uint8_t *p)
     return (int32_t)rd_u32(p);
 }
 
-/* ------------------------------------------------------------------ checksum */
+/* -- checksum -- */
 
 /* One Fletcher-8 step: fold byte `b` into the running sums. */
 static void ck_step(uint8_t *ck_a, uint8_t *ck_b, uint8_t b)
@@ -38,7 +38,7 @@ static void ubx_checksum(const uint8_t *buf, uint16_t len, uint8_t *ck_a, uint8_
     for (uint16_t i = 0; i < len; i++) ck_step(ck_a, ck_b, buf[i]);
 }
 
-/* ------------------------------------------------------------------- framing */
+/* -- framing -- */
 
 void ubx_parser_init(ubx_parser_t *p)
 {
@@ -173,9 +173,9 @@ uint16_t ubx_frame_build(uint8_t *out, uint16_t out_cap, uint8_t msg_class, uint
     return (uint16_t)total;
 }
 
-/* ------------------------------------------------------------------ NAV-PVT */
+/* -- NAV-PVT -- */
 
-// Field offsets within the 92-byte NAV-PVT payload. Note that longitude precedes latitude.
+/* Field offsets within the 92-byte NAV-PVT payload. Note that longitude precedes latitude. */
 enum
 {
     PVT_FIXTYPE = 20,
@@ -191,7 +191,7 @@ enum
     PVT_FLAGS3  = 78,
 };
 
-// flags (offset 21) bit positions.
+/* flags (offset 21) bit positions. */
 #define PVT_FLAGS_GNSS_FIX_OK 0x01u
 
 bool ubx_decode_nav_pvt(const uint8_t *payload, uint16_t len, ubx_nav_pvt_t *out)

@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* ------------------------------------------------------------------ framing */
+/* -- framing -- */
 
 #define UBX_SYNC1 0xB5u
 #define UBX_SYNC2 0x62u
@@ -85,7 +85,7 @@ bool ubx_parse_byte(ubx_parser_t *p, uint8_t b);
 uint16_t ubx_frame_build(uint8_t *out, uint16_t out_cap, uint8_t msg_class, uint8_t msg_id,
                          const uint8_t *payload, uint16_t payload_len);
 
-/* ------------------------------------------------------------------ NAV-PVT */
+/* -- NAV-PVT -- */
 
 /* Fix quality. The numeric values are the receiver's. */
 typedef enum

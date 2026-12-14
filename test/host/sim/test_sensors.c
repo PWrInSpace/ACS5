@@ -1,4 +1,4 @@
-// Sensor models: gyro bias, IMU delay line, barometer failure; gust statistics and length scales.
+/* Sensor models: gyro bias, IMU delay line, barometer failure; gust statistics and length scales. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

@@ -1,4 +1,4 @@
-// MMC5983MA 18-bit unpack, conversion to uT, and saturation detection.
+/* MMC5983MA 18-bit unpack, conversion to uT, and saturation detection. */
 #include "test_assert.h"
 
 #include "sensor_drivers/mag/mmc5983ma_math.h"

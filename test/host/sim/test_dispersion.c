@@ -1,4 +1,4 @@
-// Dispersion file parser and its application to the model and the plant configuration.
+/* Dispersion file parser and its application to the model and the plant configuration. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

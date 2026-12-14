@@ -14,9 +14,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-/* ======================
- * IIM-42653 Register Map
- * ====================== */
+/* -- IIM-42653 Register Map -- */
 
 /* BANK 0 (default) */
 enum

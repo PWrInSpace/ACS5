@@ -1,5 +1,5 @@
-// Log record sealing and CRC; "write <file>" emits a sample log and "names <file>" the enum names
-// for the decoder test.
+/* Log record sealing and CRC; "write <file>" emits a sample log and "names <file>" the enum names
+ * for the decoder test. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>

@@ -1,4 +1,4 @@
-// Pad buzzer patterns: N beeps per period for code N, and the ready tone.
+/* Pad buzzer patterns: N beeps per period for code N, and the ready tone. */
 #include "test_assert.h"
 
 #include "buzzer/buzzer_code.h"

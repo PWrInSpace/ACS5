@@ -1,4 +1,4 @@
-// Closed-loop run metrics and the nominal criteria on synthetic tick streams.
+/* Closed-loop run metrics and the nominal criteria on synthetic tick streams. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
